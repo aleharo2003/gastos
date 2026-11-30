@@ -21,7 +21,7 @@ type Overview = {
   fin_semana: string;
   grupos: Record<'hoy' | 'semana' | 'vencidas', Group> & { proximos?: Group };
   resumen_mes: (DueTotal & { pagado: string })[];
-  saldos: { moneda: string; saldo: string }[];
+  saldos: { moneda: string; saldo: string; activos?: string; saldos_negativos?: string }[];
   deudas?: DueTotal[];
   presupuesto: { limites: PlanLimits; gastos: CurrencyTotal[] };
 };
@@ -55,10 +55,12 @@ export class DueOverview implements OnChanges {
 
     const currency = this.netCurrency();
     const rate = rateUnits(this.rate());
-    const assets = overview.saldos.filter(row => !row.saldo.startsWith('-'))
-      .map(row => ({ moneda: row.moneda, mes: row.saldo }));
-    const liabilities = overview.saldos.filter(row => row.saldo.startsWith('-'))
-      .map(row => ({ moneda: row.moneda, mes: row.saldo.slice(1) }))
+    const assets = overview.saldos.map(row => ({
+      moneda: row.moneda, mes: row.activos ?? (row.saldo.startsWith('-') ? '0.00' : row.saldo),
+    }));
+    const liabilities = overview.saldos.map(row => ({
+      moneda: row.moneda, mes: row.saldos_negativos ?? (row.saldo.startsWith('-') ? row.saldo.slice(1) : '0.00'),
+    }))
       .concat(overview.deudas.map(row => ({ moneda: row.moneda, mes: row.pendiente })));
     const assetTotal = reference(assets, 'mes', currency, rate);
     const liabilityTotal = reference(liabilities, 'mes', currency, rate);

@@ -243,6 +243,19 @@ describe('Deudas y pagos HTTP',()=>{
     await request(app.getHttpServer()).get(route).expect(401);
     await request(app.getHttpServer()).get(route).set('Authorization','Bearer token').expect(200).expect(data);
     await request(app.getHttpServer()).get(route+'?fecha=2026-11-17').set('Authorization','Bearer token').expect(400);
+    const split = { ...data.saldos[0], saldo: '770.00', activos: '970.00', saldos_negativos: '200.00' };
+    const detailed = { ...upstream, saldos: { totales: [
+      { ...split, ingresos: '1000.00', gastos: '30.00', saldo_inicial: '-200.00' },
+      ...upstream.saldos.totales.slice(1),
+    ] } };
+    remote.mockImplementation(async()=>new Response(JSON.stringify(detailed)));
+    await request(app.getHttpServer()).get(route).set('Authorization','Bearer token').expect(200)
+      .expect({ ...data, saldos: [split, ...data.saldos.slice(1)] });
+    detailed.saldos.totales[0] = { ...detailed.saldos.totales[0], saldo: '769.00' };
+    await request(app.getHttpServer()).get(route).set('Authorization','Bearer token').expect(502);
+    detailed.saldos.totales[0] = { ...split, ingresos: '1000.00', gastos: '30.00', saldo_inicial: '-200.00', activos: '969.00' };
+    await request(app.getHttpServer()).get(route).set('Authorization','Bearer token').expect(502);
+    remote.mockImplementation(async()=>new Response(JSON.stringify(upstream)));
     data.presupuesto.gastos[0].semana='20.00';
     await request(app.getHttpServer()).get(route).set('Authorization','Bearer token').expect(502);
     data.presupuesto.gastos[0].semana='30.00';

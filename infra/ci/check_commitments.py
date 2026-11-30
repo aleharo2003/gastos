@@ -42,8 +42,10 @@ def check_commitments(runtime_url,migration_url):
     try:
         for user in users:
             with runtime_transaction(runtime,usuario_id=user) as s:s.execute(text('SELECT public.crear_espacio_personal()'))
-        for user,account in [(owner,bank),(owner,second),(other,foreign)]:
+        for user,account in [(owner,bank),(other,foreign)]:
             call(lambda s,u,w:create_account(s,u,w,AccountInput(id=account,nombre='Banco')),user,user)
+        call(lambda s,u,w:create_account(s,u,w,AccountInput(
+            id=second,nombre='Otra cuenta',tipo='banco',moneda='ARS',saldo_inicial='-200.00')))
         with migrator.begin() as c:c.execute(text('INSERT INTO public.miembros_espacio VALUES (:u,:s,:r)'),
             [{'u':reader,'s':owner,'r':'lector'},{'u':editor,'s':owner,'r':'editor'}])
         call(lambda s,u,w:create_income(s,u,w,bank,IncomeInput(id=uuid4(),fecha='2026-11-17',descripcion='Inicial',moneda='ARS',importe='1000')))
@@ -93,7 +95,12 @@ def check_commitments(runtime_url,migration_url):
         assert today['grupos']['vencidas']['cantidad']==0
         assert today['resumen_mes']==[{'moneda':'ARS','pagado':'30.00','pendiente':'70.00'}]
         overview = call(lambda s,u,w:today_overview(s,u,w,date(2026,11,17)))
-        assert overview['saldos']['totales'][0]['saldo']=='970.00'
+        assert overview['saldos']['totales'][0] == {
+            'moneda': 'ARS', 'ingresos': '1000.00', 'gastos': '30.00',
+            'transferencias_entrada': '0.00', 'transferencias_salida': '0.00',
+            'saldo': '770.00', 'saldo_inicial': '-200.00', 'activos': '970.00',
+            'saldos_negativos': '200.00',
+        }
         assert overview['presupuesto']=={'limites':{'diario':None,'semanal':None},
             'gastos':[{'moneda':'ARS','dia':'30.00','semana':'30.00','mes':'30.00'}]}
         tomorrow=call(lambda s,u,w:due_overview(s,u,w,date(2024,2,1)))

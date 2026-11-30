@@ -148,14 +148,15 @@ describe('Pagos desde Hoy', () => {
     const { fixture, component, request } = await setup();
     request.mockResolvedValue({
       ...overview('100.00'),
-      saldos: [{ moneda: 'ARS', saldo: '-35.50' }, { moneda: 'USD', saldo: '1.00' }],
+      saldos: [{ moneda: 'ARS', saldo: '-35.50', activos: '50.00', saldos_negativos: '85.50' },
+        { moneda: 'USD', saldo: '1.00', activos: '1.00', saldos_negativos: '0.00' }],
       deudas: [{ moneda: 'ARS', pendiente: '100.00' }],
     });
     await component.load();
     expect(component.netWorth()).toMatchObject({ pending: true });
     component.rate.set('100');
     expect(component.netWorth()).toMatchObject({
-      currency: 'ARS', assets: 10000n, liabilities: 13550n, net: -3550n, estimated: true,
+      currency: 'ARS', assets: 15000n, liabilities: 18550n, net: -3550n, estimated: true,
     });
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('ARS −35,50');

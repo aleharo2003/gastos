@@ -107,7 +107,7 @@ def list_incomes(session, user, space, account=None, offset=0):
             'next_offset':offset + 100 if len(rows) > 100 else None}
 
 
-def account_balance(session, user, space, account=None, *, through=None):
+def account_balance(session, user, space, account=None, *, through=None, split=False):
     if account is None: require_member(session, user, space)
     else: require_account(session, user, space, account)
     cutoff = ' AND fecha<=:through' if through is not None else ''
@@ -117,40 +117,55 @@ def account_balance(session, user, space, account=None, *, through=None):
     incoming = cutoff + (' AND destino_id=:a' if account is not None else '')
     outgoing = cutoff + (' AND origen_id=:a' if account is not None else '')
     rows = session.execute(text("""
-        SELECT moneda, SUM(entrada) AS ingresos, SUM(salida) AS gastos,
-            SUM(transferencia_entrada) AS transferencias_entrada,
-            SUM(transferencia_salida) AS transferencias_salida,
-            SUM(apertura)+SUM(entrada)-SUM(salida)+SUM(transferencia_entrada)-SUM(transferencia_salida) AS saldo
-        FROM (
-          SELECT moneda, saldo_inicial AS apertura, 0::numeric AS entrada, 0::numeric AS salida,
+        WITH movimientos AS (
+          SELECT id AS cuenta_id, moneda, COALESCE(saldo_inicial, 0) AS apertura, 0::numeric AS entrada, 0::numeric AS salida,
               0::numeric AS transferencia_entrada, 0::numeric AS transferencia_salida
           FROM public.cuentas WHERE espacio_id=:s AND moneda IS NOT NULL""" + opening + """
           UNION ALL
-          SELECT moneda, 0::numeric, importe AS entrada, 0::numeric AS salida,
+          SELECT cuenta_id, moneda, 0::numeric, importe AS entrada, 0::numeric AS salida,
               0::numeric AS transferencia_entrada, 0::numeric AS transferencia_salida
           FROM public.ingresos WHERE espacio_id=:s AND anulado_en IS NULL""" + clause + """
           UNION ALL
-          SELECT moneda, 0::numeric, 0::numeric, importe, 0::numeric, 0::numeric
+          SELECT cuenta_id, moneda, 0::numeric, 0::numeric, importe, 0::numeric, 0::numeric
           FROM public.gastos WHERE espacio_id=:s AND anulado_en IS NULL""" + clause + """
           UNION ALL
-          SELECT moneda, 0::numeric, 0::numeric, 0::numeric, importe, 0::numeric
+          SELECT destino_id, moneda, 0::numeric, 0::numeric, 0::numeric, importe, 0::numeric
           FROM public.transferencias WHERE espacio_id=:s AND anulado_en IS NULL""" + incoming + """
           UNION ALL
-          SELECT moneda, 0::numeric, 0::numeric, 0::numeric, 0::numeric, importe
+          SELECT origen_id, moneda, 0::numeric, 0::numeric, 0::numeric, 0::numeric, importe
           FROM public.transferencias WHERE espacio_id=:s AND anulado_en IS NULL""" + outgoing + """
           UNION ALL
-          SELECT CASE WHEN tipo='compra' THEN 'USD' ELSE 'ARS' END, 0::numeric, 0::numeric, 0::numeric,
+          SELECT destino_id, CASE WHEN tipo='compra' THEN 'USD' ELSE 'ARS' END, 0::numeric, 0::numeric, 0::numeric,
               CASE WHEN tipo='compra' THEN usd ELSE ars END, 0::numeric
           FROM public.ventas_usd WHERE espacio_id=:s AND anulado_en IS NULL""" + (cutoff + (' AND destino_id=:a' if account is not None else '')) + """
           UNION ALL
-          SELECT CASE WHEN tipo='compra' THEN 'ARS' ELSE 'USD' END, 0::numeric, 0::numeric, 0::numeric,
+          SELECT origen_id, CASE WHEN tipo='compra' THEN 'ARS' ELSE 'USD' END, 0::numeric, 0::numeric, 0::numeric,
               0::numeric, CASE WHEN tipo='compra' THEN ars ELSE usd END
           FROM public.ventas_usd WHERE espacio_id=:s AND anulado_en IS NULL""" + (cutoff + (' AND origen_id=:a' if account is not None else '')) + """
-        ) movimientos GROUP BY moneda ORDER BY moneda"""), {'s':space,'a':account,'through':through}).mappings().all()
+        ), saldos_por_cuenta AS (
+            SELECT moneda, SUM(apertura) AS apertura, SUM(entrada) AS ingresos, SUM(salida) AS gastos,
+                SUM(transferencia_entrada) AS transferencias_entrada,
+                SUM(transferencia_salida) AS transferencias_salida,
+                SUM(apertura+entrada-salida+transferencia_entrada-transferencia_salida) AS saldo
+            FROM movimientos GROUP BY moneda, cuenta_id
+        )
+        SELECT moneda, SUM(apertura) AS saldo_inicial, SUM(ingresos) AS ingresos, SUM(gastos) AS gastos,
+            SUM(transferencias_entrada) AS transferencias_entrada,
+            SUM(transferencias_salida) AS transferencias_salida, SUM(saldo) AS saldo,
+            SUM(GREATEST(saldo, 0)) AS activos, SUM(GREATEST(-saldo, 0)) AS saldos_negativos
+        FROM saldos_por_cuenta GROUP BY moneda ORDER BY moneda"""), {'s':space,'a':account,'through':through}).mappings().all()
     by_currency = {row['moneda']:row for row in rows}
-    return {'totales':[{'moneda':currency, **{key:format(by_currency.get(currency, {}).get(key, Decimal(0)), '.2f')
-                     for key in ('ingresos','gastos','transferencias_entrada','transferencias_salida','saldo')}}
-                     for currency in ('ARS','USD','EUR')]}
+    totals = []
+    keys = ('ingresos', 'gastos', 'transferencias_entrada', 'transferencias_salida', 'saldo')
+    if split:
+        keys += ('activos', 'saldos_negativos')
+    for currency in ('ARS', 'USD', 'EUR'):
+        row = by_currency.get(currency, {})
+        total = {'moneda': currency, **{key: format(row.get(key, 0), '.2f') for key in keys}}
+        if row.get('saldo_inicial'):
+            total['saldo_inicial'] = format(row['saldo_inicial'], '.2f')
+        totals.append(total)
+    return {'totales': totals}
 
 
 
