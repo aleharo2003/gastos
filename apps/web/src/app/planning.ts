@@ -5,7 +5,6 @@ import { UsdReference } from './usd-reference';
 import { AuthSession } from './auth-session';
 import { CurrencyTotal,cents,money,rateUnits,reference } from './money-reference';
 import { emptyPlan,normalizedAmount,PlanData,PlanEnvelope,LimitPeriod,projected,progress,limitUsage,usageAgainstLimit } from './planning-math';
-import { EXPENSE_CATEGORIES } from './expense-categories';
 import { CategoryCatalog } from './category-catalog';
 import { installmentLocalDate } from './installment-date';
 import type { CategoryLimit } from './planning-math';
@@ -182,7 +181,7 @@ export class Planning implements OnChanges {
   }
 
   availableCategories() {
-    return EXPENSE_CATEGORIES.filter(category =>
+    return this.catalog.expenseOptions(this.space, true).filter(category =>
       !this.draft.limites_categoria?.some(row => row.categoria === category.id));
   }
 

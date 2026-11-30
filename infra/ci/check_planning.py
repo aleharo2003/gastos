@@ -8,6 +8,7 @@ from sqlalchemy.exc import DBAPIError
 from app.accounts import AccountInput, create_account
 from app.budget_alerts import dismiss_budget_alert, list_budget_alerts
 from app.expenses import ExpenseInput, create_expense
+from app.movement_categories import CategoryCreate, CategoryUpdate, save_category
 from app.reminder_preferences import DEFAULTS, ReminderPreferences, save_preferences
 from app.usd_reference import local_today, ManualRate, MarketPreference, read_rate, save_market_type, save_rate
 from app.planning import PlanUpdate,get_category_limit_history,get_plan,save_plan,EMPTY
@@ -134,13 +135,22 @@ def check_planning(runtime_url,migration_url):
         denied(lambda:read(editor),403)
         today = local_today()
         account = uuid4()
+        category, foreign_category = str(uuid4()), str(uuid4())
+        for user, identifier in ((owner, category), (other, foreign_category)):
+            with runtime_transaction(runtime, usuario_id=user, espacio_id=user) as s:
+                save_category(s, user, user, 'gasto', identifier,
+                              CategoryCreate(id=identifier, tipo='gasto', nombre='Mascotas'), create=True)
+        limit = {'categoria': category, 'moneda': 'ARS', 'importe': '100.00'}
         caps = {'limites': {'diario': None, 'semanal': {'moneda': 'ARS', 'importe': '100.00'}},
-                'conceptos': [], 'limites_categoria': [{'categoria': 'alimentos', 'moneda': 'ARS', 'importe': '100.00'}]}
-        save({'version': 9, 'datos': caps})
+                'conceptos': [], 'limites_categoria': [limit]}
+        foreign_caps = caps | {'limites_categoria': [limit | {'categoria': foreign_category}]}
+        denied(lambda: save({'version': 9, 'datos': foreign_caps}), 422)
+        assert save({'version': 9, 'datos': caps})['datos']['limites_categoria'] == [limit]
+        assert history(month, reader) == [limit]
 
         def expense(amount):
-            return ExpenseInput(id=uuid4(), fecha=today.isoformat(), descripcion='Alimentos de prueba',
-                                moneda='ARS', importe=amount, categoria='alimentos')
+            return ExpenseInput(id=uuid4(), fecha=today.isoformat(), descripcion='Mascotas de prueba',
+                                moneda='ARS', importe=amount, categoria=category)
 
         def pay(body):
             with runtime_transaction(runtime, usuario_id=owner, espacio_id=owner) as s:
@@ -162,7 +172,7 @@ def check_planning(runtime_url,migration_url):
         with runtime_transaction(runtime, usuario_id=owner, espacio_id=owner) as s:
             notices = list_budget_alerts(s, owner, owner)['items']
             assert {(row['periodo'], row['categoria'], row['exceso']) for row in notices} == {
-                ('semanal', '', '15.00'), ('mensual', 'alimentos', '15.00'),
+                ('semanal', '', '15.00'), ('mensual', category, '15.00'),
             }
         with runtime_transaction(runtime, usuario_id=reader, espacio_id=owner) as s:
             assert list_budget_alerts(s, reader, owner) == {'items': []}
@@ -171,6 +181,12 @@ def check_planning(runtime_url,migration_url):
             assert len(list_budget_alerts(s, owner, owner)['items']) == 2
             assert len(dismiss_budget_alert(s, owner, owner, notices[0]['id'])['items']) == 1
             assert len(dismiss_budget_alert(s, owner, owner, notices[0]['id'])['items']) == 1
+        with runtime_transaction(runtime, usuario_id=owner, espacio_id=owner) as s:
+            save_category(s, owner, owner, 'gasto', category,
+                          CategoryUpdate(nombre='Mascotas', activa=False), create=False)
+        assert save({'version': 10, 'datos': {'limites': caps['limites'], 'conceptos': []}})['datos'] == caps
+        save({'version': 10, 'datos': caps | {'limites_categoria': []}})
+        denied(lambda: save({'version': 11, 'datos': caps}), 422)
         print('OK: exceso de presupuesto por período, concurrencia, privacidad y lectura persistente.', flush=True)
         print('OK: planes compartidos, lector, aislamiento, conflictos concurrentes, reintento, revocacion y sin gastos creados.',flush=True)
     finally:

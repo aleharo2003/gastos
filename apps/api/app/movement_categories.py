@@ -25,6 +25,7 @@ DEFAULT_CATEGORIES = {
     ),
 }
 
+MAX_CATEGORIES = 100
 Kind = Literal['gasto', 'ingreso']
 CUSTOM_KEY = r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
 EXPENSE_OPTIONS = '|'.join(key for key, _ in DEFAULT_CATEGORIES['gasto']) + '|' + CUSTOM_KEY
@@ -104,7 +105,7 @@ def save_category(session, user, space, kind, category, body, *, create):
         raise HTTPException(409, 'Identificador de categoría en uso', headers=NO_STORE)
     if not create and not current:
         raise HTTPException(404, 'Categoría no disponible', headers=NO_STORE)
-    if create and len(categories) >= 100:
+    if create and len(categories) >= MAX_CATEGORIES:
         raise HTTPException(422, 'Se alcanzó el límite de categorías', headers=NO_STORE)
     name = normalized_name(body.nombre)
     if any(key != (kind, category) and key[0] == kind and normalized_name(row['nombre']) == name

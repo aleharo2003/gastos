@@ -3,6 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { vi } from 'vitest';
 import { Planning } from './planning';
 import { AuthSession } from './auth-session';
+import { CategoryCatalog } from './category-catalog';
 describe('Plan compartido y límites globales',()=>{
   afterEach(()=>{localStorage.clear();vi.restoreAllMocks();});
   async function setup(){
@@ -90,16 +91,25 @@ describe('Plan compartido y límites globales',()=>{
     expect(c.dirty).toBe(true);
     expect(input.value).toBe('240');
   });
-  it('guarda, calcula y quita un límite mensual por categoría', async () => {
+  it('guarda, calcula y quita un límite mensual por categoría personalizada', async () => {
     const { f, c, request } = await setup();
+    const category = '12345678-1234-1234-1234-123456789abc';
+    const archived = '12345678-1234-1234-1234-123456789abd';
+    request.mockResolvedValueOnce({ items: [
+      { id: category, tipo: 'gasto', nombre: 'Mascotas', activa: true, color: null },
+      { id: archived, tipo: 'gasto', nombre: 'Otra categoría', activa: false, color: null },
+    ] });
+    await TestBed.inject(CategoryCatalog).refresh('s');
+    expect(c.availableCategories()).toEqual([{ id: category, label: 'Mascotas' }]);
+
     const report = { desde: '2026-11-01', hasta: '2026-11-30', items: [
-      { categoria: 'alimentos', moneda: 'ARS', total: '75.00' },
-      { categoria: 'alimentos', moneda: 'USD', total: '0.10' },
+      { categoria: category, moneda: 'ARS', total: '75.00' },
+      { categoria: category, moneda: 'USD', total: '0.10' },
       { categoria: 'ocio', moneda: 'ARS', total: '500.00' },
     ] };
     request.mockImplementation(async (method, url, payload) =>
       method === 'POST' ? { version: 2, datos: payload.datos } : report);
-    c.categoryToAdd = 'alimentos';
+    c.categoryToAdd = category;
     c.addCategoryLimit();
     c.draft.limites_categoria![0].importe = '100,0';
     await c.save();
@@ -107,7 +117,7 @@ describe('Plan compartido y límites globales',()=>{
 
     const writes = () => request.mock.calls.filter(call => call[0] === 'POST');
     expect(writes()[0][2].datos.limites_categoria).toEqual([
-      { categoria: 'alimentos', moneda: 'ARS', importe: '100.00' },
+      { categoria: category, moneda: 'ARS', importe: '100.00' },
     ]);
     expect(c.categoryUsage()[0].spent).toBeNull();
     c.rate.set('100');
@@ -116,7 +126,7 @@ describe('Plan compartido y límites globales',()=>{
     expect(f.nativeElement.querySelector('.category-limits').textContent).toContain('15,00');
     expect(f.nativeElement.querySelector('.category-limits').textContent).toContain('Estás cerca del límite');
 
-    c.removeCategoryLimit('alimentos');
+    c.removeCategoryLimit(category);
     await c.save();
     expect(writes()[1][2].datos.limites_categoria).toEqual([]);
     expect(c.categoryUsage()).toEqual([]);

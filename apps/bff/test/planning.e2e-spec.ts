@@ -63,7 +63,8 @@ describe('Presupuestos HTTP',()=>{
   });
   it('reenvía límites por categoría y rechaza categorías inválidas o duplicadas', async () => {
     const limit = { categoria: 'alimentos', moneda: 'ARS', importe: '30000.00' };
-    const withLimits = { ...value, datos: { ...value.datos, limites_categoria: [limit] } };
+    const customLimit = { ...limit, categoria: randomUUID() };
+    const withLimits = { ...value, datos: { ...value.datos, limites_categoria: [limit, customLimit] } };
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(withLimits)));
     await request(app.getHttpServer()).post(path).set('Authorization', 'Bearer token')
       .send(withLimits).expect(200).expect(withLimits);
@@ -74,6 +75,20 @@ describe('Presupuestos HTTP',()=>{
     }
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+  it('devuelve el histórico y el aviso de exceso para una categoría personalizada', async () => {
+    const categoria = randomUUID();
+    const history = { mes: '2026-11', limites_categoria: [{ categoria, moneda: 'ARS', importe: '100.00' }] };
+    const alerts = { items: [{ id: randomUUID(), periodo: 'mensual', desde: '2026-11-01',
+      categoria, moneda: 'ARS', exceso: '15.00' }] };
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(history)))
+      .mockResolvedValueOnce(new Response(JSON.stringify(alerts)));
+
+    await request(app.getHttpServer()).get(path + '/category-limits?mes=2026-11')
+      .set('Authorization', 'Bearer token').expect(200).expect(history);
+    await request(app.getHttpServer()).get(path + '/alerts')
+      .set('Authorization', 'Bearer token').expect(200).expect(alerts);
+  });
+
   it('reenvía el límite mensual global y valida su moneda e importe', async () => {
     const limit = { moneda: 'ARS', importe: '30000.00' };
     const withMonthly = (mensual: unknown) => ({

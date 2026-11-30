@@ -3,10 +3,9 @@ import type { Request, Response } from 'express';
 import { AuthService } from './auth.service.js';
 import { movementConflict, validConfirmation } from './movement-conflict.js';
 import { boundedJson } from './token-verifier.js';
+import { MAX_MOVEMENT_CATEGORIES, isExpenseCategory } from './expense-category.js';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const CATEGORIES = ['alimentos', 'transporte', 'vivienda', 'servicios', 'salud', 'educacion',
-  'ocio', 'impuestos', 'auto', 'bancario', 'ropa', 'otros'];
 const record=(v:unknown):v is Record<string,unknown>=>!!v && typeof v==='object' && !Array.isArray(v);
 const keys=(v:Record<string,unknown>,allowed:string[])=>Object.keys(v).every(k=>allowed.includes(k));
 function money(v:unknown):boolean {
@@ -23,11 +22,11 @@ export function validLimits(value:unknown):value is Record<'diario'|'semanal', {
 }
 
 function validCategoryLimits(value: unknown): boolean {
-  if (!Array.isArray(value) || value.length > CATEGORIES.length) return false;
+  if (!Array.isArray(value) || value.length > MAX_MOVEMENT_CATEGORIES) return false;
   const categories = new Set<string>();
   for (const limit of value) {
     if (!record(limit) || !keys(limit, ['categoria', 'moneda', 'importe']) || !money(limit) ||
-        typeof limit.categoria !== 'string' || !CATEGORIES.includes(limit.categoria) ||
+        !isExpenseCategory(limit.categoria) ||
         categories.has(limit.categoria)) return false;
     categories.add(limit.categoria);
   }
@@ -71,7 +70,7 @@ function validBudgetAlerts(value: unknown): boolean {
       keys(row, ['id', 'periodo', 'desde', 'categoria', 'moneda', 'exceso']) &&
       typeof row.id === 'string' && UUID.test(row.id) &&
       ['diario', 'semanal', 'mensual'].includes(row.periodo as string) && rateDate(row.desde) &&
-      typeof row.categoria === 'string' && (row.categoria === '' || CATEGORIES.includes(row.categoria)) &&
+      (row.categoria === '' || isExpenseCategory(row.categoria)) &&
       ['ARS', 'USD'].includes(row.moneda as string) &&
       typeof row.exceso === 'string' && /^(?:0|[1-9][0-9]{0,26})\.\d{2}$/.test(row.exceso) && row.exceso !== '0.00');
 }

@@ -4,13 +4,11 @@ import { AuthService } from './auth.service.js';
 import { movementConflict, validConfirmation } from './movement-conflict.js';
 import { frozenPeriods, savedQuote, validPaymentQuote, type PaymentQuote, type SavedQuote } from './payment-quote.js';
 import { boundedJson } from './token-verifier.js';
+import { DEFAULT_EXPENSE_CATEGORIES, MAX_MOVEMENT_CATEGORIES, isExpenseCategory } from './expense-category.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const CATEGORIES = ["alimentos", "transporte", "vivienda", "servicios", "salud", "educacion", "ocio", "impuestos", "auto", "bancario", "ropa", "otros"];
 // The API catalog includes up to 100 built-in and custom categories per space.
-const MAX_CATEGORY_SUMMARY_ROWS = 3 * (100 + 1);
-const isExpenseCategory = (value: unknown): value is string =>
-  typeof value === 'string' && (CATEGORIES.includes(value) || UUID.test(value));
+const MAX_CATEGORY_SUMMARY_ROWS = 3 * (MAX_MOVEMENT_CATEGORIES + 1);
 type ExpenseInput = { id: string; fecha: string; descripcion: string; moneda: string; importe: string;
   cotizacion_pago?: PaymentQuote; confirmar_atipico?: boolean; categoria?: string | null; nota?: string | null; fecha_devengamiento?: string | null; fecha_vencimiento?: string | null };
 const expenseFields = ['id', 'fecha', 'descripcion', 'moneda', 'importe', 'categoria', 'nota',
@@ -235,7 +233,7 @@ export class ExpensesController {
         if (!report || !Array.isArray(report.meses) || report.meses.length !== 12 ||
             report.meses.some((month, i) => typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) ||
               (i > 0 && month <= report.meses[i - 1])) ||
-            !Array.isArray(report.items) || report.items.length > 36 * (CATEGORIES.length + 1)) throw new Error();
+            !Array.isArray(report.items) || report.items.length > 36 * (DEFAULT_EXPENSE_CATEGORIES.length + 1)) throw new Error();
         const seen = new Set<string>();
         const items = report.items.map(item => {
           if (!item || !report.meses.includes(item.mes) || !['ARS', 'USD', 'EUR'].includes(item.moneda) ||
