@@ -7,7 +7,8 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import text
 from app.accounts import execute, require_member, NO_STORE
-from app.expenses import AMOUNT, CATEGORIES, Category
+from app.expenses import AMOUNT
+from app.movement_categories import MAX_CATEGORIES, ExpenseKey, category_rows, lock_catalog
 
 router=APIRouter()
 
@@ -41,13 +42,13 @@ class Limits(BaseModel):
     mensual: Money | None = None
 
 class CategoryLimit(Money):
-    categoria: Category
+    categoria: ExpenseKey
 
 class Plan(BaseModel):
     model_config=ConfigDict(extra='forbid')
     limites: Limits
     conceptos: list[Concept]=Field(max_length=40)
-    limites_categoria: list[CategoryLimit] = Field(default_factory=list, max_length=len(CATEGORIES))
+    limites_categoria: list[CategoryLimit] = Field(default_factory=list, max_length=MAX_CATEGORIES)
     @model_validator(mode='after')
     def unique(self):
         if len({row.id for row in self.conceptos})!=len(self.conceptos):raise ValueError('Conceptos duplicados')
@@ -81,6 +82,8 @@ def get_category_limit_history(session, user, space, month):
 
 def save_plan(session,user,space,body):
     require_member(session,user,space,write=True)
+    if body.datos.limites_categoria:
+        lock_catalog(session, space)
     # Create the empty configuration if absent, then lock it. Concurrent first
     # writers use the same row; a stale editor cannot overwrite another plan.
     session.execute(text('INSERT INTO public.planes_gasto(espacio_id,version,datos) VALUES (:s,0,CAST(:d AS jsonb)) ON CONFLICT (espacio_id) DO NOTHING'),{'s':space,'d':json.dumps(EMPTY)})
@@ -97,6 +100,13 @@ def save_plan(session,user,space,body):
         del desired['limites_categoria']
     if row['datos']==desired:return dict(row)
     if row['version']!=body.version:raise HTTPException(409,'El presupuesto cambió en otra sesión',headers=NO_STORE)
+    existing = {limit['categoria'] for limit in row['datos'].get('limites_categoria', [])}
+    added = {limit['categoria'] for limit in desired.get('limites_categoria', [])} - existing
+    if added:
+        active = {key for (kind, key), category in category_rows(session, space).items()
+                  if kind == 'gasto' and category['activa']}
+        if not added <= active:
+            raise HTTPException(422, 'Elegí una categoría de gasto activa de este espacio', headers=NO_STORE)
     result=session.execute(text('UPDATE public.planes_gasto SET datos=CAST(:d AS jsonb),version=version+1 WHERE espacio_id=:s RETURNING version,datos'),{'s':space,'d':json.dumps(desired)}).mappings().one()
     return dict(result)
 

@@ -20,8 +20,11 @@ gastos, pagos, vencimientos ni movimientos de saldo.
 - Las barras muestran consumo frente al límite, gasto real del mes frente a
   la proyección y distribución porcentual de los conceptos proyectados.
   El gráfico de gastos reales por categoría corresponde a otra entrega.
-- El plan es el actual, sin historial mensual de versiones. Modificarlo cambia
-  la referencia mostrada; no cambia los gastos registrados.
+- Los límites mensuales por categoría admiten tanto las categorías predefinidas
+  como las personalizadas activas de Gastos. Si desactivás una categoría, sus
+  gastos y los límites que ya guardaste siguen apareciendo en el reporte.
+- El comparativo mensual conserva los límites por categoría que estaban
+  vigentes en cada mes y los compara con los gastos registrados.
 
 ## Avisos de exceso
 
