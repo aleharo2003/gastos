@@ -1,6 +1,7 @@
 import { Component, DestroyRef, EventEmitter, Input, OnChanges, Output, inject, signal } from '@angular/core';
 import { AuthSession } from './auth-session';
 import { CategoryCatalog } from './category-catalog';
+import { installmentLocalDate, watchInstallmentDay } from './installment-date';
 import { cents, money } from './money-reference';
 import { progress } from './planning-math';
 
@@ -30,7 +31,21 @@ export class TodayCategoryReport implements OnChanges {
   private readonly auth = inject(AuthSession);
   private readonly catalog = inject(CategoryCatalog);
 
-  constructor() { inject(DestroyRef).onDestroy(() => { this.version++; }); }
+  constructor() {
+    let month = installmentLocalDate().slice(0, 7);
+    const clock = watchInstallmentDay(day => {
+      const currentMonth = day.slice(0, 7);
+      if (currentMonth !== month) {
+        month = currentMonth;
+        void this.load();
+      }
+      return true;
+    });
+    inject(DestroyRef).onDestroy(() => {
+      clock.stop();
+      this.version++;
+    });
+  }
   ngOnChanges(): void { void this.load(); }
 
   label(category: string | null): string {
