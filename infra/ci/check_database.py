@@ -386,8 +386,19 @@ def main():
         return 0
     except (CheckError, LocalError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
-    except (OSError, ValueError, KeyError, StopIteration, subprocess.TimeoutExpired, SQLAlchemyError):
-        print("ERROR: no se pudo completar la comprobacion temporal. Revisar Docker, dependencias y la fase indicada; no mostrar URLs ni contraseñas.", file=sys.stderr)
+    except (OSError, ValueError, KeyError, StopIteration, subprocess.TimeoutExpired, SQLAlchemyError) as error:
+        # Informar ubicación y tipo sin imprimir SQL, parámetros o cadenas de conexión.
+        locations = []
+        frame = error.__traceback__
+        while frame is not None:
+            filename = Path(frame.tb_frame.f_code.co_filename)
+            if filename.is_relative_to(ROOT):
+                locations.append(f"{filename.relative_to(ROOT)}:{frame.tb_lineno}")
+            frame = frame.tb_next
+        sqlstate = getattr(getattr(error, "orig", None), "sqlstate", None)
+        code = f" (SQLSTATE {sqlstate})" if isinstance(sqlstate, str) and re.fullmatch(r"[0-9A-Z]{5}", sqlstate) else ""
+        location = " / ".join(locations)
+        print(f"ERROR: comprobación temporal fallida: {type(error).__name__}{code}. {location}", file=sys.stderr)
     return 1
 
 
