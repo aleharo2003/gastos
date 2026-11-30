@@ -4,6 +4,7 @@ import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import { AppModule } from '../src/app.module.js';
 import { AuthService } from '../src/auth.service.js';
+import { DEFAULT_EXPENSE_CATEGORIES, MAX_MOVEMENT_CATEGORIES } from '../src/expense-category.js';
 
 describe('Gastos HTTP', () => {
   let app: INestApplication;
@@ -31,6 +32,23 @@ describe('Gastos HTTP', () => {
       .expect(200).expect(report);
     expect(new URL(String(fetchMock.mock.calls[0][0])).searchParams.get('mes')).toBe('2024-02');
     await request(app.getHttpServer()).get(path + '?mes=2024-13').set('Authorization', 'Bearer token').expect(400);
+  });
+
+  it('devuelve la evolución de 12 meses con todo el catálogo de gastos', async () => {
+    const meses = Array.from({ length: 12 }, (_, index) => `2026-${String(index + 1).padStart(2, '0')}`);
+    const categories = [
+      ...DEFAULT_EXPENSE_CATEGORIES,
+      ...Array.from({ length: MAX_MOVEMENT_CATEGORIES - DEFAULT_EXPENSE_CATEGORIES.length }, () => randomUUID()),
+      null,
+    ];
+    const items = meses.flatMap(mes => ['ARS', 'USD', 'EUR'].flatMap(moneda =>
+      categories.map(categoria => ({ mes, moneda, categoria, total: '9999999999999999999999999999999.99' })),
+    ));
+    const report = { meses, items };
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(report)));
+
+    await request(app.getHttpServer()).get(`/api/spaces/${space}/expense-trend`)
+      .set('Authorization', 'Bearer token').expect(200).expect(report);
   });
 
   it('consulta el desglose del mes por cuenta, con token y sin caché', async () => {
