@@ -4,11 +4,14 @@ import { AuthService } from './auth.service.js';
 import { movementConflict, validConfirmation } from './movement-conflict.js';
 import { frozenPeriods, savedQuote, validPaymentQuote, type PaymentQuote, type SavedQuote } from './payment-quote.js';
 import { boundedJson } from './token-verifier.js';
-import { DEFAULT_EXPENSE_CATEGORIES, MAX_MOVEMENT_CATEGORIES, isExpenseCategory } from './expense-category.js';
+import { MAX_MOVEMENT_CATEGORIES, isExpenseCategory } from './expense-category.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // The API catalog includes up to 100 built-in and custom categories per space.
 const MAX_CATEGORY_SUMMARY_ROWS = 3 * (MAX_MOVEMENT_CATEGORIES + 1);
+const TREND_MONTHS = 12;
+const MAX_TREND_ROWS = TREND_MONTHS * MAX_CATEGORY_SUMMARY_ROWS;
+const MAX_TREND_BYTES = 512 * 1024;
 type ExpenseInput = { id: string; fecha: string; descripcion: string; moneda: string; importe: string;
   cotizacion_pago?: PaymentQuote; confirmar_atipico?: boolean; categoria?: string | null; nota?: string | null; fecha_devengamiento?: string | null; fecha_vencimiento?: string | null };
 const expenseFields = ['id', 'fecha', 'descripcion', 'moneda', 'importe', 'categoria', 'nota',
@@ -217,7 +220,7 @@ export class ExpensesController {
       if (result.status === 409) await movementConflict(result);
       if ([400, 401, 403, 404, 409, 422, 503].includes(result.status)) throw new HttpException('No se pudo completar la operacion', result.status);
       if (!result.ok) throw new Error();
-      const data = await boundedJson(result, 131072);
+      const data = await boundedJson(result, summary === 'expense-trend' ? MAX_TREND_BYTES : 131072);
       if (pending === 'pending') {
         const result = data as { id: string; pendiente: boolean } | null;
         if (result?.id !== (body as PendingExpense).id || typeof result.pendiente !== 'boolean') throw new Error();
@@ -230,10 +233,10 @@ export class ExpensesController {
       }
       if (summary === 'expense-trend') {
         const report = data as { meses: string[]; items: { mes: string; moneda: string; categoria: string | null; total: string }[] };
-        if (!report || !Array.isArray(report.meses) || report.meses.length !== 12 ||
+        if (!report || !Array.isArray(report.meses) || report.meses.length !== TREND_MONTHS ||
             report.meses.some((month, i) => typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) ||
               (i > 0 && month <= report.meses[i - 1])) ||
-            !Array.isArray(report.items) || report.items.length > 36 * (DEFAULT_EXPENSE_CATEGORIES.length + 1)) throw new Error();
+            !Array.isArray(report.items) || report.items.length > MAX_TREND_ROWS) throw new Error();
         const seen = new Set<string>();
         const items = report.items.map(item => {
           if (!item || !report.meses.includes(item.mes) || !['ARS', 'USD', 'EUR'].includes(item.moneda) ||
