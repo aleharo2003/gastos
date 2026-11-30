@@ -60,6 +60,10 @@ li button { display: block; margin-top: 6px; }
 
 .context { margin-top: 12px; }
 .budget li { flex-direction: column; }
+.budget-balance b { color: var(--piggo-positive); }
+.budget progress { width: 100%; accent-color: var(--piggo-positive); }
+.budget .near-limit, .budget .near-limit b { color: var(--piggo-warning); accent-color: var(--piggo-warning); }
+.budget .over-limit, .budget .over-limit b { color: var(--piggo-danger); accent-color: var(--piggo-danger); }
 
 @media (min-width: 1024px) {
   .payment { max-width: 32rem; }

@@ -141,9 +141,23 @@
               @if (budgetUsage(period.key); as usage) {
                 <li>
                   <strong>{{ period.label }}</strong>
-                  @if (usage.spent !== null) {
-                    <span>{{ usage.moneda }} {{ formatBudget(usage.spent) }} de {{ formatBudget(usage.amount) }}</span>
-                    @if (!hidden() && usage.progress?.exceeded) { <small class="error">Límite superado</small> }
+                  @if (hidden()) {
+                    <span>••••</span>
+                  } @else if (usage.spent !== null && usage.difference !== null && usage.progress) {
+                    <span class="budget-balance" [class.near-limit]="usage.progress.warning" [class.over-limit]="usage.progress.exceeded">
+                      {{ usage.progress.exceeded ? 'Excedido por' : 'Disponible' }}
+                      <b>{{ usage.moneda }} {{ formatBudget(usage.difference) }}</b>
+                    </span>
+                    <progress max="100" [value]="usage.progress.width" [class.near-limit]="usage.progress.warning"
+                      [class.over-limit]="usage.progress.exceeded"
+                      [attr.aria-label]="'Consumo del presupuesto ' + period.label.toLowerCase()"
+                      [attr.aria-valuetext]="usage.progress.text + ' consumido'"></progress>
+                    <small>{{ usage.moneda }} {{ formatBudget(usage.spent) }} de {{ formatBudget(usage.amount) }} · {{ usage.progress.text }}</small>
+                    @if (usage.progress.exceeded) {
+                      <small class="over-limit">Límite superado</small>
+                    } @else if (usage.progress.warning) {
+                      <small class="near-limit">Estás cerca del límite</small>
+                    }
                   } @else {
                     <small>Conversión no disponible para los gastos de este período.</small>
                   }

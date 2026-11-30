@@ -168,6 +168,40 @@ describe('Pagos desde Hoy', () => {
     expect(fixture.nativeElement.querySelector('#net-worth-currency')).toBeNull();
   });
 
+  it('muestra el disponible y avisa al acercarse o superar el presupuesto en Hoy', async () => {
+    const { fixture, component, request } = await setup();
+    const panel: HTMLElement = fixture.nativeElement.querySelector('.budget-panel');
+    const updateSpending = async (amount: string) => {
+      const data = overview('100.00');
+      data.presupuesto.gastos = [{ moneda: 'ARS', dia: amount, semana: amount, mes: amount }];
+      request.mockResolvedValueOnce(data);
+      await component.load();
+      fixture.detectChanges();
+    };
+
+    await updateSpending('79.00');
+    expect(panel.querySelector('.budget-balance b')?.textContent).toContain('ARS 21,00');
+    expect(panel.querySelector('progress')?.value).toBe(79);
+    expect(panel.querySelector('progress')?.classList.contains('near-limit')).toBe(false);
+
+    await updateSpending('80.00');
+    expect(panel.textContent).toContain('Estás cerca del límite');
+    expect(panel.querySelector('progress')?.classList.contains('near-limit')).toBe(true);
+
+    await updateSpending('125.00');
+    expect(panel.textContent).toContain('Excedido por');
+    expect(panel.querySelector('.budget-balance b')?.textContent).toContain('ARS 25,00');
+    expect(panel.querySelector('progress')?.value).toBe(100);
+    expect(panel.querySelector('progress')?.getAttribute('aria-valuetext')).toBe('125,0% consumido');
+    expect(panel.querySelector('progress')?.classList.contains('over-limit')).toBe(true);
+
+    component.hidden.set(true);
+    fixture.detectChanges();
+    expect(panel.querySelector('progress')).toBeNull();
+    expect(panel.textContent).not.toContain('Límite superado');
+    expect(panel.textContent).not.toContain('125,00');
+  });
+
   it('muestra saldos, usa la referencia del espacio y respeta la privacidad', async () => {
     const { fixture, component } = await setup();
     expect(fixture.nativeElement.textContent).toContain('-35,50');
