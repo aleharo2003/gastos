@@ -30,7 +30,7 @@ function income(value:unknown, space:string, account?:string):Income {
     ...(row.cuenta_nombre === undefined ? {} : { cuenta_nombre: row.cuenta_nombre })};
 }
 export function validateBalance(value:unknown) {
-  const data=value as {totales:{moneda:string;ingresos:string;gastos:string;saldo:string;transferencias_entrada?:string;transferencias_salida?:string}[]};
+  const data=value as {totales:{moneda:string;ingresos:string;gastos:string;saldo:string;saldo_inicial?:string;transferencias_entrada?:string;transferencias_salida?:string}[]};
   if(!data || !Array.isArray(data.totales) || data.totales.length!==3)throw new Error();
   const seen=new Set<string>();
   const totales=data.totales.map(row=>{
@@ -44,9 +44,11 @@ export function validateBalance(value:unknown) {
       if(typeof row[key]!=='string' || row[key].length>80 ||
           !(key==='saldo' ? /^-?(?:0|[1-9][0-9]*)\.[0-9]{2}$/ : /^(?:0|[1-9][0-9]*)\.[0-9]{2}$/).test(row[key]))throw new Error();
     }
+    const initial = row.saldo_inicial === undefined ? '0.00' : row.saldo_inicial;
+    if (typeof initial !== 'string' || initial.length > 80 || !/^-?(?:0|[1-9][0-9]*)\.[0-9]{2}$/.test(initial)) throw new Error();
     const cents=(v:string)=>BigInt(v.replace('.',''));
-    if(cents(row.ingresos)-cents(row.gastos)+cents(incoming)-cents(outgoing)!==cents(row.saldo))throw new Error();
-    return {moneda:row.moneda,ingresos:row.ingresos,gastos:row.gastos,saldo:row.saldo,...(row.transferencias_entrada!==undefined?{transferencias_entrada:incoming}:{}),...(row.transferencias_salida!==undefined?{transferencias_salida:outgoing}:{})};
+    if(cents(initial)+cents(row.ingresos)-cents(row.gastos)+cents(incoming)-cents(outgoing)!==cents(row.saldo))throw new Error();
+    return {moneda:row.moneda,ingresos:row.ingresos,gastos:row.gastos,saldo:row.saldo,...(row.saldo_inicial === undefined ? {} : {saldo_inicial:initial}),...(row.transferencias_entrada!==undefined?{transferencias_entrada:incoming}:{}),...(row.transferencias_salida!==undefined?{transferencias_salida:outgoing}:{})};
   });
   return {totales};
 }

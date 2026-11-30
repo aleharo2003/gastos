@@ -176,7 +176,7 @@
               <div><dt>Pasivos</dt><dd>{{ worth.currency }} {{ formatBudget(worth.liabilities) }}</dd></div>
               <div><dt>Patrimonio neto</dt><dd><strong>{{ worth.currency }} {{ formatBudget(worth.net) }}</strong></dd></div>
             </dl>
-            <p>Incluye los saldos de tus cuentas, las cuotas generadas y los gastos pendientes.</p>
+            <p>Los pasivos incluyen los saldos negativos de tus cuentas, las cuotas generadas por pagar y los gastos pendientes.</p>
             @if (worth.estimated) { <p>Conversión estimada · 1 USD = ARS {{ rate() }}</p> }
           }
         }

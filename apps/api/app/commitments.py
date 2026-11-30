@@ -764,7 +764,7 @@ def due_overview(session, user, space, today=None, *, include_expenses=False):
 def today_overview(session, user, space, today=None):
     today = today or commitment_local_date()
     result = due_overview(session, user, space, today, include_expenses=True)
-    balance = account_balance(session, user, space)
+    balance = account_balance(session, user, space, split=True)
     plan = get_plan(session, user, space)
     usage = expense_summary(session, user, space, day=today)
     debts = {row['moneda']: Decimal(row['pendiente'])

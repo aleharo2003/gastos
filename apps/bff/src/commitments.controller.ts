@@ -195,7 +195,15 @@ function dueOverview(value:unknown){
     if(!sum(pagado))throw new Error();
     return {moneda,pendiente,pagado};
   });
-  const saldos=validateBalance(page.saldos).totales.map(({moneda,saldo})=>({moneda,saldo}));
+  const validatedBalances = validateBalance(page.saldos).totales;
+  const rawBalances = (page.saldos as {totales:{activos?:unknown;saldos_negativos?:unknown}[]}).totales;
+  const saldos = validatedBalances.map(({moneda, saldo}, index) => {
+    const {activos, saldos_negativos} = rawBalances[index];
+    if (activos === undefined && saldos_negativos === undefined) return {moneda, saldo};
+    if (!sum(activos) || !sum(saldos_negativos) ||
+        cents(activos) - cents(saldos_negativos) !== BigInt(saldo.replace('.', ''))) throw new Error();
+    return {moneda, saldo, activos, saldos_negativos};
+  });
   const deudas = page.deudas === undefined ? undefined : dueTotals(page.deudas).map(({ moneda, pendiente }) => ({ moneda, pendiente }));
   const budget=page.presupuesto;
   if(!budget||!validLimits(budget.limites)||!Array.isArray(budget.gastos)||budget.gastos.length>3)throw new Error();
