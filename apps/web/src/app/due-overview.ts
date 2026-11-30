@@ -259,6 +259,14 @@ export class DueOverview implements OnChanges {
     }
   }
 
+  readonly weeklyBudgetRange = computed(() => {
+    const end = this.overview()?.fin_semana;
+    if (!end) return null;
+    const start = new Date(`${end}T00:00:00Z`);
+    start.setUTCDate(start.getUTCDate() - 6);
+    return `${this.shortDate(start.toISOString().slice(0, 10))} al ${this.shortDate(end)}`;
+  });
+
   budgetUsage(period: LimitPeriod) {
     const budget = this.overview()?.presupuesto;
     const limit = budget?.limites[period];

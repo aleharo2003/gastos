@@ -141,6 +141,9 @@
               @if (budgetUsage(period.key); as usage) {
                 <li>
                   <strong>{{ period.label }}</strong>
+                  @if (period.key === 'semanal' && weeklyBudgetRange(); as range) {
+                    <small>{{ range }}</small>
+                  }
                   @if (hidden()) {
                     <span>••••</span>
                   } @else if (usage.spent !== null && usage.difference !== null && usage.progress) {
