@@ -39,7 +39,8 @@ TABLES = (
     ('planes_gasto', 'version datos historial_categoria', 'version'),
     ('comprobantes', 'id gasto_id nombre mime bytes sha256', 'gasto_id, id'),
 )
-PREFERENCES = 'canal dias_anticipacion hora_local vencimientos vencidas resumen_semanal'
+PREFERENCES = ('canal dias_anticipacion hora_local vencimientos vencidas resumen_semanal '
+               'dia_resumen_semanal exceso_presupuesto')
 GUIDE = """
 Exportación de Piggo, versión de formato 1.
 
@@ -57,6 +58,9 @@ Comprobantes incluye los metadatos, sin el contenido de los adjuntos.
 El archivo cubre datos del espacio y preferencias del titular. Quedan fuera
 las credenciales, los datos técnicos de notificaciones y los ajustes guardados
 solamente en el navegador. Las compras y ventas de USD se incluyen en ventas_usd.csv.
+
+En preferencias_avisos.csv, dia_resumen_semanal va del 1 (lunes) al 7 (domingo).
+exceso_presupuesto indica si el titular activó esos avisos dentro de Piggo.
 """.lstrip()
 
 

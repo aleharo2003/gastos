@@ -18,6 +18,7 @@ from app.expense_import import ImportRequest, cancel_batch, import_rows, recent_
 from app.incomes import account_balance
 from app.movements import list_movements
 from app.movement_categories import CategoryCreate, CategoryUpdate, list_categories, save_category
+from app.reminder_preferences import DEFAULTS, ReminderPreferences, save_preferences
 from app.space_export import build_export
 from app.db.connection import create_runtime_engine, create_migration_engine
 from app.db.unit_of_work import runtime_transaction
@@ -307,6 +308,15 @@ def check_expenses_api(runtime_url, migration_url):
         formula = body(descripcion='=1+1', nota='Café, casa', importe='0.10')
         create(owner, owner, account, formula)
 
+        for user, weekly_day, budget_alerts in [(owner, 4, True), (reader, 7, False)]:
+            preferences = ReminderPreferences(**(DEFAULTS | {
+                'resumen_semanal': True,
+                'dia_resumen_semanal': weekly_day,
+                'exceso_presupuesto': budget_alerts,
+            }))
+            with runtime_transaction(runtime, usuario_id=user, espacio_id=owner) as session:
+                save_preferences(session, user, owner, preferences)
+
         def export_as(user):
             with runtime_transaction(runtime, usuario_id=user, espacio_id=owner, repeatable_read=True) as session:
                 assert session.execute(text('SHOW transaction_isolation')).scalar_one() == 'repeatable read'
@@ -318,6 +328,12 @@ def check_expenses_api(runtime_url, migration_url):
         with ZipFile(io.BytesIO(export_as(owner))) as archive:
             assert archive.testzip() is None
             assert {'LEEME.txt', 'cuentas.csv', 'gastos.csv', 'compromisos.csv', 'preferencias_avisos.csv'} <= set(archive.namelist())
+            preferences_csv = archive.read('preferencias_avisos.csv').decode('utf-8-sig')
+            assert list(csv.DictReader(io.StringIO(preferences_csv))) == [{
+                'canal': 'ninguno', 'dias_anticipacion': '3', 'hora_local': '09:00:00',
+                'vencimientos': 'True', 'vencidas': 'False', 'resumen_semanal': 'True',
+                'dia_resumen_semanal': '4', 'exceso_presupuesto': 'True',
+            }]
             rows = list(csv.DictReader(io.StringIO(archive.read('gastos.csv').decode('utf-8-sig'))))
             assert len(rows) > 100 and all(row['cuenta_id'] != str(foreign) for row in rows)
             assert 'usuario_id' not in rows[0]
