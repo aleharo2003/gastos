@@ -202,6 +202,26 @@ describe('Pagos desde Hoy', () => {
     expect(panel.textContent).not.toContain('125,00');
   });
 
+  it('muestra las fechas del presupuesto semanal cuando la semana cruza de mes y año', async () => {
+    const { fixture, component, request } = await setup();
+    const data = overview('100.00');
+    data.fecha = '2026-12-31';
+    data.fin_semana = '2027-01-03';
+    request.mockResolvedValueOnce({
+      ...data,
+      presupuesto: {
+        limites: { diario: null, semanal: { moneda: 'USD', importe: '200.00' } },
+        gastos: [{ moneda: 'USD', dia: '10.00', semana: '50.00', mes: '10.00' }],
+      },
+    });
+    await component.load();
+    fixture.detectChanges();
+
+    const panel: HTMLElement = fixture.nativeElement.querySelector('.budget-panel');
+    expect(panel.textContent).toContain('28/12/2026 al 03/01/2027');
+    expect(panel.querySelector('progress')?.value).toBe(25);
+  });
+
   it('muestra saldos, usa la referencia del espacio y respeta la privacidad', async () => {
     const { fixture, component } = await setup();
     expect(fixture.nativeElement.textContent).toContain('-35,50');
