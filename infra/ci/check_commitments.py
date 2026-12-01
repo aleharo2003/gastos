@@ -30,7 +30,8 @@ def check_commitments(runtime_url,migration_url):
     def cuotas(commitment,offset=0,who=owner,space=owner):return call(lambda s,u,w:list_installments(s,u,w,commitment,offset),who,space)
     def pay(identifier,payload,who=owner,space=owner):return call(lambda s,u,w:pay_installment(s,u,w,identifier,payload),who,space)
     def balance():return call(lambda s,u,w:account_balance(s,u,w,bank))['totales'][0]['saldo']
-    def listed():return call(lambda s,u,w:list_commitments(s,u,w))['items']
+    def listed(identifier=None):
+        return call(lambda s, u, w: list_commitments(s, u, w, identifier=identifier))['items']
     def denied(action,code):
         try:action()
         except HTTPException as e:assert e.status_code==code
@@ -254,7 +255,8 @@ def check_commitments(runtime_url,migration_url):
         assert changed_amount['importe'] == '75.00' and correct('75') == changed_amount
         denied(lambda: correct('80'), 409)
         assert balance() == before_correction
-        revision = next(row for row in listed() if row['id'] == fixed['id'])
+        # La primera página está ordenada por UUID y puede excluir este compromiso.
+        [revision] = listed(UUID(fixed['id']))
         assert (revision['importe'], revision['total'], revision['pendiente'], revision['cuotas_ajustadas']) == (
             '100.00', '275.00', '275.00', 1,
         )
@@ -266,7 +268,7 @@ def check_commitments(runtime_url,migration_url):
 
         invalid=body(importe='0.01', sistema_amortizacion='frances', tna='12')
         denied(lambda:create(invalid),422)
-        assert str(invalid.id) not in {entry['id'] for entry in listed()}
+        assert listed(invalid.id) == []
         summary_user, summary_account = uuid4(), uuid4()
         with runtime_transaction(runtime, usuario_id=summary_user) as session:
             session.execute(text('SELECT public.crear_espacio_personal()'))
