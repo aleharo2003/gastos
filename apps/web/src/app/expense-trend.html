@@ -34,14 +34,28 @@
       <li>
         <span>{{ row.month }}</span>
         <span class="trend-track" aria-hidden="true"><span [style.width.%]="row.width"></span></span>
-        <strong>{{ currency() }} {{ money(row.amount) }}</strong>
+        @if (row.amount && selectedCategories().length < 2) {
+          <button type="button" class="secondary" (click)="viewMonth(row.month)"
+            [attr.aria-label]="'Ver gastos de ' + row.month + ', ' + currency() + ' ' + money(row.amount)">
+            {{ currency() }} {{ money(row.amount) }}
+          </button>
+        } @else {
+          <strong>{{ currency() }} {{ money(row.amount) }}</strong>
+        }
         @if (row.breakdown.length) {
           <ul class="trend-breakdown" aria-label="Desglose de {{ row.month }}">
             @for (category of row.breakdown; track category.id) {
               <li>
                 <span>{{ category.label }}</span>
                 <span class="trend-track" aria-hidden="true"><span [style.width.%]="category.width"></span></span>
-                <span>{{ currency() }} {{ money(category.amount) }}</span>
+                @if (category.amount) {
+                  <button type="button" class="secondary" (click)="viewMonth(row.month, category.id)"
+                    [attr.aria-label]="'Ver gastos de ' + category.label + ' en ' + row.month + ', ' + currency() + ' ' + money(category.amount)">
+                    {{ currency() }} {{ money(category.amount) }}
+                  </button>
+                } @else {
+                  <span>{{ currency() }} {{ money(category.amount) }}</span>
+                }
               </li>
             }
           </ul>

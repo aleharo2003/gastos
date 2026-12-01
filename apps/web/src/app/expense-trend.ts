@@ -1,4 +1,4 @@
-import { Component, DestroyRef, Input, OnChanges, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, Input, OnChanges, computed, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AuthSession } from './auth-session';
 import { CategoryCatalog } from './category-catalog';
@@ -16,6 +16,7 @@ export class ExpenseTrend implements OnChanges {
   @Input({ required: true }) space = '';
   @Input() account = '';
   @Input() revision = 0;
+  readonly openExpenses = output<{ desde: string; hasta: string; categoria: string; moneda: string }>();
   readonly data = signal<Trend | null>(null);
   readonly failed = signal(false);
   readonly currency = signal('ARS');
@@ -70,6 +71,17 @@ export class ExpenseTrend implements OnChanges {
 
   toggleCategory(category: string, selected: boolean): void {
     this.selectedCategories.update(items => selected ? [...items, category] : items.filter(item => item !== category));
+  }
+
+  viewMonth(month: string, category = this.selectedCategories()[0] ?? ''): void {
+    const end = new Date(month + '-01T00:00:00Z');
+    end.setUTCMonth(end.getUTCMonth() + 1, 0);
+    this.openExpenses.emit({
+      desde: month + '-01',
+      hasta: end.toISOString().slice(0, 10),
+      categoria: category,
+      moneda: this.currency(),
+    });
   }
 
   setStart(month: string): void {
