@@ -92,6 +92,8 @@ export class CategorySettings implements OnInit {
       await this.catalog.refresh(this.space());
     } catch (error) {
       if (error instanceof HttpErrorResponse && error.status === 409) {
+        // El conflicto puede venir de un cambio guardado desde otra sesión.
+        await this.catalog.refresh(this.space()).catch(() => {});
         const normalized = (value: string) => value.toLocaleLowerCase('es').replace(/\s+/g, '');
         this.duplicate.set(this.rows().find(row => row.id !== this.editing?.id && normalized(row.nombre) === normalized(name)) ?? null);
         this.error.set('Ya existe una categoría con ese nombre.');
