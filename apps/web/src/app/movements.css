@@ -17,3 +17,4 @@
   padding-block: .65rem;
 }
 .movement-list small { display: block; }
+.movement-description { min-inline-size: 0; overflow-wrap: anywhere; }

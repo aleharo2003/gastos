@@ -7,7 +7,7 @@ import { showAmount } from './expenses';
 
 type Movement = {
   id: string; fecha: string; tipo: 'gasto' | 'ingreso' | 'transferencia' | 'cambio'; descripcion: string;
-  moneda: string; importe: string; origen: string | null; destino: string | null; categoria?: string | null; anulado?: boolean;
+  moneda: string; importe: string; origen: string | null; destino: string | null; categoria?: string | null; nota?: string; anulado?: boolean;
   moneda_destino?: string; importe_destino?: string;
 };
 type Totals = { moneda: string; ingresos: string; gastos: string; transferencias: string; variacion_cuenta?: string;

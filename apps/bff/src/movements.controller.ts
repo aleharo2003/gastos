@@ -11,7 +11,7 @@ const currencies = ['ARS', 'USD', 'EUR'];
 const keys = ['desde', 'hasta', 'tipo', 'moneda', 'cuenta', 'texto', 'cursor', 'categoria', 'categoria_ingreso', 'anulados'];
 const isName = (value: unknown) => value === null || (typeof value === 'string' && value.length <= 160);
 
-type Item = { id: string; fecha: string; tipo: string; descripcion: string; moneda: string; importe: string; origen: string | null; destino: string | null; categoria?: string | null; anulado?: boolean; moneda_destino?: string; importe_destino?: string };
+type Item = { id: string; fecha: string; tipo: string; descripcion: string; moneda: string; importe: string; origen: string | null; destino: string | null; categoria?: string | null; nota?: string | null; anulado?: boolean; moneda_destino?: string; importe_destino?: string };
 type Totals = { moneda: string; ingresos: string; gastos: string; transferencias: string; cambio_entrada?: string; cambio_salida?: string };
 type Page = { items: Item[]; totales: (Totals & { variacion_cuenta?: string })[]; next_cursor: string | null };
 
@@ -39,7 +39,7 @@ export class MovementsController {
       const result = await this.requestApi(space, 'GET', token, '', query);
       if ([400, 401, 403, 422, 503].includes(result.status)) throw new HttpException('No se pudo consultar el historial', result.status);
       if (!result.ok) throw new Error();
-      const page = await boundedJson(result, 131072) as Page;
+      const page = await boundedJson(result, 512 * 1024) as Page;
       if (!page || !Array.isArray(page.items) || page.items.length > 50 ||
           !Array.isArray(page.totales) || page.totales.length > 3 ||
           (page.next_cursor !== null && (typeof page.next_cursor !== 'string' || page.next_cursor.length > 70))) throw new Error();
@@ -48,6 +48,7 @@ export class MovementsController {
             !kinds.includes(row.tipo) || !currencies.includes(row.moneda) || typeof row.descripcion !== 'string' ||
             row.descripcion.length > 320 || typeof row.importe !== 'string' || !amount.test(row.importe) ||
             !isName(row.origen) || !isName(row.destino) || (row.categoria !== undefined && !isName(row.categoria)) ||
+            (row.nota != null && (row.tipo !== 'gasto' || typeof row.nota !== 'string' || [...row.nota].length > 500)) ||
             (row.anulado !== undefined && typeof row.anulado !== 'boolean')) throw new Error();
         const { id, fecha, tipo, descripcion, moneda, importe, origen, destino, categoria } = row;
         const { moneda_destino, importe_destino } = row;
@@ -56,6 +57,7 @@ export class MovementsController {
         }
         return { id, fecha, tipo, descripcion, moneda, importe, origen, destino,
           ...(tipo === 'cambio' ? { moneda_destino, importe_destino } : {}),
+          ...(row.nota == null ? {} : { nota: row.nota }),
           ...(categoria === undefined ? {} : { categoria }), ...(row.anulado ? { anulado: true } : {}) };
       });
       const totales = page.totales.map(row => {
