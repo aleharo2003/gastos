@@ -61,15 +61,45 @@ describe('Paginación de Movimientos', () => {
   it('permite el reintento manual después de un error', async () => {
     const request = vi.fn().mockResolvedValueOnce(page(0, 50, 'a'))
       .mockRejectedValueOnce(new Error('Falló la conexión')).mockResolvedValueOnce(page(50, 1, null));
-    const { component, callbacks, refresh } = await setup(request);
+    const { fixture, component, callbacks, refresh } = await setup(request);
     callbacks.at(-1)!();
     await refresh();
-    expect(component.error()).toContain('Volvé a intentar');
+    expect(component.error()).toBe('No pudimos cargar más movimientos.');
+    expect(component.items()).toHaveLength(50);
     callbacks.at(-1)!();
     expect(request).toHaveBeenCalledTimes(2);
-    await component.load(true);
+    const retry = [...fixture.nativeElement.querySelectorAll('button')].find(
+      button => button.textContent?.trim() === 'Reintentar carga',
+    );
+    retry.click();
+    await refresh();
+    expect(request.mock.calls[2]).toEqual(request.mock.calls[1]);
     expect(component.items()).toHaveLength(51);
     expect(component.error()).toBe('');
+  });
+
+  it('repite la búsqueda que falló aunque se haya editado el borrador de filtros', async () => {
+    const request = vi.fn().mockRejectedValueOnce(new Error('Sin conexión'))
+      .mockResolvedValueOnce(page(0, 0, null))
+      .mockRejectedValueOnce(new Error('Sin conexión'))
+      .mockResolvedValueOnce(page(0, 1, null));
+    const { component, refresh } = await setup(request);
+
+    expect(component.canRetry()).toBe(true);
+    component.retryLoad();
+    await refresh();
+    expect(request.mock.calls[1]).toEqual(request.mock.calls[0]);
+    expect(component.canRetry()).toBe(false);
+
+    component.filters.categoria = 'ingreso:sueldo';
+    await component.load();
+    component.filters.categoria = '';
+    component.retryLoad();
+    await refresh();
+
+    expect(request.mock.calls[3]).toEqual(request.mock.calls[2]);
+    expect(request.mock.calls[3][1]).toContain('categoria_ingreso=sueldo');
+    expect(component.items()).toHaveLength(1);
   });
 
   it('muestra una compra de dólares con las dos monedas y respeta la privacidad', async () => {

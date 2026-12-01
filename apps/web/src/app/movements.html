@@ -62,7 +62,14 @@
   @if (voidNotice()) { <p role="status">{{ voidNotice() }}</p> }
   @if (voidError()) { <p class="error" role="alert">{{ voidError() }}</p> }
   @if (loading()) { <p role="status">Cargando movimientos…</p> }
-  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+  @if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+    @if (canRetry()) {
+      <button type="button" class="secondary" (click)="retryLoad()" [disabled]="loading() || exporting() || voiding()">
+        Reintentar carga
+      </button>
+    }
+  }
   @if (loaded() && !amountsHidden()) {
     <button type="button" class="secondary" (click)="exportCsv()" [disabled]="exporting() || loading() || voiding()">
       {{ exporting() ? 'Exportando…' : 'Exportar resultados a CSV' }}

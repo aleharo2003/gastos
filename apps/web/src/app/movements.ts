@@ -1,4 +1,4 @@
-import { Component, DestroyRef, effect, ElementRef, inject, input, OnInit, output, signal, viewChild } from '@angular/core';
+import { Component, computed, DestroyRef, effect, ElementRef, inject, input, OnInit, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CategoryCatalog, CategoryKind } from './category-catalog';
 import { AuthSession } from './auth-session';
@@ -73,6 +73,8 @@ export class Movements implements OnInit {
   private readonly moreButton = viewChild<ElementRef<HTMLButtonElement>>('moreMovements');
   readonly loading = signal(false);
   readonly error = signal('');
+  private readonly failedLoad = signal<{ more: boolean; remember: boolean; filters: typeof emptyFilters } | null>(null);
+  readonly canRetry = computed(() => this.failedLoad() !== null);
   readonly voiding = signal(false);
   readonly voidNotice = signal('');
   readonly voidError = signal('');
@@ -264,9 +266,15 @@ export class Movements implements OnInit {
     await this.load(false, false, this.applied);
   }
 
+  retryLoad(): void {
+    const failed = this.failedLoad();
+    if (failed) void this.load(failed.more, failed.remember, failed.filters);
+  }
+
   async load(more = false, remember = true, selectedFilters = this.filters): Promise<void> {
     const cursor = more ? this.next() : null;
     if (this.voiding() || this.loading() || (more && (!cursor || this.exporting()))) return;
+    this.failedLoad.set(null);
     if (!more && selectedFilters.desde && selectedFilters.hasta && selectedFilters.desde > selectedFilters.hasta) {
       this.error.set('La fecha inicial debe ser anterior o igual a la fecha final.');
       return;
@@ -292,7 +300,10 @@ export class Movements implements OnInit {
       if (!more && remember) this.rememberFilters(filters);
       this.loaded.set(true);
     } catch {
-      if (version === this.request) this.error.set('No pudimos cargar los movimientos. Volvé a intentar.');
+      if (version === this.request) {
+        this.failedLoad.set({ more, remember, filters });
+        this.error.set(more ? 'No pudimos cargar más movimientos.' : 'No pudimos cargar los movimientos.');
+      }
     } finally {
       if (version === this.request) this.loading.set(false);
     }
