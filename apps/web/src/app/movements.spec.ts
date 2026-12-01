@@ -38,6 +38,36 @@ describe('Paginación de Movimientos', () => {
     next_cursor, totales: [],
   });
 
+  it('conserva categorías compatibles y descarta las incompatibles al cambiar el tipo', async () => {
+    const request = vi.fn().mockResolvedValue(page(0, 0, null));
+    const { fixture, component, refresh } = await setup(request);
+    component.filters.categoria = 'ocio';
+    component.filters.moneda = 'USD';
+    await refresh();
+
+    const type: HTMLSelectElement = fixture.nativeElement.querySelector('select[name="tipo"]');
+    const category = (): HTMLSelectElement | null => fixture.nativeElement.querySelector('select[name="categoria"]');
+    const choose = async (value: string) => {
+      type.value = value;
+      type.dispatchEvent(new Event('change'));
+      await refresh();
+    };
+
+    await choose('gasto');
+    expect(component.filters.categoria).toBe('ocio');
+    expect(category()?.querySelector('option[value="ingreso:sin_categoria"]')).toBeNull();
+
+    await choose('ingreso');
+    expect(component.filters.categoria).toBe('');
+    expect(category()?.querySelector('option[value="ocio"]')).toBeNull();
+    expect(category()?.querySelector('option[value="ingreso:sin_categoria"]')).not.toBeNull();
+
+    await choose('transferencia');
+    expect(category()).toBeNull();
+    await component.load();
+    expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/test-space/movements?tipo=transferencia&moneda=USD');
+  });
+
   it('agrega más de cien movimientos al bajar, manteniendo el filtro de ingreso', async () => {
     const request = vi.fn()
       .mockResolvedValueOnce(page(0, 0, null))

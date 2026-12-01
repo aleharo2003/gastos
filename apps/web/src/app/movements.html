@@ -4,7 +4,7 @@
     <label>Buscar por descripción o nota <input name="texto" [(ngModel)]="filters.texto" maxlength="160"></label>
     <label>Desde <input name="desde" type="date" [(ngModel)]="filters.desde"></label>
     <label>Hasta <input name="hasta" type="date" [(ngModel)]="filters.hasta"></label>
-    <label>Tipo <select name="tipo" [(ngModel)]="filters.tipo">
+    <label>Tipo <select name="tipo" [ngModel]="filters.tipo" (ngModelChange)="setType($event)">
       <option value="">Todos</option><option value="gasto">Gastos</option>
       <option value="ingreso">Ingresos</option><option value="transferencia">Transferencias</option>
       <option value="cambio">Cambios de moneda</option>
@@ -12,21 +12,27 @@
     <label>Estado <select name="anulados" [(ngModel)]="filters.anulados">
       <option value="">Vigentes</option><option value="true">Anulados</option>
     </select></label>
-    <label>Categoría <select name="categoria" [(ngModel)]="filters.categoria">
-      <option value="">Todas</option>
-      <optgroup label="Gastos">
-        <option value="sin_categoria">Gastos sin categoría</option>
-        @for (category of categories; track category.id) {
-          <option [value]="category.id">{{ category.label }}</option>
+    @if (!filters.tipo || filters.tipo === 'gasto' || filters.tipo === 'ingreso') {
+      <label>Categoría <select name="categoria" [(ngModel)]="filters.categoria">
+        <option value="">Todas</option>
+        @if (!filters.tipo || filters.tipo === 'gasto') {
+          <optgroup label="Gastos">
+            <option value="sin_categoria">Gastos sin categoría</option>
+            @for (category of categories; track category.id) {
+              <option [value]="category.id">{{ category.label }}</option>
+            }
+          </optgroup>
         }
-      </optgroup>
-      <optgroup label="Ingresos">
-        <option value="ingreso:sin_categoria">Ingresos sin categoría</option>
-        @for (category of incomeCategories; track category.id) {
-          <option [value]="'ingreso:' + category.id">{{ category.nombre }}</option>
+        @if (!filters.tipo || filters.tipo === 'ingreso') {
+          <optgroup label="Ingresos">
+            <option value="ingreso:sin_categoria">Ingresos sin categoría</option>
+            @for (category of incomeCategories; track category.id) {
+              <option [value]="'ingreso:' + category.id">{{ category.nombre }}</option>
+            }
+          </optgroup>
         }
-      </optgroup>
-    </select></label>
+      </select></label>
+    }
     <label>Moneda <select name="moneda" [(ngModel)]="filters.moneda">
       <option value="">Todas</option><option>ARS</option><option>USD</option><option>EUR</option>
     </select></label>

@@ -135,6 +135,14 @@ export class Movements implements OnInit {
     void this.load(false, false);
   }
 
+  setType(type: string): void {
+    this.filters.tipo = type;
+    const category = this.filters.categoria;
+    if (category && type && type !== (category.startsWith('ingreso:') ? 'ingreso' : 'gasto')) {
+      this.filters.categoria = '';
+    }
+  }
+
   private filterStorageKey(): string | undefined {
     const userId = this.auth.userId;
     if (userId) return `piggo:movement-filters:${userId}:${this.space()}`;
@@ -152,6 +160,7 @@ export class Movements implements OnInit {
         const value = values[field];
         if (typeof value === 'string') this.filters[field] = value;
       }
+      this.setType(this.filters.tipo);
     } catch {
       // The history remains available when browser storage is disabled or damaged.
     }
