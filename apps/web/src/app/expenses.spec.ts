@@ -144,6 +144,43 @@ describe('Gastos', () => {
       'GET', '/api/spaces/space/accounts/account/expenses?offset=0&desde=2026-11-01&hasta=2026-11-30&categoria=sin_categoria&moneda=ARS',
     );
   });
+  it('renueva el reporte actual al cambiar de mes y conserva un mes histórico', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const visibility = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    try {
+      vi.setSystemTime(new Date('2026-12-31T23:00:00Z'));
+      const { fixture, request, component } = setup();
+      await fixture.whenStable();
+      const endpoint = '/api/spaces/space/expense-category-summary?account=account';
+      const reportCalls = () => request.mock.calls.filter(([, path]) => String(path).startsWith(endpoint));
+      request.mockResolvedValue({ desde: '2026-12-01', hasta: '2026-12-31', items: [] });
+      component.toggleCategoryReport(true);
+      await Promise.resolve();
+      expect(reportCalls()).toHaveLength(1);
+
+      request.mockResolvedValue({
+        desde: '2027-01-01', hasta: '2027-01-31', items: [
+          { moneda: 'ARS', categoria: 'ocio', total: '30.00' },
+        ],
+      });
+      vi.setSystemTime(new Date('2027-01-01T03:00:00Z'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+      expect(reportCalls()).toEqual([['GET', endpoint], ['GET', endpoint]]);
+      expect(component.reportGroups()[0].rows[0].total).toBe('30.00');
+
+      component.reportMonth = '2026-12';
+      vi.setSystemTime(new Date('2027-02-01T03:00:00Z'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(reportCalls()).toHaveLength(2);
+      expect(component.reportMonth).toBe('2026-12');
+      fixture.destroy();
+    } finally {
+      visibility.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it('no actualiza otra cuenta tras destruir el formulario',async()=>{
     const {fixture,request,component}=setup();await fixture.whenStable();
     let finish!: (value:unknown)=>void;request.mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));

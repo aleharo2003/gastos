@@ -2,6 +2,7 @@ import { Component, DestroyRef, Input, OnChanges, computed, inject, output, sign
 import { FormsModule } from '@angular/forms';
 import { AuthSession } from './auth-session';
 import { CategoryCatalog } from './category-catalog';
+import { watchLocalMonth } from './installment-date';
 import { cents, money } from './money-reference';
 
 type Trend = { meses: string[]; items: { mes: string; moneda: string; categoria: string | null; total: string }[] };
@@ -66,7 +67,13 @@ export class ExpenseTrend implements OnChanges {
   private version = 0;
   private readonly auth = inject(AuthSession);
 
-  constructor() { inject(DestroyRef).onDestroy(() => { this.version++; }); }
+  constructor() {
+    const clock = watchLocalMonth(() => { void this.load(); });
+    inject(DestroyRef).onDestroy(() => {
+      clock.stop();
+      this.version++;
+    });
+  }
   ngOnChanges(): void { void this.load(); }
 
   toggleCategory(category: string, selected: boolean): void {
