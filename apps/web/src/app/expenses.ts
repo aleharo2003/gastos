@@ -231,11 +231,19 @@ export class Expenses implements OnInit {
 
   async viewCategoryExpenses(row: CategoryTotal): Promise<void> {
     const report = this.categoryReport();
-    if (!report || this.loading() || this.saving()) return;
-    this.filterFrom = report.desde;
-    this.filterTo = report.hasta;
-    this.filterCategory = row.categoria ?? 'sin_categoria';
-    this.filterCurrency = row.moneda;
+    if (!report) return;
+    await this.viewReportedExpenses({
+      desde: report.desde, hasta: report.hasta,
+      categoria: row.categoria ?? 'sin_categoria', moneda: row.moneda,
+    });
+  }
+
+  async viewReportedExpenses(filters: { desde: string; hasta: string; categoria: string; moneda: string }): Promise<void> {
+    if (this.loading() || this.saving()) return;
+    this.filterFrom = filters.desde;
+    this.filterTo = filters.hasta;
+    this.filterCategory = filters.categoria;
+    this.filterCurrency = filters.moneda;
     this.filterText = '';
     await this.applyFilters();
     if (this.alive) document.getElementById('expense-results')?.focus();
