@@ -6,7 +6,8 @@ de cotizaciones también consulta DolarApi.
 
 - A las 01:29 de Buenos Aires genera las cuotas del mes que faltan, marca las
   cuotas vencidas y actualiza las cotizaciones.
-- A las 19:42 refresca las cotizaciones después de la jornada.
+- A las 19:42 repite las tres tareas. Si faltó la ejecución de madrugada,
+  genera las cuotas pendientes del mes y actualiza sus vencimientos.
 - En **Actions → Proceso diario de Piggo → Run workflow**, se pueden ejecutar
   todas las tareas o elegir una por separado.
 
