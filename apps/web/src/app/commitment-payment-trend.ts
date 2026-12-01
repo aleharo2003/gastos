@@ -1,5 +1,6 @@
 import { Component, DestroyRef, Input, OnChanges, computed, inject, signal } from '@angular/core';
 import { AuthSession } from './auth-session';
+import { watchLocalMonth } from './installment-date';
 import { cents, money } from './money-reference';
 
 type PaymentTrend = { items: { mes: string; total: string }[] };
@@ -72,7 +73,13 @@ export class CommitmentPaymentTrend implements OnChanges {
   });
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => { this.version++; });
+    const clock = watchLocalMonth(() => {
+      if (!this.hidden) void this.load();
+    });
+    inject(DestroyRef).onDestroy(() => {
+      clock.stop();
+      this.version++;
+    });
   }
 
   ngOnChanges(): void { void this.load(); }
