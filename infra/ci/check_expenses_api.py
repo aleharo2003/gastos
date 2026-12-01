@@ -269,7 +269,8 @@ def check_expenses_api(runtime_url, migration_url):
                 return next(row['saldo'] for row in rows if row['moneda'] == 'ARS')
 
         before = balance()
-        assert [row['id'] for row in history()['items']] == [str(canceled.id)]
+        matches = history()['items']
+        assert [(row['id'], row['nota']) for row in matches] == [(str(canceled.id), canceled.nota)]
         denied(lambda: cancel(who=reader), 403)
         denied(lambda: cancel(expense=outside.id), 404)
         assert cancel() == cancel() == {'id': str(canceled.id), 'anulado': True}

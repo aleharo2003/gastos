@@ -58,7 +58,7 @@ HISTORY = text("""
           )>0)
     ), pagina AS (
         SELECT f.id, f.fecha, f.tipo, f.descripcion, f.moneda, f.importe::text AS importe,
-               o.nombre AS origen, d.nombre AS destino, f.categoria, f.anulado,
+               o.nombre AS origen, d.nombre AS destino, f.categoria, f.nota, f.anulado,
                f.moneda_destino, f.importe_destino::text AS importe_destino
         FROM filtrados f
         LEFT JOIN public.cuentas o ON o.id=f.origen_id AND o.espacio_id=:space
@@ -108,6 +108,8 @@ def list_movements(session, user, space, filters, cursor):
     }).mappings().one()
     items = row['items'][:PAGE_SIZE]
     for item in items:
+        if item['nota'] is None:
+            item.pop('nota')
         if item['tipo'] != 'cambio':
             item.pop('moneda_destino', None)
             item.pop('importe_destino', None)
