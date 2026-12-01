@@ -5,7 +5,7 @@ import { Planning } from './planning';
 import { AuthSession } from './auth-session';
 import { CategoryCatalog } from './category-catalog';
 describe('Plan compartido y límites globales',()=>{
-  afterEach(()=>{localStorage.clear();vi.restoreAllMocks();});
+  afterEach(()=>{localStorage.clear();vi.useRealTimers();vi.restoreAllMocks();});
   async function setup(){
     const value={version:1,datos:{limites:{diario:null,semanal:{moneda:'USD',importe:'200.00'}},conceptos:[]}};
     const summary={fecha:'2026-11-12',mes:'2026-11',semana_desde:'2026-11-09',semana_hasta:'2026-11-15',totales:[{moneda:'USD',dia:'10.00',semana:'250.00',mes:'500.00'}]};
@@ -51,6 +51,46 @@ describe('Plan compartido y límites globales',()=>{
     expect(report).toContain('No hay un presupuesto guardado');
     expect(report).toContain('Gastos por categoría');
     expect(report).not.toContain('Gastos sin presupuesto');
+  });
+  it('actualiza el mes vigente al volver a la pestaña y conserva un mes histórico y el borrador', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-30T23:00:00Z'));
+    const visibility = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const { f, c, request } = await setup();
+    c.weekly = '240';
+    c.dirty = true;
+    const categoryRequests = () => request.mock.calls.filter(([, path]) => path.includes('expense-category-summary'));
+
+    request.mockImplementation(async (_method, path: string) => {
+      if (path.includes('/category-limits')) return { mes: '2026-11', limites_categoria: [] };
+      if (path.includes('expense-summary')) {
+        return { fecha: '2026-12-01', semana_desde: '2026-11-30', semana_hasta: '2026-12-06', totales: [] };
+      }
+      return path.includes('?mes=')
+        ? { desde: '2026-11-01', hasta: '2026-11-30', items: [] }
+        : { desde: '2026-12-01', hasta: '2026-12-31', items: [] };
+    });
+    visibility.mockReturnValue(true);
+    vi.setSystemTime(new Date('2026-12-01T03:00:00Z'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(categoryRequests()).toHaveLength(1);
+
+    visibility.mockReturnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await f.whenStable();
+    expect(categoryRequests()).toHaveLength(2);
+    expect(c.categoryComparison()?.month).toBe('2026-12');
+    expect(c.summary()?.fecha).toBe('2026-12-01');
+
+    c.selectCategoryMonth('2026-11');
+    await f.whenStable();
+    vi.setSystemTime(new Date('2027-01-01T03:00:00Z'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await f.whenStable();
+    expect(categoryRequests()).toHaveLength(3);
+    expect(c.categoryComparison()?.month).toBe('2026-11');
+    expect(c.weekly).toBe('240');
+    expect(c.dirty).toBe(true);
   });
   it('guarda solo configuración versionada, normaliza el importe y conserva borrador ante conflicto',async()=>{
     const {c,request}=await setup();c.weekly='220,50';c.dirty=true;

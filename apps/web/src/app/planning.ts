@@ -6,7 +6,7 @@ import { AuthSession } from './auth-session';
 import { CurrencyTotal,cents,money,rateUnits,reference } from './money-reference';
 import { emptyPlan,normalizedAmount,PlanData,PlanEnvelope,LimitPeriod,projected,progress,limitUsage,usageAgainstLimit } from './planning-math';
 import { CategoryCatalog } from './category-catalog';
-import { installmentLocalDate } from './installment-date';
+import { installmentLocalDate, watchInstallmentDay } from './installment-date';
 import type { CategoryLimit } from './planning-math';
 
 type CategorySpending = { desde: string; hasta: string; items: { categoria: string | null; moneda: string; total: string }[] };
@@ -91,13 +91,20 @@ export class Planning implements OnChanges {
   constructor(){
     try{this.hidden.set(localStorage.getItem('gastos.totals.hidden')==='true');}catch{}
     window.addEventListener('gastos-reference',this.rateListener);window.addEventListener('gastos-privacy',this.privacyListener);
-    const timer=setInterval(()=>{
-      if(!document.hidden && this.summary() && this.summary()!.fecha!==new Intl.DateTimeFormat('en-CA',{timeZone:'America/Argentina/Buenos_Aires',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())) {
-        void this.loadUsage();
-        void this.loadCategoryUsage();
-      }
-    },60000);
-    inject(DestroyRef).onDestroy(()=>{this.alive=false;this.generation++;this.usageGeneration++;this.categoryRequest++;clearInterval(timer);window.removeEventListener('gastos-reference',this.rateListener);window.removeEventListener('gastos-privacy',this.privacyListener);});
+    const clock = watchInstallmentDay(() => {
+      void this.loadUsage();
+      if (!this.categoryMonth()) void this.loadCategoryUsage();
+      return true;
+    });
+    inject(DestroyRef).onDestroy(() => {
+      this.alive = false;
+      this.generation++;
+      this.usageGeneration++;
+      this.categoryRequest++;
+      clock.stop();
+      window.removeEventListener('gastos-reference', this.rateListener);
+      window.removeEventListener('gastos-privacy', this.privacyListener);
+    });
   }
   ngOnChanges(changes:SimpleChanges){
     if(changes['space']){
