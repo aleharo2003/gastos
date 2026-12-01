@@ -24,3 +24,16 @@ export function watchInstallmentDay(refresh: (day: string) => boolean) {
     },
   };
 }
+
+/** Ejecuta una actualización cuando comienza otro mes en Argentina. */
+export function watchLocalMonth(refresh: () => void) {
+  let month = installmentLocalDate().slice(0, 7);
+  return watchInstallmentDay(day => {
+    const currentMonth = day.slice(0, 7);
+    if (currentMonth !== month) {
+      month = currentMonth;
+      refresh();
+    }
+    return true;
+  });
+}

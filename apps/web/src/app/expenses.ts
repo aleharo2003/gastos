@@ -8,6 +8,7 @@ import { AnomalyCancelled, confirmAnomaly } from './confirm-anomaly';
 import type { SavedQuote } from './payment-quote';
 import { AuthSession } from './auth-session';
 import { ExpenseTotals } from './expense-totals';
+import { watchLocalMonth } from './installment-date';
 import { Receipts } from './receipts';
 import { SimilarExpenses } from './similar-expenses';
 import { cents } from './money-reference';
@@ -405,7 +406,11 @@ export class Expenses implements OnInit {
   constructor() {
     try { this.reportAmountsHidden.set(localStorage.getItem('gastos.totals.hidden') === 'true'); } catch {}
     window.addEventListener('gastos-privacy', this.reportPrivacyListener);
+    const reportClock = watchLocalMonth(() => {
+      if (this.reportOpen && !this.reportMonth) void this.loadCategoryReport();
+    });
     inject(DestroyRef).onDestroy(() => {
+      reportClock.stop();
       this.alive = false;
       clearTimeout(this.undoExpiry);
       window.removeEventListener('gastos-privacy', this.reportPrivacyListener);
