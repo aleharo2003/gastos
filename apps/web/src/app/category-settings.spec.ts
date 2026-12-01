@@ -20,10 +20,10 @@ describe('Categorías duplicadas', () => {
     });
     const fixture = TestBed.createComponent(CategorySettings);
     fixture.componentRef.setInput('space', 'shared');
-    fixture.detectChanges();
-    await fixture.whenStable();
-
     const component = fixture.componentInstance;
+    const initialLoad = vi.spyOn(component, 'load');
+    fixture.detectChanges();
+    await initialLoad.mock.results[0].value;
     component.name = 'comida de MASCOTAS';
     await component.save();
     fixture.detectChanges();
