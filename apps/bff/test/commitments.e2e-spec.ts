@@ -18,6 +18,18 @@ describe('Deudas y pagos HTTP',()=>{
     remote=vi.fn().mockImplementation(async()=>new Response(JSON.stringify(row)));vi.stubGlobal('fetch',remote);
   });
   afterEach(async()=>{await app.close();vi.unstubAllEnvs();vi.unstubAllGlobals();});
+  it('devuelve si hay gastos recurrentes al abrir un mes sin cuotas nuevas', async () => {
+    const url = base + '/installment-months/open?month=2026-12';
+    const result = { mes: '2026-12', creadas: 0, hay_recurrentes: false };
+    const open = () => request(app.getHttpServer()).post(url).set('Authorization', 'Bearer token');
+
+    remote.mockResolvedValueOnce(new Response(JSON.stringify(result)));
+    await open().expect(200).expect(result);
+    remote.mockResolvedValueOnce(new Response(JSON.stringify({ mes: result.mes, creadas: 0 })));
+    await open().expect(200).expect({ mes: result.mes, creadas: 0 });
+    remote.mockResolvedValueOnce(new Response(JSON.stringify({ ...result, hay_recurrentes: 'false' })));
+    await open().expect(502);
+  });
   it('registra y consulta una variacion como decimal exacto, con autorizacion', async () => {
     const url = base + '/index-values';
     const value = { indice: 'CAC', periodo: '2026-10', variacion: '-0.1234' };

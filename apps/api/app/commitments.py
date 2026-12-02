@@ -499,7 +499,15 @@ def open_installment_month(session, user, space, month):
           )
         ORDER BY c.id FOR UPDATE OF c
     """), {'space': space, 'start': start, 'end': end}).mappings().all()
-    return {'mes': month, 'creadas': sum(seed_current_installment(session, space, row, start) for row in missing)}
+    created = sum(seed_current_installment(session, space, row, start) for row in missing)
+    has_recurring = created > 0 or session.execute(text("""
+        SELECT EXISTS (
+            SELECT 1 FROM public.compromisos c
+            WHERE c.espacio_id=:space AND c.total_cuotas IS NULL AND NOT c.pausado
+              AND c.primer_vencimiento<=:end
+        )
+    """), {'space': space, 'end': end}).scalar_one()
+    return {'mes': month, 'creadas': created, 'hay_recurrentes': has_recurring}
 
 
 @router.post('/spaces/{space}/installment-months/open')

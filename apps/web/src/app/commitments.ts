@@ -179,7 +179,7 @@ export class Commitments implements OnChanges{
     this.saving.set(true);
     this.monthError.set('');
     this.notice.set('');
-    let result: { mes: string; creadas: number };
+    let result: { mes: string; creadas: number; hay_recurrentes?: boolean };
     try {
       result = await this.auth.accountRequest('POST', this.path + '/installment-months/open?month=' + encodeURIComponent(month));
     } catch (error) {
@@ -195,9 +195,15 @@ export class Commitments implements OnChanges{
     this.draftCount.set(0);
     this.draftOffset = 0;
     this.draftNext.set(null);
-    this.notice.set(result.creadas
-      ? `Mes preparado con ${result.creadas} cuotas nuevas.`
-      : 'Mes preparado con tus gastos mensuales activos.');
+    if (result.creadas) {
+      this.notice.set(`Mes preparado con ${result.creadas} cuotas nuevas.`);
+    } else if (result.hay_recurrentes === false) {
+      this.notice.set('No hay gastos mensuales activos que comiencen en este mes o antes.');
+    } else if (result.hay_recurrentes) {
+      this.notice.set('Los gastos mensuales activos ya tienen sus cuotas para este mes.');
+    } else {
+      this.notice.set('No se generaron cuotas nuevas para este mes.');
+    }
     this.focusSection('month-drafts-title');
     await Promise.all([this.loadMonth(false, month), this.loadDrafts(0), this.load()]);
     if (this.alive && context === this.context) this.changed.emit();
