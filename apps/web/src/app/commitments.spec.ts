@@ -37,6 +37,22 @@ describe('Deudas fijas',()=>{
     expect(f.nativeElement.textContent).toContain('Pendiente: 170,00');
     expect(request.mock.calls.at(-1)).toEqual(['GET','/api/spaces/s/commitments/debt']);
   });
+  it.each([
+    [false, 'No hay gastos mensuales activos que comiencen en este mes o antes.'],
+    [true, 'Los gastos mensuales activos ya tienen sus cuotas para este mes.'],
+  ])('explica la apertura sin cuotas nuevas con recurrencias activas: %s', async (hay_recurrentes, notice) => {
+    const {f, c, request} = await setup();
+    c.month = '2026-12';
+    request.mockImplementation(async (_method: string, path: string) => {
+      if (path.includes('/installment-months/open')) return { mes: '2026-12', creadas: 0, hay_recurrentes };
+      if (path.includes('/installment-drafts')) return { borradores: 0, items: [], next_offset: null };
+      return { mes: '2026-12', items: [], totales: [], next_offset: null };
+    });
+    await c.openInstallmentMonth();
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain(notice);
+    expect(f.nativeElement.textContent).toContain('No hay importes estimados por confirmar en este mes.');
+  });
   it('abre el mes y confirma solo los importes completados', async () => {
     const {f, c, request, quota} = await setup();
     c.month = '2026-12';

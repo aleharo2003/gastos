@@ -145,7 +145,10 @@ def check_variable_commitments(runtime_url,migration_url,jobs_url):
         with ThreadPoolExecutor(max_workers=2) as pool:
             opened=list(pool.map(lambda _:open_month(),range(2)))
         assert sorted(row['creadas'] for row in opened)==[0,102]
-        assert open_month()=={'mes':period,'creadas':0}
+        assert open_month()=={'mes':period,'creadas':0,'hay_recurrentes':True}
+        assert call(lambda s,u,w:open_installment_month(s,u,w,'2000-01'))=={
+            'mes':'2000-01','creadas':0,'hay_recurrentes':False,
+        }
         assert quotas(fixed['id'])[0]['importe']=='90.00' and not quotas(fixed['id'])[0]['estimado']
         assert quotas(paused['id'])==[]
         scoped=call(lambda s,u,w:list_drafts(s,u,w,0,period),reader)

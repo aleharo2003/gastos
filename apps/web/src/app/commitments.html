@@ -267,7 +267,7 @@
     @if (draftMonth()) {
       <p>Completá los importes que ya sabés. Los campos en blanco quedan por confirmar.</p>
       @if (!draftLoading() && !draftError() && !draftCount()) {
-        <p>Ya están confirmados todos los importes que se pueden revisar en este mes.</p>
+        <p>No hay importes estimados por confirmar en este mes.</p>
       }
     } @else {
       <p>Hay {{ draftCount() }} cuotas estimadas en este espacio. Revisá los importes antes de confirmar; la confirmación no registra pagos.</p>
