@@ -5,17 +5,23 @@ from pathlib import Path
 
 from generate_month import generate
 from mark_overdue import mark_overdue
-from refresh_usd_reference import refresh
+from refresh_usd_reference import MarketRefreshError, refresh
 
 
 def run_tasks(tasks, summary_path=None):
     results = []
+    failed = False
     for label, task in tasks:
         try:
             count = task()
             result = f'OK ({count})'
             print(f'{label}: {result}', flush=True)
+        except MarketRefreshError as error:
+            failed = True
+            result = f'Falló. {error}'
+            print(f'::error::{label}: {result}', flush=True)
         except Exception:
+            failed = True
             # Las excepciones de PostgreSQL y HTTP pueden contener credenciales.
             result = 'Falló'
             print(f'::error::{label}: {result}. Revisá la configuración o reintentá la tarea.', flush=True)
@@ -24,7 +30,7 @@ def run_tasks(tasks, summary_path=None):
         with Path(summary_path).open('a', encoding='utf-8') as summary:
             summary.write('## Proceso diario de Piggo\n\n')
             summary.writelines(f'- {label}: {result}\n' for label, result in results)
-    return int(any(result == 'Falló' for _, result in results))
+    return int(failed)
 
 
 def main():
