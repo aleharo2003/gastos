@@ -2,7 +2,10 @@ import { HttpErrorResponse } from '@angular/common/http';
 
 export class AnomalyCancelled extends Error {}
 
-export async function confirmAnomaly<T>(send: (confirmation: { confirmar_atipico?: true }) => Promise<T>): Promise<T> {
+export async function confirmAnomaly<T>(
+  send: (confirmation: { confirmar_atipico?: true }) => Promise<T>,
+  operation: 'compra' | 'venta' = 'venta',
+): Promise<T> {
   try {
     return await send({});
   } catch (error) {
@@ -11,7 +14,7 @@ export async function confirmAnomaly<T>(send: (confirmation: { confirmar_atipico
     const warning = code === 'importe_atipico'
       ? 'Este importe supera diez veces el promedio de la categoría en esta moneda. ¿Querés guardarlo igual?'
       : code === 'cotizacion_atipica'
-        ? 'El tipo de cambio difiere más de 30 % de la referencia. ¿Querés registrar la venta igual?'
+        ? `El tipo de cambio difiere más de 30 % de la referencia. ¿Querés registrar la ${operation} igual?`
         : null;
     if (!warning) throw error;
     if (!window.confirm(warning)) throw new AnomalyCancelled();

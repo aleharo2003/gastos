@@ -130,7 +130,10 @@ export class UsdSales implements OnChanges {
     this.error.set('');
     try {
       const payload = this.pending;
-      await confirmAnomaly(confirmation => this.auth.accountRequest('POST', this.path, { ...payload, ...confirmation }));
+      await confirmAnomaly(
+        confirmation => this.auth.accountRequest('POST', this.path, { ...payload, ...confirmation }),
+        payload.tipo ?? 'venta',
+      );
       if (!this.alive) return;
       this.pending = undefined;
       this.dollars = ''; this.pesos = ''; this.counterparty = '';
