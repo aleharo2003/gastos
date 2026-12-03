@@ -1,9 +1,16 @@
-@if (!holding()) {
-  <button type="button" class="secondary" [disabled]="busy()" (click)="load()">
+<button type="button" class="secondary" [disabled]="busy()" (click)="load()">
+  @if (holding()) {
+    {{ busy() ? 'Actualizando valuación…' : 'Actualizar valuación' }}
+  } @else {
     {{ busy() ? 'Consultando costo…' : 'Ver costo de mis dólares' }}
-  </button>
+  }
+</button>
+@if (error()) {
+  <p role="alert">
+    No pudimos consultar la valuación de los dólares.
+    @if (holding()) { Se muestra la última valuación consultada. }
+  </p>
 }
-@if (error()) { <p role="alert">No pudimos consultar el costo de los dólares.</p> }
 @if (holding(); as row) {
   <h5>Tenencia de dólares</h5>
   @if (hiddenAmounts()) {
