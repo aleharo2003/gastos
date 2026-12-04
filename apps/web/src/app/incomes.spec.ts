@@ -57,6 +57,24 @@ describe('Ingresos por cuenta',()=>{
     expect(f.nativeElement.textContent).not.toContain('-99,90');
     expect(f.nativeElement.textContent).not.toContain('100,10');
   });
+  it('conserva el ingreso en USD y muestra su equivalente estimado con fecha', async () => {
+    const { f, c, request } = await setup();
+    request.mockResolvedValueOnce({ items: [
+      { id: 'income', fecha: '2026-12-01', descripcion: 'Honorarios', moneda: 'USD', importe: '100.05' },
+    ], next_offset: null });
+    await c.load();
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('Sin cotización para estimar en ARS');
+    f.componentRef.setInput('referenceRate', '1250');
+    f.componentRef.setInput('referenceDate', '2026-12-03');
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('USD 100,05');
+    expect(f.nativeElement.textContent).toContain('ARS 125.062,50 estimados');
+    expect(f.nativeElement.querySelector('time').dateTime).toBe('2026-12-03');
+    window.dispatchEvent(new CustomEvent('gastos-privacy', { detail: true }));
+    f.detectChanges();
+    expect(f.nativeElement.textContent).not.toContain('125.062,50');
+  });
   it('permite elegir solo categorías activas y conserva la selección en el ingreso', async () => {
     const { f, c, request } = await setup();
     request.mockResolvedValueOnce({ items: [

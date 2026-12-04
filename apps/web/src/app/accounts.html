@@ -340,7 +340,8 @@
   <app-expenses class="workspace-panel expenses-panel" [space]="space" [account]="account" [accounts]="items()"
     [hidden]="tab() !== 'expenses'" (quickSaved)="finishQuickExpense()" (quickClosed)="finishQuickExpense(false)" (summaryChanged)="planRevision.update(incrementPlan)" />
   <app-incomes class="workspace-panel savings-panel" [space]="space" [account]="account" [accounts]="items()"
-    [hidden]="tab() !== 'incomes'" [revision]="planRevision()" (changed)="planRevision.update(incrementPlan)" />
+    [hidden]="tab() !== 'incomes'" [revision]="planRevision()" [referenceRate]="referenceRate()"
+    [referenceDate]="referenceDate()" (changed)="planRevision.update(incrementPlan)" />
 }
 
 </div>
