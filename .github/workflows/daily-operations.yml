@@ -16,6 +16,7 @@ on:
           - cuotas
           - vencimientos
           - cotizaciones
+          - check
         default: todo
 
 permissions:
@@ -49,7 +50,7 @@ jobs:
           JOBS_DATABASE_URL: ${{ secrets.JOBS_DATABASE_URL }}
         run: python infra/jobs/process_daily.py "$PIGGO_DAILY_MODE"
       - name: Avisar al responsable
-        if: failure() && steps.dependencies.outcome == 'success'
+        if: failure() && steps.dependencies.outcome == 'success' && inputs.mode != 'check'
         env:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           PIGGO_DAILY_ALERT_EMAIL: ${{ secrets.PIGGO_DAILY_ALERT_EMAIL }}

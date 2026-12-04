@@ -9,7 +9,10 @@ de cotizaciones también consulta DolarApi.
 - A las 19:42 repite las tres tareas. Si faltó la ejecución de madrugada,
   genera las cuotas pendientes del mes y actualiza sus vencimientos.
 - En **Actions → Proceso diario de Piggo → Run workflow**, se pueden ejecutar
-  todas las tareas o elegir una por separado.
+  todas las tareas o elegir una por separado. El modo manual `check`
+  verifica el rol y los permisos de ejecución de las tres funciones en
+  una transacción de solo lectura. El resultado queda en el resumen de
+  GitHub Actions.
 
 Si una tarea falla, se ejecutan las restantes y el resultado general queda
 en rojo. El resumen identifica cada tarea fallida. Se puede reintentar la
