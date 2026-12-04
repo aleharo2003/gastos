@@ -17,11 +17,12 @@ export class TodayCategoryReport implements OnChanges {
   @Input({ required: true }) space = '';
   @Input() revision = 0;
   @Output() openCategory = new EventEmitter<{ desde: string; hasta: string; categoria: string; moneda: string }>();
-  private reportPeriod: { desde: string; hasta: string } | null = null;
+  readonly reportPeriod = signal<{ desde: string; hasta: string } | null>(null);
 
   viewCategory(row: Item): void {
-    if (!this.reportPeriod) return;
-    this.openCategory.emit({ ...this.reportPeriod, categoria: row.categoria ?? 'sin_categoria', moneda: row.moneda });
+    const period = this.reportPeriod();
+    if (!period) return;
+    this.openCategory.emit({ ...period, categoria: row.categoria ?? 'sin_categoria', moneda: row.moneda });
   }
 
   readonly groups = signal<{ currency: string; total: bigint; items: Category[] }[] | null>(null);
@@ -47,12 +48,13 @@ export class TodayCategoryReport implements OnChanges {
   async load(): Promise<void> {
     const version = ++this.version;
     this.groups.set(null);
-    this.reportPeriod = null;
+    this.reportPeriod.set(null);
     this.failed.set(false);
     try {
       const result = await this.auth.accountRequest<{ desde: string; hasta: string; items: Item[] }>(
         'GET', `/api/spaces/${encodeURIComponent(this.space)}/expense-category-summary`,
       );
+      if (!result.desde || !result.hasta) throw new Error('Período inválido');
       const groups = new Map<string, (Item & { amount: bigint })[]>();
       for (const row of result.items) {
         const amount = cents(row.total);
@@ -68,7 +70,7 @@ export class TodayCategoryReport implements OnChanges {
         return { currency, total, items: items.map(row => ({ ...row, share: progress(row.amount, total) })) };
       });
       if (version === this.version) {
-        this.reportPeriod = { desde: result.desde, hasta: result.hasta };
+        this.reportPeriod.set({ desde: result.desde, hasta: result.hasta });
         this.groups.set(summaries);
       }
     } catch {
