@@ -1,8 +1,42 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { By } from '@angular/platform-browser';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthSession } from './auth-session';
+import { UsdOffers } from './usd-offers';
 import { UsdSales } from './usd-sales';
+
+describe('Análisis de contrapartes', () => {
+  it('actualiza las ofertas registradas e ignora una consulta anterior que termina tarde', async () => {
+    const report = { contrapartes: [], rondas: [] };
+    const updated = { ...report, contrapartes: [
+      { contraparte: 'Ana', operaciones: 0, comparadas: 0, ofertas: 1, diferencia: null },
+    ] };
+    let resolveStale!: (value: typeof report) => void;
+    const stale = new Promise<typeof report>(resolve => { resolveStale = resolve; });
+    const analysisRequest = vi.fn().mockReturnValueOnce(stale).mockResolvedValueOnce(updated);
+    const request = vi.fn(async (_method: string, path: string) =>
+      path.endsWith('/analysis') ? analysisRequest() : { items: [], next_offset: null });
+    TestBed.configureTestingModule({
+      imports: [UsdSales],
+      providers: [{ provide: AuthSession, useValue: { accountRequest: request } }],
+    });
+    const fixture = TestBed.createComponent(UsdSales);
+    fixture.componentRef.setInput('space', 's');
+    fixture.detectChanges();
+
+    const previousLoad = fixture.componentInstance.loadAnalysis();
+    const offers = fixture.debugElement.query(By.directive(UsdOffers)).componentInstance as UsdOffers;
+    offers.counterparty = 'Ana';
+    offers.rate = '1200';
+    await offers.add();
+    expect(analysisRequest).toHaveBeenCalledTimes(2);
+    expect(fixture.componentInstance.analysis()).toEqual(updated);
+    resolveStale(report);
+    await previousLoad;
+    expect(fixture.componentInstance.analysis()).toEqual(updated);
+  });
+});
 
 describe('Confirmación de un cambio atípico', () => {
   afterEach(() => vi.restoreAllMocks());

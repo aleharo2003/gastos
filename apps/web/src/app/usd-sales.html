@@ -31,7 +31,7 @@
     <input id="sale-ars" name="ars" [(ngModel)]="pesos" inputmode="decimal" required [disabled]="saving()">
     <button type="submit" [disabled]="form.invalid || saving()">{{ saving() ? 'Registrando…' : operation === 'compra' ? 'Registrar compra' : 'Registrar venta' }}</button>
   </form>
-  <app-usd-offers [space]="space" [accounts]="accounts" (sold)="refreshAfterOffer()" />
+  <app-usd-offers [space]="space" [accounts]="accounts" (offerAdded)="refreshAnalysis()" (sold)="refreshAfterOffer()" />
   <details #analysisPanel (toggle)="analysisPanel.open && loadAnalysis()">
     <summary>Análisis de contrapartes</summary>
     @if (analysisLoading()) { <p role="status">Calculando el análisis…</p> }

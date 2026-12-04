@@ -20,6 +20,7 @@ export class UsdOffers {
   @Input({ required: true }) space = '';
   @Input() accounts: AccountOption[] = [];
   @Output() sold = new EventEmitter<void>();
+  @Output() offerAdded = new EventEmitter<void>();
   readonly items = signal<Offer[]>([]);
   readonly offset = signal<number | null>(0);
   readonly busy = signal(false);
@@ -104,6 +105,7 @@ export class UsdOffers {
       this.pending = undefined;
       this.counterparty = ''; this.rate = '';
       this.notice.set('Oferta registrada.');
+      this.offerAdded.emit();
       await this.list(false);
     } catch { this.error.set('No pudimos confirmar la oferta. Revisá la ronda y reintentá.'); }
     finally { this.busy.set(false); }
