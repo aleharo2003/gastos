@@ -50,7 +50,7 @@ def send_push(http, endpoint, public_key, secret, private_key, contact, send=web
 def deliver(connection, http, private_key, contact, *, limit=30, send=webpush):
     if not connection.autocommit:
         raise ValueError('Se debe confirmar cada reserva antes del envío')
-    results = {key: 0 for key in ('aceptado', 'vencido', 'reintento', 'incierto')}
+    results = {key: 0 for key in ('aceptado', 'vencido', 'reintento', 'incierto', 'reserva_cambiada')}
     with connection.cursor() as cursor:
         verify_jobs_role(cursor)
         cursor.execute("SET statement_timeout='20s'")
@@ -62,8 +62,11 @@ def deliver(connection, http, private_key, contact, *, limit=30, send=webpush):
             attempt, endpoint, public_key, secret = row
             outcome = send_push(http, endpoint, public_key, secret, private_key, contact, send)
             cursor.execute(RESOLVE, (attempt, outcome, endpoint, public_key, secret))
-            cursor.fetchone()
-            results[outcome] += 1
+            if cursor.fetchone() == (True,):
+                results[outcome] += 1
+            else:
+                # El dispositivo pudo desactivar o renovar la suscripción durante el envío.
+                results['reserva_cambiada'] += 1
     return results
 
 

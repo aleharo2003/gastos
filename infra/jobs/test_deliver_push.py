@@ -40,6 +40,21 @@ class DeliverPushTests(TestCase):
                          (RESOLVE, (attempt, 'vencido', 'https://fcm.googleapis.com/send/a', 'key', 'auth')))
         self.assertEqual(cursor.execute.call_args_list[-1].args, (RESERVE,))
 
+    def test_reports_a_replaced_subscription_separately_from_confirmed_delivery(self):
+        connection = MagicMock(autocommit=True)
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchone.side_effect = [
+            ('app_jobs', 'app_jobs', False, False, False, False, False, False, 0),
+            (uuid4(), 'https://fcm.googleapis.com/send/a', 'key', 'auth'),
+            (False,),
+            None,
+        ]
+        provider = MagicMock(return_value=MagicMock(status_code=201))
+        stats = deliver(connection, None, 'private', 'mailto:user@example.com', send=provider)
+        self.assertEqual(stats['aceptado'], 0)
+        self.assertEqual(stats['reserva_cambiada'], 1)
+        provider.assert_called_once()
+
     def test_outbound_request_uses_only_provider_hosts_and_never_follows_redirects(self):
         with PushHttpSession() as http, patch('requests.Session.request') as request:
             with self.assertRaises(ValueError):
