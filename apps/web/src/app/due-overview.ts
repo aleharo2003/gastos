@@ -8,7 +8,7 @@ import { UsdReference } from './usd-reference';
 import { estimatedArs, PaymentQuoteEditor, type PaymentQuote } from './payment-quote';
 import { AuthSession } from './auth-session';
 import { showAmount } from './expenses';
-import { money, rateUnits, reference, type CurrencyTotal } from './money-reference';
+import { cents, money, rateUnits, reference, type CurrencyTotal } from './money-reference';
 import { limitUsage, type LimitPeriod, type PlanLimits } from './planning-math';
 
 type DueTotal = { moneda: string; pendiente: string };
@@ -64,7 +64,21 @@ export class DueOverview implements OnChanges {
       .concat(overview.deudas.map(row => ({ moneda: row.moneda, mes: row.pendiente })));
     const assetTotal = reference(assets, 'mes', currency, rate);
     const liabilityTotal = reference(liabilities, 'mes', currency, rate);
-    if (assetTotal === null || liabilityTotal === null) return { currency, pending: true } as const;
+    if (assetTotal === null || liabilityTotal === null) {
+      const byCurrency = new Map<string, { assets: bigint; liabilities: bigint }>();
+      const add = (rows: typeof assets, key: 'assets' | 'liabilities') => {
+        for (const row of rows) {
+          const amount = cents(row.mes);
+          if (amount === 0n) continue;
+          const totals = byCurrency.get(row.moneda) ?? { assets: 0n, liabilities: 0n };
+          totals[key] += amount;
+          byCurrency.set(row.moneda, totals);
+        }
+      };
+      add(assets, 'assets');
+      add(liabilities, 'liabilities');
+      return { currency, pending: true, byCurrency: [...byCurrency] } as const;
+    }
 
     const net = assetTotal - liabilityTotal;
     return {

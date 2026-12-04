@@ -170,6 +170,10 @@ describe('Pagos desde Hoy', () => {
     });
     await component.load();
     expect(component.netWorth()).toMatchObject({ pending: true });
+    fixture.detectChanges();
+    const breakdown = fixture.nativeElement.querySelector('[aria-label="Activos y pasivos por moneda"]');
+    expect(breakdown.textContent).toContain('Activos 50,00 · Pasivos 185,50');
+    expect(breakdown.textContent).toContain('Activos 1,00 · Pasivos 0,00');
     component.rate.set('100');
     expect(component.netWorth()).toMatchObject({
       currency: 'ARS', assets: 15000n, liabilities: 18550n, net: -3550n, estimated: true,

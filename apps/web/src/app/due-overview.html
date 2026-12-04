@@ -189,6 +189,14 @@
           </select>
           @if (worth.pending) {
             <p>Hay saldos o deudas que no se pueden convertir con la cotización disponible.</p>
+            <ul aria-label="Activos y pasivos por moneda">
+              @for (row of worth.byCurrency; track row[0]) {
+                <li>
+                  <strong>{{ row[0] }}</strong>
+                  <span>Activos {{ formatBudget(row[1].assets) }} · Pasivos {{ formatBudget(row[1].liabilities) }}</span>
+                </li>
+              }
+            </ul>
           } @else {
             <dl>
               <div><dt>Activos</dt><dd>{{ worth.currency }} {{ formatBudget(worth.assets) }}</dd></div>
