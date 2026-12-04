@@ -68,6 +68,28 @@ describe('Gastos', () => {
     expect(component.undoable()).toEqual({ id: payload.id, account: 'account' });
   });
 
+  it('prioriza las últimas categorías de la cuenta sin quitar las demás opciones', async () => {
+    const { fixture, request, component } = setup();
+    await fixture.whenStable();
+    const saved = { espacio_id: 'space', fecha: '2026-12-04', importe: '50.00', moneda: 'ARS' };
+    request.mockResolvedValueOnce({
+      items: [
+        { ...saved, id: 'elsewhere', descripcion: 'Remera', cuenta_id: 'another', categoria: 'ropa' },
+        { ...saved, id: 'last', descripcion: 'Cine', cuenta_id: 'account', categoria: 'ocio' },
+        { ...saved, id: 'repeat', descripcion: 'Salida', cuenta_id: 'account', categoria: 'ocio' },
+        { ...saved, id: 'previous', descripcion: 'Farmacia', cuenta_id: 'account', categoria: 'salud' },
+      ],
+      next_offset: null,
+    });
+    await component.load();
+    component.openQuickEntry();
+    fixture.detectChanges();
+    const labels = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.quick-expense-categories button'))
+      .map(button => button.textContent.trim());
+    expect(labels.slice(0, 3)).toEqual(['Ocio', 'Salud', 'Alimentos']);
+    expect(labels).toContain('Ropa');
+  });
+
   it('fija la moneda de la cuenta tanto en el gasto detallado como en el rápido', async () => {
     const { fixture, request, component } = setup({ id: 'account', nombre: 'Dólares', moneda: 'USD' });
     await fixture.whenStable();

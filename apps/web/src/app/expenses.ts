@@ -47,6 +47,7 @@ export class Expenses implements OnInit {
   readonly quickOpen = signal(false);
   quickAmount = '';
   private quickPreferredId = '';
+  private quickRecentCategories: string[] = [];
   private pendingQuick?: { path: string; body: Payload };
 
   private get quickPreferenceKey(): string {
@@ -56,6 +57,20 @@ export class Expenses implements OnInit {
   get quickAccountId(): string {
     return this.account.id || (this.accounts.some(row => row.id === this.quickPreferredId)
       ? this.quickPreferredId : this.accounts.length === 1 ? this.accounts[0].id : '');
+  }
+
+  get quickCategories() {
+    const options = this.catalog.expenseOptions(this.space, true);
+    const recent = new Map(this.quickRecentCategories.map((id, position) => [id, position]));
+    return options.sort((left, right) =>
+      (recent.get(left.id) ?? recent.size) - (recent.get(right.id) ?? recent.size));
+  }
+
+  private updateQuickCategories(): void {
+    const account = this.quickAccountId;
+    const categories = this.recentPage()
+      .flatMap(item => item.cuenta_id === account && item.categoria ? [item.categoria] : []);
+    this.quickRecentCategories = [...new Set(categories)].slice(0, 4);
   }
 
   get quickCurrency(): string {
@@ -76,6 +91,7 @@ export class Expenses implements OnInit {
   setQuickAccount(event: Event): void {
     const id = (event.target as HTMLSelectElement).value;
     this.quickPreferredId = id;
+    this.updateQuickCategories();
     try { localStorage.setItem(this.quickPreferenceKey, id); } catch {}
   }
 
@@ -84,6 +100,7 @@ export class Expenses implements OnInit {
     if (!this.quickOpen()) {
       try { this.quickPreferredId = localStorage.getItem(this.quickPreferenceKey) ?? ''; } catch {}
       this.error.set('');
+      this.updateQuickCategories();
       this.quickOpen.set(true);
     }
   }
