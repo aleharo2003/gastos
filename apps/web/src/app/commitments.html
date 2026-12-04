@@ -286,10 +286,15 @@
     @if (draftMonth()) {
       <p>Completá los importes que ya sabés. Los campos en blanco quedan por confirmar.</p>
       @if (!draftLoading() && !draftError() && !draftCount()) {
-        <p>No hay importes estimados por confirmar en este mes.</p>
+        <p>No hay importes estimados por confirmar en este mes. Los gastos mensuales de monto fijo aparecen en los vencimientos con su importe definido.</p>
       }
-    } @else {
+    } @else if (draftCount()) {
       <p>Hay {{ draftCount() }} cuotas estimadas en este espacio. Revisá los importes antes de confirmar; la confirmación no registra pagos.</p>
+    } @else if (!draftLoading() && !draftError()) {
+      <p>No hay cuotas estimadas por confirmar. Cada mes se generan cuotas para los gastos mensuales activos. Las de importe fijo aparecen directamente en los vencimientos.</p>
+      @if (!hidden()) {
+        <p>Para revisar un período, elegí el mes y seleccioná «Abrir mes». Si un gasto puntual debe repetirse, cargalo como gasto mensual.</p>
+      }
     }
     @if(draftError()){<p class="error" role="alert">{{ draftError() }}</p>}
     @if(draftLoading()){<p role="status">Cargando estimados…</p>}
