@@ -14,6 +14,8 @@ export class CategorySettings implements OnInit {
   readonly busy = signal(false);
   readonly ready = signal(false);
   readonly error = signal('');
+  readonly listError = signal('');
+  readonly notice = signal('');
   readonly duplicate = signal<MovementCategory | null>(null);
   private readonly auth = inject(AuthSession);
   private readonly catalog = inject(CategoryCatalog);
@@ -30,15 +32,19 @@ export class CategorySettings implements OnInit {
   }
 
   async load(): Promise<void> {
+    if (this.busy()) return;
     this.busy.set(true);
-    this.error.set('');
+    try { await this.refreshList(); }
+    finally { this.busy.set(false); }
+  }
+
+  private async refreshList(): Promise<void> {
+    this.listError.set('');
     try {
       await this.catalog.refresh(this.space());
       this.ready.set(true);
     } catch {
-      this.error.set('No pudimos cargar las categorías.');
-    } finally {
-      this.busy.set(false);
+      this.listError.set('No pudimos actualizar la lista de categorías.');
     }
   }
 
@@ -49,6 +55,7 @@ export class CategorySettings implements OnInit {
     this.pending = undefined;
     this.duplicate.set(null);
     this.error.set('');
+    this.notice.set('');
   }
 
   edit(row: MovementCategory): void {
@@ -85,11 +92,13 @@ export class CategorySettings implements OnInit {
   private async write(method: 'POST' | 'PATCH', url: string, body: unknown, name: string): Promise<void> {
     this.busy.set(true);
     this.error.set('');
+    this.notice.set('');
     this.duplicate.set(null);
     try {
       await this.auth.accountRequest<MovementCategory>(method, url, body);
       this.reset();
-      await this.catalog.refresh(this.space());
+      this.notice.set('Categoría guardada.');
+      await this.refreshList();
     } catch (error) {
       if (error instanceof HttpErrorResponse && error.status === 409) {
         // El conflicto puede venir de un cambio guardado desde otra sesión.
