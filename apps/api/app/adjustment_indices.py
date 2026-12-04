@@ -125,15 +125,25 @@ def parse_index_csv(content):
         raise HTTPException(422, 'El archivo debe tener hasta 32 KiB y contener datos.', headers=NO_STORE)
 
     content = content.removeprefix('\ufeff')
-    header = content.partition('\n')[0].partition('\r')[0]
-    reader = csv.reader(StringIO(content, newline=''), delimiter=';' if ';' in header else ',', strict=True)
+    directive = re.match(r'sep=([,;])(?:\r\n|\n|\r)', content, re.IGNORECASE)
+    first_line = 0
+    if directive:
+        delimiter = directive[1]
+        content = content[directive.end():]
+        first_line = 1
+    else:
+        header = content.partition('\n')[0].partition('\r')[0]
+        delimiter = ';' if ';' in header else ','
+    reader = csv.reader(StringIO(content, newline=''), delimiter=delimiter, strict=True)
     rows = []
     seen = set()
     try:
         if [value.strip().lower() for value in next(reader, [])] != CSV_COLUMNS:
-            raise HTTPException(422, 'La primera fila debe tener las columnas indice, periodo y variacion.', headers=NO_STORE)
+            message = ('La fila siguiente a sep= debe tener las columnas indice, periodo y variacion.'
+                       if directive else 'La primera fila debe tener las columnas indice, periodo y variacion.')
+            raise HTTPException(422, message, headers=NO_STORE)
         while True:
-            line = reader.line_num + 1
+            line = first_line + reader.line_num + 1
             columns = next(reader, None)
             if columns is None:
                 break
@@ -162,7 +172,7 @@ def parse_index_csv(content):
                 'variacion': str(value.variacion),
             })
     except csv.Error:
-        raise HTTPException(422, f'CSV inválido cerca de la fila {reader.line_num}.', headers=NO_STORE) from None
+        raise HTTPException(422, f'CSV inválido cerca de la fila {first_line + reader.line_num}.', headers=NO_STORE) from None
     if not rows:
         raise HTTPException(422, 'El archivo debe contener al menos una variación.', headers=NO_STORE)
     return rows

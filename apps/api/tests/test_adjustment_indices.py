@@ -39,6 +39,19 @@ class AdjustmentIndexCsvTests(unittest.TestCase):
                     {'linea': 4, 'indice': 'Obra, norte', 'periodo': '2024-03-01', 'variacion': '2.3'},
                 ])
 
+    def test_reads_excel_separator_and_keeps_physical_row_numbers(self):
+        for delimiter in (',', ';'):
+            with self.subTest(delimiter=delimiter):
+                header = delimiter.join(('indice', 'periodo', 'variacion'))
+                data = delimiter.join(('CAC', '2024-02', '-1.25'))
+                content = f'\ufeffSEP={delimiter}\r\n{header}\r\n{data}'
+                self.assertEqual(parse_index_csv(content), [
+                    {'linea': 3, 'indice': 'CAC', 'periodo': '2024-02-01', 'variacion': '-1.25'},
+                ])
+                with self.assertRaises(HTTPException) as error:
+                    parse_index_csv(content.replace('2024-02', '2024-13'))
+                self.assertIn('Fila 3: valor inválido en periodo', error.exception.detail)
+
     def test_reports_invalid_rows_instead_of_partial_success(self):
         header = 'indice,periodo,variacion\n'
         for content, detail in (
