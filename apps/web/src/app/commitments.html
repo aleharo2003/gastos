@@ -85,6 +85,10 @@
         <button class="secondary step-month" type="button" aria-label="Mes siguiente"
           (click)="moveMonth(1)" [disabled]="monthLoading() || saving() || paying()">›</button>
         <button type="submit" class="secondary" [disabled]="monthLoading() || saving() || paying()">Consultar mes</button>
+        @if (month !== localMonth || (appliedMonth() && appliedMonth() !== localMonth)) {
+          <button type="button" class="secondary" (click)="returnToCurrentMonth()"
+            [disabled]="monthLoading() || saving() || paying()">Volver a este mes</button>
+        }
         @if (!hidden()) {
           <button type="button" id="open-month-action" (click)="openInstallmentMonth()"
             [disabled]="monthLoading() || draftLoading() || saving() || paying()">Abrir mes</button>
