@@ -30,6 +30,20 @@ describe('Totales visibles y privados',()=>{
     expect(c.rate).toBe('1700.25');
     expect(c.rateDate).toBe('2026-11-11');
   });
+  it('confirma la cotización histórica sin confundirla con la referencia vigente', async () => {
+    const { f, c, request } = await setup();
+    const editor = f.debugElement.query(By.directive(UsdReferenceEditor)).componentInstance as UsdReferenceEditor;
+    editor.rate = '1600,2345';
+    editor.date = '2026-11-01';
+    request.mockResolvedValueOnce({ cotizacion: { fecha: '2026-11-11', tasa: '1700.2500' } });
+
+    await editor.save();
+    expect(editor.notice()).toContain('01/11/2026');
+    expect(editor.notice()).toContain('1.600,2345');
+    expect(c.rate).toBe('1700.25');
+    expect(c.rateDate).toBe('2026-11-11');
+  });
+
   it('no convierte una falla en un total cero',async()=>{
     const {f,c,request}=await setup();request.mockRejectedValue(new Error());await c.load();f.detectChanges();
     expect(c.data()).toBeNull();expect(c.total('dia')).toBe('—');expect(f.nativeElement.textContent).toContain('No pudimos calcular');
