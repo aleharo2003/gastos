@@ -29,7 +29,7 @@ export class ReminderPreferences implements OnChanges {
   private generation = 0;
 
   protected readonly weekdays = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-  protected readonly pushEnabled = signal(false);
+  protected readonly savedChannel = signal<Preferences['canal'] | null>(null);
   protected draft: Preferences | null = null;
   protected readonly loading = signal(false);
   protected readonly saving = signal(false);
@@ -40,7 +40,7 @@ export class ReminderPreferences implements OnChanges {
     if (changes['space']) {
       this.generation++;
       this.draft = null;
-      this.pushEnabled.set(false);
+      this.savedChannel.set(null);
       this.loading.set(false);
       this.saving.set(false);
       this.error.set('');
@@ -66,7 +66,7 @@ export class ReminderPreferences implements OnChanges {
       const data = await this.auth.accountRequest<Preferences>('GET', this.path);
       if (this.current(generation)) {
         this.draft = { ...data };
-        this.pushEnabled.set(data.canal === 'push');
+        this.savedChannel.set(data.canal);
       }
     } catch {
       if (this.current(generation)) this.error.set('No pudimos cargar tus preferencias.');
@@ -95,7 +95,7 @@ export class ReminderPreferences implements OnChanges {
       const data = await this.auth.accountRequest<Preferences>('POST', this.path, { ...this.draft });
       if (!this.current(generation)) return;
       this.draft = { ...data };
-      this.pushEnabled.set(data.canal === 'push');
+      this.savedChannel.set(data.canal);
       this.notice.set('Preferencias guardadas.');
       this.changed.emit();
     } catch {

@@ -39,7 +39,9 @@ describe('Preferencias de recordatorios', () => {
     channel.dispatchEvent(new Event('change', { bubbles: true }));
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(screen.textContent).toContain('El envío por correo o push está desactivado.');
+    expect(screen.textContent).toContain('Guardá las preferencias para aplicar el cambio de canal.');
+    expect(screen.textContent).not.toContain('El envío por correo o push está desactivado.');
+    expect(screen.querySelector('#weekly-summary-day')).toBeNull();
     screen.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     await fixture.whenStable();
     fixture.detectChanges();
@@ -50,7 +52,12 @@ describe('Preferencias de recordatorios', () => {
     ]);
     expect(screen.textContent).toContain('Preferencias guardadas.');
     expect(screen.querySelector<HTMLInputElement>('#reminder-time')!.value).toBe('18:45');
-    expect(weekday.selectedOptions[0].textContent).toBe('Domingo');
+    expect(screen.textContent).toContain('El envío por correo o push está desactivado.');
+    channel.value = 'email';
+    channel.dispatchEvent(new Event('change', { bubbles: true }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(screen.querySelector<HTMLSelectElement>('#weekly-summary-day')!.selectedOptions[0].textContent).toBe('Domingo');
 
     const days = screen.querySelector<HTMLInputElement>('#reminder-days')!;
     days.value = '10';

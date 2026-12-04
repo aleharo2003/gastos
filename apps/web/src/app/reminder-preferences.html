@@ -14,7 +14,11 @@
           <option value="email">Correo electrónico</option>
           <option value="push">Notificaciones push</option>
         </select>
-        @if (value.canal === 'ninguno') { <p>El envío por correo o push está desactivado.</p> }
+        @if (value.canal !== savedChannel()) {
+          <p role="status">Guardá las preferencias para aplicar el cambio de canal.</p>
+        } @else if (value.canal === 'ninguno') {
+          <p>El envío por correo o push está desactivado.</p>
+        }
         <div class="limit-grid">
           <div>
             <label for="reminder-days">Días de anticipación (0 a 30)</label>
@@ -31,8 +35,10 @@
           <legend>Eventos</legend>
           <label><input name="upcoming" type="checkbox" [(ngModel)]="value.vencimientos"> Próximos vencimientos</label>
           <label><input name="overdue" type="checkbox" [(ngModel)]="value.vencidas"> Cuotas vencidas</label>
-          <label><input name="weekly" type="checkbox" [(ngModel)]="value.resumen_semanal"> Resumen semanal</label>
-          @if (value.resumen_semanal) {
+          @if (value.canal === 'email') {
+            <label><input name="weekly" type="checkbox" [(ngModel)]="value.resumen_semanal"> Resumen semanal por correo</label>
+          }
+          @if (value.canal === 'email' && value.resumen_semanal) {
             <label for="weekly-summary-day">Día del resumen semanal</label>
             <select id="weekly-summary-day" name="weeklySummaryDay" [ngModel]="value.dia_resumen_semanal ?? 1"
                     (ngModelChange)="value.dia_resumen_semanal = $event">
@@ -43,6 +49,7 @@
           }
         </fieldset>
         <label><input name="budget-alert" type="checkbox" [(ngModel)]="value.exceso_presupuesto"> Avisarme en Piggo si supero un presupuesto</label>
+        <small>Este aviso aparece dentro de Piggo y funciona con cualquier canal.</small>
         <button class="primary" type="submit" [disabled]="preferencesForm.invalid || saving()">
           {{ saving() ? 'Guardando…' : 'Guardar preferencias' }}
         </button>
@@ -51,7 +58,7 @@
   } @else if (!loading() && error()) {
     <button type="button" (click)="load()">Reintentar</button>
   }
-  @if (active && pushEnabled()) {
+  @if (active && savedChannel() === 'push') {
     <app-push-device [space]="space" />
   }
 </section>
