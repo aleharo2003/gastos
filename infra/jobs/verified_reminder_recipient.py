@@ -10,6 +10,10 @@ from deliver_reminder_email import mailbox
 MAX_USER_RESPONSE = 64 * 1024
 
 
+class PilotSessionRejected(RuntimeError):
+    """Supabase Auth rechazó las credenciales del piloto."""
+
+
 def verified_reminder_recipient(
     project_ref: str, public_key: str, access_token: str, expected_user: UUID, expected_email: str,
 ) -> str | None:
@@ -30,6 +34,8 @@ def verified_reminder_recipient(
             'Authorization': 'Bearer ' + access_token,
         })
         response = connection.getresponse()
+        if response.status in (401, 403):
+            raise PilotSessionRejected()
         if response.status != 200:
             raise RuntimeError('Supabase Auth no confirmó la sesión de prueba')
         raw = response.read(MAX_USER_RESPONSE + 1)

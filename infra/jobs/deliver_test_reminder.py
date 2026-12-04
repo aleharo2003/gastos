@@ -9,7 +9,7 @@ from uuid import UUID
 from psycopg import Connection, connect
 
 from deliver_reminder_email import DeliveryOutcome, ResendSender, deliver_reminder_email
-from verified_reminder_recipient import verified_reminder_recipient
+from verified_reminder_recipient import PilotSessionRejected, verified_reminder_recipient
 from weekly_summary_email import read_weekly_summary, send_weekly_summary
 
 
@@ -38,6 +38,17 @@ def main() -> int:
     if mode not in ('preview', 'send', 'preview-weekly', 'send-weekly'):
         print('ERROR: modo del piloto inválido.', file=sys.stderr)
         return 1
+    required = (
+        'PILOT_USER_ID', 'PILOT_SPACE_ID', 'PILOT_DATABASE_URL', 'PILOT_SUPABASE_PROJECT_REF',
+        'PILOT_SUPABASE_PUBLISHABLE_KEY', 'PILOT_SUPABASE_ACCESS_TOKEN', 'PILOT_EMAIL',
+    )
+    if mode in ('send', 'send-weekly'):
+        required += ('RESEND_API_KEY', 'PILOT_FROM_EMAIL', 'PILOT_APP_URL')
+    missing = [name for name in required if not os.environ.get(name, '').strip()]
+    if missing:
+        print('ERROR: faltan variables o secretos del piloto: ' + ', '.join(missing), file=sys.stderr)
+        return 1
+    phase = 'validar los identificadores del usuario y del espacio'
     try:
         scope = UUID(os.environ['PILOT_USER_ID']), UUID(os.environ['PILOT_SPACE_ID'])
         auth = {
@@ -46,20 +57,24 @@ def main() -> int:
             'access_token': os.environ['PILOT_SUPABASE_ACCESS_TOKEN'],
             'expected_email': os.environ['PILOT_EMAIL'],
         }
+        phase = 'conectar a PostgreSQL con el rol del piloto'
         with connect(os.environ['PILOT_DATABASE_URL'], autocommit=True, connect_timeout=10) as connection:
             session, role = connection.execute('SELECT session_user, current_user').fetchone()
             if (session, role) != ('app_email_jobs', 'app_email_jobs'):
                 raise RuntimeError('Rol del piloto inválido')
             connection.execute("SET statement_timeout = '30s'")
             instant = datetime.now(UTC)
+            phase = 'verificar la sesión y el correo de la cuenta de prueba'
             if mode in ('preview-weekly', 'send-weekly'):
                 address = verified_reminder_recipient(expected_user=scope[0], **auth)
                 if address is None:
                     raise RuntimeError('Cuenta de prueba sin correo confirmado')
                 if mode == 'preview-weekly':
+                    phase = 'consultar el resumen semanal'
                     report = read_weekly_summary(connection, instant, scope)
                     print('Vista previa: resumen semanal preparado.' if report else 'Resumen semanal desactivado.')
                     return 0
+                phase = 'preparar o entregar el resumen semanal'
                 sender = ResendSender(os.environ['RESEND_API_KEY'], os.environ['PILOT_FROM_EMAIL'])
                 outcome = send_weekly_summary(connection, instant, scope, address, os.environ['PILOT_APP_URL'], sender)
                 if outcome is None:
@@ -70,10 +85,12 @@ def main() -> int:
             if mode == 'preview':
                 if verified_reminder_recipient(expected_user=scope[0], **auth) is None:
                     raise RuntimeError('Cuenta de prueba sin correo confirmado')
+                phase = 'consultar los vencimientos elegibles'
                 count = connection.execute('SELECT public.previsualizar_avisos_email_piloto(%s, %s, %s)',
                                            (*scope, instant)).fetchone()[0]
                 print(f'Vista previa: {count} cuotas elegibles.')
                 return 0
+            phase = 'verificar el destinatario, preparar o entregar el recordatorio'
             sender = ResendSender(os.environ['RESEND_API_KEY'], os.environ['PILOT_FROM_EMAIL'])
             outcome = deliver_test_reminder(
                 connection, instant, scope, app_url=os.environ['PILOT_APP_URL'], sender=sender, **auth,
@@ -83,8 +100,11 @@ def main() -> int:
                 return 0
             print(f'Estado del intento: {outcome.estado}.')
             return 0 if outcome.estado == 'aceptada' else 1
+    except PilotSessionRejected:
+        print('ERROR: Supabase Auth rechazó la sesión del piloto. Revisá el proyecto y renová el token de la cuenta de prueba.', file=sys.stderr)
+        return 1
     except Exception:
-        print('ERROR: revisar configuración, sesión, permisos y elegibilidad del piloto.', file=sys.stderr)
+        print(f'ERROR: no se pudo {phase}.', file=sys.stderr)
         return 1
 
 
