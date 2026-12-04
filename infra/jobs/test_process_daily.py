@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from process_daily import main, run_tasks
+from process_daily import DAILY_FUNCTIONS, DailyCheckError, check_permissions, main, run_tasks
 from refresh_usd_reference import MarketRefreshError
 
 
@@ -42,3 +42,30 @@ class DailyProcessTests(TestCase):
         generate.assert_not_called()
         mark.assert_not_called()
         refresh.assert_called_once_with()
+
+
+    def test_check_uses_a_read_only_transaction_and_reports_missing_permissions(self):
+        with (patch.dict('os.environ', {'JOBS_DATABASE_URL': 'test-dsn'}),
+              patch('process_daily.psycopg.connect') as connect,
+              patch('process_daily.verify_jobs_role') as verify_role):
+            cursor = connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
+            cursor.fetchall.return_value = [(signature, True) for signature in DAILY_FUNCTIONS]
+            self.assertEqual(check_permissions(), 3)
+            self.assertEqual(cursor.execute.call_args_list[0].args, ('SET TRANSACTION READ ONLY',))
+            verify_role.assert_called_once_with(cursor)
+            self.assertEqual(cursor.execute.call_args.args[1], (list(DAILY_FUNCTIONS),))
+            cursor.fetchall.return_value = [(DAILY_FUNCTIONS[1], False)]
+            with self.assertRaisesRegex(DailyCheckError, 'marcar_cuotas_vencidas'):
+                check_permissions()
+
+    def test_check_mode_does_not_execute_the_daily_tasks(self):
+        with (patch('sys.argv', ['process_daily.py', 'check']),
+              patch('process_daily.check_permissions', return_value=3) as check,
+              patch('process_daily.generate') as generate, patch('process_daily.mark_overdue') as mark,
+              patch('process_daily.refresh') as refresh,
+              patch.dict('os.environ', {'GITHUB_STEP_SUMMARY': ''}), redirect_stdout(StringIO())):
+            self.assertEqual(main(), 0)
+        check.assert_called_once_with()
+        generate.assert_not_called()
+        mark.assert_not_called()
+        refresh.assert_not_called()
