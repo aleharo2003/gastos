@@ -117,12 +117,12 @@ export class Accounts implements OnInit {
     this.document.getElementById('quick-expense-amount')?.focus();
   }
 
-  finishQuickExpense(): void {
+  finishQuickExpense(saved = true): void {
     const previous = this.quickReturnTab;
     this.quickReturnTab = undefined;
     if (!previous || previous === 'expenses') return;
     this.tab.set(previous);
-    this.quickNotice.set(true);
+    this.quickNotice.set(saved);
   }
 
   async undoQuickExpense(): Promise<void> {
