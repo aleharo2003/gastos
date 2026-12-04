@@ -28,10 +28,21 @@ export class UsdOffers {
   readonly selected = signal<Offer | null>(null);
   readonly rounds = computed(() => [...new Map(this.items().filter(o => o.estado === 'vigente')
     .map(o => [o.ronda,o])).values()]);
-  readonly warning = computed(() => {
+  readonly betterOffer = computed(() => {
     const selected = this.selected();
-    return selected && this.items().some(o => o.ronda === selected.ronda && o.estado === 'vigente'
-      && (rateUnits(o.tasa) ?? 0n) > (rateUnits(selected.tasa) ?? 0n));
+    if (!selected) return null;
+
+    let highestRate = rateUnits(selected.tasa) ?? 0n;
+    let best: Offer | null = null;
+    for (const offer of this.items()) {
+      if (offer.ronda !== selected.ronda || offer.estado !== 'vigente') continue;
+      const rate = rateUnits(offer.tasa);
+      if (rate !== null && rate > highestRate) {
+        highestRate = rate;
+        best = offer;
+      }
+    }
+    return best;
   });
   round = '';
   counterparty = '';
@@ -109,7 +120,7 @@ export class UsdOffers {
     const offer = this.selected(), usd = normalizeAmount(this.usd);
     if (!offer || this.busy() || !usd || !this.date || !this.sources.some(a => a.id === this.source)
       || !this.destinations.some(a => a.id === this.destination)) return;
-    if ((this.warning() || this.conflict) && !this.confirmBetter) return;
+    if ((this.betterOffer() || this.conflict) && !this.confirmBetter) return;
     this.busy.set(true);
     this.error.set('');
     this.notice.set('');
