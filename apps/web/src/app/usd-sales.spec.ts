@@ -69,6 +69,16 @@ describe('Confirmación de un cambio atípico', () => {
     component.dollars = '100';
     component.pesos = '230000';
 
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('form').textContent).toContain('2.300,0000 ARS por USD');
+    component.dollars = '3';
+    component.pesos = '5';
+    expect(component.calculatedRate).toBe('1,6667');
+    component.dollars = '0';
+    expect(component.calculatedRate).toBeNull();
+    component.dollars = '100';
+    component.pesos = '230000';
+
     await component.save();
     expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining('registrar la compra'));
     expect(write).toHaveBeenCalledTimes(1);
