@@ -87,6 +87,7 @@ export class Accounts implements OnInit {
   readonly balancesError = signal(false);
   readonly balanceCurrency = signal<'ARS' | 'USD'>('ARS');
   readonly referenceRate = signal('');
+  readonly referenceDate = signal('');
   readonly consolidatedBalance = computed(() => {
     const balances = this.balances();
     if (!balances) return null;
@@ -207,7 +208,10 @@ export class Accounts implements OnInit {
   private balancesRequest = 0;
   private readonly rateListener = (event: Event) => {
     const detail = (event as CustomEvent).detail;
-    if (detail?.space === this.space && typeof detail.rate === 'string') this.referenceRate.set(detail.rate);
+    if (detail?.space === this.space && typeof detail.rate === 'string') {
+      this.referenceRate.set(detail.rate);
+      this.referenceDate.set(typeof detail.date === 'string' ? detail.date : '');
+    }
   };
   private readonly privacyListener = (event: Event) => {
     this.amountsHidden.set((event as CustomEvent).detail === true);
@@ -309,7 +313,9 @@ export class Accounts implements OnInit {
     }
     if (query.get('vista') === 'hoy') this.tab.set('today');
     this.categoryCatalog.ensure(this.space);
-    this.referenceRate.set(this.usdReference.current(this.space)?.rate ?? '');
+    const reference = this.usdReference.current(this.space);
+    this.referenceRate.set(reference?.rate ?? '');
+    this.referenceDate.set(reference?.date ?? '');
     void this.usdReference.refresh(this.space).catch(() => {});
     void this.load();
   }
