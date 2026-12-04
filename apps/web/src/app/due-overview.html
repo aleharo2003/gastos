@@ -79,6 +79,10 @@
                         <small>Pendiente de ajuste</small>
                       } @else if (item.estimado) {
                         <small>Estimado</small>
+                        @if (!hidden()) {
+                          <button type="button" (click)="reviewEstimates.emit()"
+                            [attr.aria-label]="'Revisar estimado de ' + item.nombre">Revisar estimados</button>
+                        }
                       } @else if (!hidden()) {
                         <button type="button" #paymentButton (click)="startPayment(item, paymentButton)"
                           [disabled]="!!selected() || loading() || error()"

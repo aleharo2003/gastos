@@ -41,6 +41,7 @@ export class DueOverview implements OnChanges {
   @Output() loadAccounts = new EventEmitter<void>();
   @Output() paymentSaved = new EventEmitter<void>();
   @Output() openDebts = new EventEmitter<void>();
+  @Output() reviewEstimates = new EventEmitter<void>();
   @Output() refreshRequested = new EventEmitter<void>();
   readonly overview = signal<Overview | null>(null);
   readonly loading = signal(false);

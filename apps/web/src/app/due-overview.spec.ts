@@ -74,6 +74,22 @@ describe('Pagos desde Hoy', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  it('permite abrir los estimados desde Hoy sin ofrecer pagarlos', async () => {
+    const { fixture, component, request } = await setup();
+    const data = overview('100.00');
+    data.grupos.hoy.items = [{ ...installment, estimado: true }];
+    request.mockResolvedValueOnce(data);
+    await component.load();
+    fixture.detectChanges();
+
+    const review = vi.fn();
+    component.reviewEstimates.subscribe(review);
+    fixture.nativeElement.querySelector('[aria-label="Revisar estimado de Casa"]').click();
+    expect(review).toHaveBeenCalledTimes(1);
+    expect(fixture.nativeElement.querySelector('[aria-label^="Registrar pago de Casa"]')).toBeNull();
+    expect(component.selected()).toBeNull();
+  });
+
   it('registra un pago parcial y refresca el panel', async () => {
     const { fixture, component, request } = await setup();
     const changed = vi.fn();
