@@ -41,7 +41,10 @@ complementa la descarga CSV desde Piggo.
 
 ## Recuperar una copia
 
-Descargar el artefacto y extraer `piggo-backup.enc`. Iniciar una
+Descargar el artefacto y extraer `piggo-backup.enc`. Con la clave disponible
+en `PIGGO_BACKUP_KEY`, ejecutar `python infra/jobs/backup_space.py verify piggo-backup.enc`
+para comprobar que el archivo se puede descifrar y que su formato es válido.
+Para restaurar, iniciar una
 instancia local y vacía de Supabase, aplicar Alembic hasta la revisión de
 la copia y configurar `PIGGO_RESTORE_DATABASE_URL` con la conexión
 local del migrador y `PIGGO_BACKUP_KEY` con la clave de esa copia.

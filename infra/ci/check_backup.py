@@ -3,14 +3,15 @@ from decimal import Decimal
 import json
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken
 from psycopg import connect
 from psycopg.errors import InsufficientPrivilege
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'jobs'))
-from backup_space import decrypt_archive, encrypt_archive, restore, snapshot
+from backup_space import encrypt_archive, read_archive, restore, snapshot, validate_archive
 
 
 def check_backup(migration_url, password, grant_path):
@@ -51,8 +52,19 @@ def check_backup(migration_url, password, grant_path):
     key = Fernet.generate_key()
     archive = encrypt_archive(payload, key)
     assert b'Prueba de restauraci' not in archive
-    data = decrypt_archive(archive, key)
-    assert data == payload
+    with TemporaryDirectory() as directory:
+        path = Path(directory) / 'piggo-backup.enc'
+        path.write_bytes(archive)
+        data = read_archive(path, key)
+        assert data == payload
+        assert validate_archive(data)['space'] == str(owner)
+        path.write_bytes(archive[:len(archive) // 2])
+        try:
+            read_archive(path, key)
+        except InvalidToken:
+            pass
+        else:
+            raise AssertionError('El verificador aceptó una copia cifrada truncada')
     # Solo se vacían las filas sintéticas de esta prueba, en la fixture desechable.
     def remove_test_rows(connection):
         connection.execute('DELETE FROM public.gastos WHERE id=%s', (expense,))
