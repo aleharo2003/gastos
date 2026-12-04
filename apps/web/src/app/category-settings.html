@@ -1,6 +1,8 @@
 @if (error()) { <p role="alert">{{ error() }}</p> }
-@if (!ready() && !busy()) {
-  <button type="button" class="secondary" (click)="load()">Reintentar</button>
+@if (notice()) { <p role="status">{{ notice() }}</p> }
+@if (listError()) {
+  <p role="alert">{{ listError() }}</p>
+  <button type="button" class="secondary" (click)="load()" [disabled]="busy()">Reintentar consulta</button>
 }
 @if (ready()) {
   <label>Tipo <select [(ngModel)]="kind" (ngModelChange)="reset()" [disabled]="busy()">
