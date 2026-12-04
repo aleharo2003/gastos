@@ -64,6 +64,9 @@
       <button type="button" class="secondary" (click)="reset()" [disabled]="loading() || voiding()">Limpiar</button>
     </div>
   </form>
+  @if (loaded() && !loading() && filtersChanged) {
+    <p role="status">Cambiaste los filtros. Tocá Filtrar para actualizar los resultados y los totales.</p>
+  }
   @if (inactiveError()) { <p role="alert">No pudimos cargar las cuentas inactivas.</p> }
   @if (voidNotice()) { <p role="status">{{ voidNotice() }}</p> }
   @if (voidError()) { <p class="error" role="alert">{{ voidError() }}</p> }

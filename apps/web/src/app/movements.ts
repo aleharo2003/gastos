@@ -100,6 +100,9 @@ export class Movements implements OnInit {
 
   filters = { ...emptyFilters };
   private applied = { ...emptyFilters };
+  get filtersChanged(): boolean {
+    return filterParams(this.filters).toString() !== filterParams(this.applied).toString();
+  }
   private request = 0;
   private readonly auth = inject(AuthSession);
   private readonly destroy = inject(DestroyRef);
