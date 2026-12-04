@@ -429,6 +429,22 @@ describe('Deudas fijas',()=>{
     const before=request.mock.calls.length;await c.loadDrafts(100);expect(request.mock.calls.length).toBe(before);
     expect(c.draftValues[quota.id].amount).toBe('200');
   });
+  it('permite limpiar la selección del lote sin perder los importes', async () => {
+    const { f, c, request, quota } = await setup();
+    request.mockResolvedValueOnce({ borradores: 1,
+      items: [{ ...quota, estimado: true, nombre: 'Luz', moneda: 'ARS', cuenta_id: 'bank' }], next_offset: null });
+    await c.loadDrafts();
+    f.detectChanges();
+    const form: HTMLFormElement = f.nativeElement.querySelector('.draft-review form');
+    expect(form.textContent).toContain('Cuotas seleccionadas en esta página: 1');
+    form.querySelector<HTMLButtonElement>('button[type="button"]')!.click();
+    f.detectChanges();
+    expect(form.textContent).toContain('Cuotas seleccionadas en esta página: 0');
+    expect(form.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
+    expect(c.draftValues[quota.id].amount).toBe(quota.importe);
+    expect(request.mock.calls.some(([method]) => method === 'POST')).toBe(false);
+  });
+
   it('confirma sin registrar pagos y refresca el aviso',async()=>{
     const {c,request,quota}=await setup();c.drafts.set([{...quota,nombre:'Luz',moneda:'ARS',cuenta_id:'bank',estimado:true}]);
     c.draftValues={[quota.id]:{amount:'100.00',selected:true,version:1}};

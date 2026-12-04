@@ -160,11 +160,26 @@ export class Commitments implements OnChanges{
     this.draftDirty = true;
   }
   async discardDrafts(){if(this.saving()||this.paying())return;this.draftDirty=false;await this.loadDrafts();}
+  private selectedDrafts() {
+    return this.drafts().filter(row => this.draftMonth()
+      ? !!this.draftValues[row.id]?.amount.trim()
+      : this.draftValues[row.id]?.selected);
+  }
+
+  get selectedDraftCount(): number {
+    return this.selectedDrafts().length;
+  }
+
+  clearDraftSelection(): void {
+    if (this.draftMonth() || this.saving() || this.paying() || this.draftLoading()) return;
+    for (const row of this.selectedDrafts()) this.draftValues[row.id].selected = false;
+    this.draftDirty = true;
+  }
+
   async confirmDrafts(){
     if(this.saving()||this.paying()||this.draftLoading()||!this.canLeave())return;
     const month = this.draftMonth();
-    const selected=this.drafts().filter(row=>month
-      ? !!this.draftValues[row.id]?.amount.trim() : this.draftValues[row.id]?.selected);
+    const selected = this.selectedDrafts();
     if(!selected.length){this.draftError.set(month?'Ingresá al menos un importe o elegí «Dejar para después».':'Seleccioná al menos una cuota.');return;}
     const items=[];
     for(const row of selected){
