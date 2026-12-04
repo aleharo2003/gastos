@@ -45,11 +45,14 @@
       <input id="offer-usd" name="usd" [(ngModel)]="usd" inputmode="decimal" required [disabled]="busy()">
       <label for="offer-date">Fecha de la venta</label>
       <input id="offer-date" name="date" [(ngModel)]="date" type="date" required [disabled]="busy()">
-      @if (warning() || conflict) {
+      @if (betterOffer(); as better) {
+        <p role="status">{{ better.contraparte }} ofrece {{ better.tasa }} ARS por USD en esta ronda.</p>
+      }
+      @if (betterOffer() || conflict) {
         <label><input type="checkbox" name="better" [(ngModel)]="confirmBetter" [disabled]="busy()">
           Confirmo esta oferta aunque haya otra mejor.</label>
       }
-      <button type="submit" [disabled]="acceptForm.invalid || busy() || ((warning() || conflict) && !confirmBetter)">Registrar venta</button>
+      <button type="submit" [disabled]="acceptForm.invalid || busy() || ((betterOffer() || conflict) && !confirmBetter)">Registrar venta</button>
       <button type="button" [disabled]="busy()" (click)="select(null)">Volver a las ofertas</button>
     </form>
   }
