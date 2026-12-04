@@ -317,6 +317,25 @@ describe('Deudas fijas',()=>{
     expect(c.selected()!.id).toBe('other');expect(c.installments()).toEqual([]);expect(c.quota()).toBeNull();
   });
 
+  it('rechaza un mes anterior solo para los gastos sin fecha final', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T03:00:00Z'));
+    const { c, request } = await setup();
+    c.name = 'Alquiler';
+    c.account = 'bank';
+    c.amount = '100';
+    c.first = '2026-11-30';
+    c.indefinite = true;
+    await c.save();
+    expect(c.error()).toContain('primer vencimiento de este mes');
+    expect(request.mock.calls.some(([method]) => method === 'POST')).toBe(false);
+
+    c.indefinite = false;
+    await c.save();
+    expect(request.mock.calls.find(([method]) => method === 'POST')?.[2])
+      .toMatchObject({ primer_vencimiento: '2026-11-30' });
+  });
+
   it('crea un gasto indefinido sin inventar un total futuro',async()=>{
     const {c,request}=await setup();c.name='Monotributo';c.account='bank';c.amount='100';c.indefinite=true;
     expect(c.total()).toBeNull();request.mockRejectedValue(new Error());await c.save();
