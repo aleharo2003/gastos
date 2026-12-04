@@ -149,6 +149,16 @@ export class Commitments implements OnChanges{
     }catch{if(this.alive&&context===this.context&&version===this.draftVersion)this.draftError.set('No pudimos cargar los montos estimados.');}
     finally{if(this.alive&&context===this.context&&version===this.draftVersion)this.draftLoading.set(false);}
   }
+  canUseDraftEstimate(item: MonthlyItem): boolean {
+    return !!normalizeAmount(item.importe);
+  }
+  useDraftEstimate(item: MonthlyItem): void {
+    const value = this.draftValues[item.id];
+    if (!this.draftMonth() || this.saving() || this.paying() || this.draftLoading()
+      || !value || value.amount.trim() || !this.canUseDraftEstimate(item)) return;
+    value.amount = item.importe;
+    this.draftDirty = true;
+  }
   async discardDrafts(){if(this.saving()||this.paying())return;this.draftDirty=false;await this.loadDrafts();}
   async confirmDrafts(){
     if(this.saving()||this.paying()||this.draftLoading()||!this.canLeave())return;

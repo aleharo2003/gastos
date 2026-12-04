@@ -129,7 +129,14 @@ describe('Deudas fijas',()=>{
     expect(request).toHaveBeenCalledWith('GET', '/api/spaces/s/installment-drafts?offset=0&month=2026-12');
     expect(c.draftValues[first.id].amount).toBe('');
     expect(c.draftValues[second.id].amount).toBe('');
+    const firstButton = f.nativeElement.querySelector('button[aria-label="Usar estimado de Luz"]');
+    expect(firstButton).not.toBeNull();
+    firstButton.click();
+    expect(c.draftValues[first.id].amount).toBe(first.importe);
+    expect(c.draftValues[second.id].amount).toBe('');
+    expect(c.draftDirty).toBe(true);
     c.draftValues[first.id].amount = '135,20';
+    c.useDraftEstimate(first);
     await c.confirmDrafts();
     expect(request).toHaveBeenCalledWith('POST', '/api/spaces/s/installment-confirmations',
       { items: [{ id: first.id, importe: '135.20', version: 1 }] });
