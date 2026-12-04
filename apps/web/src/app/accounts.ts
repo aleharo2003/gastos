@@ -248,6 +248,11 @@ export class Accounts implements OnInit {
     }
   }
 
+  async refreshDisplayedBalances(): Promise<void> {
+    const account = this.expandedBalance();
+    await Promise.all([this.loadBalances(), account ? this.loadBalance(account) : Promise.resolve()]);
+  }
+
   async loadBalances(): Promise<void> {
     const request = ++this.balancesRequest;
     this.balances.set(null);
