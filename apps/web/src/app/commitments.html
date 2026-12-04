@@ -295,6 +295,11 @@
     @if(draftLoading()){<p role="status">Cargando estimados…</p>}
     @if(!hidden()&&drafts().length){
       <form (ngSubmit)="confirmDrafts()">
+        @if (!draftMonth()) {
+          <p role="status">Cuotas seleccionadas en esta página: {{ selectedDraftCount }}</p>
+          <button type="button" class="secondary" (click)="clearDraftSelection()"
+            [disabled]="!selectedDraftCount || saving() || paying() || draftLoading()">Limpiar selección</button>
+        }
         <ul>@for(q of drafts();track q.id){<li>
           @if (draftMonth()) {
             <strong>{{ q.nombre }} · {{ q.moneda }}</strong>
@@ -310,7 +315,7 @@
           <label [for]="'estimate-'+q.id">Importe a confirmar en {{ q.moneda }}</label>
           <input [id]="'estimate-'+q.id" [name]="'amount-'+q.id" inputmode="decimal" [(ngModel)]="draftValues[q.id].amount" (ngModelChange)="draftDirty=true" [disabled]="saving()||paying()||!draftValues[q.id].selected" [required]="!draftMonth()">
         </li>}</ul>
-        <button type="submit" [disabled]="saving()||paying()||draftLoading()">{{ draftMonth() ? 'Guardar importes' : 'Confirmar cuotas seleccionadas' }}</button>
+        <button type="submit" [disabled]="saving()||paying()||draftLoading()||!selectedDraftCount">{{ draftMonth() ? 'Guardar importes' : 'Confirmar cuotas seleccionadas' }}</button>
       </form>
     }
     @if(hidden()&&draftCount()){<p>Mostrá los importes para revisar los montos estimados.</p>}
