@@ -31,7 +31,8 @@
     </form>
     <h4>Ingresos registrados</h4>
     @if(loading()){<p role="status">Cargando ingresos…</p>}
-    @if(!loading()&&!items().length&&!error()){<p>Todavía no hay ingresos registrados.</p>}
+    @if(listError()){<p class="error" role="alert">{{ listError() }}</p>}
+    @if(!loading()&&!items().length&&!listError()){<p>Todavía no hay ingresos registrados.</p>}
     <ul>
       @for(item of items();track item.id){
         <li><strong>{{ item.descripcion }}</strong>
@@ -42,7 +43,7 @@
         </li>
       }
     </ul>
-    <button type="button" class="secondary" (click)="load()" [disabled]="loading()||saving()">Actualizar ingresos</button>
+    <button type="button" class="secondary" (click)="load()" [disabled]="loading()||saving()">{{ listError() ? 'Reintentar consulta' : 'Actualizar ingresos' }}</button>
     @if(next()!==null){<button type="button" class="secondary" (click)="load(true)" [disabled]="loading()||saving()">Ver más ingresos</button>}
   <details class="income-balance">
     <summary>Saldo de {{ account.nombre || "todas las cuentas" }}</summary>

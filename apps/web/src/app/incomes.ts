@@ -23,6 +23,7 @@ export class Incomes implements OnChanges {
   readonly loading=signal(false);
   readonly saving=signal(false);
   readonly error=signal('');
+  readonly listError=signal('');
   readonly balanceError=signal('');
   readonly notice=signal('');
   readonly hidden=signal(false);
@@ -45,7 +46,7 @@ export class Incomes implements OnChanges {
   ngOnChanges(changes:SimpleChanges){
     if(changes['space']||changes['account']){
       this.generation++;this.loading.set(false);this.saving.set(false);this.items.set([]);this.next.set(null);
-      this.pending=undefined;this.description='';this.amount='';this.category='';this.createAccount='';this.notice.set('');
+      this.pending=undefined;this.description='';this.amount='';this.category='';this.createAccount='';this.notice.set('');this.error.set('');
       void this.load();
     }
     if(changes['space']||changes['account']||changes['revision'])void this.loadBalance();
@@ -74,14 +75,14 @@ export class Incomes implements OnChanges {
   async load(more=false){
     if(this.loading()||this.saving())return;
     const offset=more?this.next():0;if(offset===null)return;
-    const generation=this.generation;this.loading.set(true);this.error.set('');
+    const generation=this.generation;this.loading.set(true);this.listError.set('');
     try{
       const page=await this.auth.accountRequest<Page>('GET',this.listPath+'?offset='+offset);
       if(!page || !Array.isArray(page.items))throw new Error();
       if(!this.alive||generation!==this.generation)return;
       this.items.set([...new Map((more?[...this.items(),...page.items]:page.items).map(row=>[row.id,row])).values()]);
       this.next.set(page.next_offset);
-    }catch{if(this.alive&&generation===this.generation)this.error.set('No pudimos cargar los ingresos.');}
+    }catch{if(this.alive&&generation===this.generation)this.listError.set('No pudimos cargar los ingresos.');}
     finally{if(this.alive&&generation===this.generation)this.loading.set(false);}
   }
   get fixedCurrency() {
