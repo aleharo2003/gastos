@@ -58,6 +58,7 @@ export class UsdSales implements OnChanges {
   protected readonly auth = inject(AuthSession);
   private pending?: Draft & { id: string };
   private alive = true;
+  private analysisVersion = 0;
 
   constructor() { inject(DestroyRef).onDestroy(() => { this.alive = false; }); }
 
@@ -72,7 +73,12 @@ export class UsdSales implements OnChanges {
   accountName(id: string) { return this.accounts.find(account => account.id === id)?.nombre ?? 'Cuenta'; }
 
   ngOnChanges(changes: Record<string, unknown>): void {
-    if (changes['space'] && this.space) void this.load();
+    if (!changes['space']) return;
+    this.analysisVersion++;
+    this.analysis.set(null);
+    this.analysisLoading.set(false);
+    this.analysisError.set('');
+    if (this.space) void this.load();
   }
 
   async load(more = false): Promise<void> {
@@ -93,20 +99,27 @@ export class UsdSales implements OnChanges {
   }
 
   async loadAnalysis(): Promise<void> {
-    if (this.analysisLoading()) return;
+    if (!this.space) return;
+    const version = ++this.analysisVersion;
     this.analysisLoading.set(true);
     this.analysisError.set('');
     try {
       const result = await this.auth.accountRequest<Analysis>('GET', this.path + '/analysis');
-      if (this.alive) this.analysis.set(result);
+      if (this.alive && version === this.analysisVersion) this.analysis.set(result);
     } catch {
-      if (this.alive) this.analysisError.set('No pudimos cargar el análisis de contrapartes.');
-    } finally { if (this.alive) this.analysisLoading.set(false); }
+      if (this.alive && version === this.analysisVersion) this.analysisError.set('No pudimos cargar el análisis de contrapartes.');
+    } finally {
+      if (this.alive && version === this.analysisVersion) this.analysisLoading.set(false);
+    }
+  }
+
+  refreshAnalysis(): void {
+    if (this.analysis() || this.analysisLoading() || this.analysisError()) void this.loadAnalysis();
   }
 
   refreshAfterOffer(): void {
     this.changed.emit();
-    if (this.analysis()) void this.loadAnalysis();
+    this.refreshAnalysis();
     void this.load();
   }
 
@@ -139,7 +152,7 @@ export class UsdSales implements OnChanges {
       this.dollars = ''; this.pesos = ''; this.counterparty = '';
       this.notice.set(payload.tipo === 'compra' ? 'Compra registrada. Se actualizaron ambas cuentas.' : 'Venta registrada. Se actualizaron ambas cuentas.');
       this.changed.emit();
-      if (this.analysis()) void this.loadAnalysis();
+      this.refreshAnalysis();
       await this.load();
     } catch (error) {
       if (error instanceof AnomalyCancelled) return;
