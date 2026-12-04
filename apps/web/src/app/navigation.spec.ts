@@ -51,6 +51,7 @@ describe('Navegación del espacio', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const expenseReport = fixture.nativeElement.querySelector('app-today-category-report');
+    expect(expenseReport.textContent).toContain('01/11/2026 al 30/11/2026');
     const categories = expenseReport.querySelectorAll('.category-row');
     expect(categories).toHaveLength(3);
     expect(categories[0].textContent).toContain('Ocio');
