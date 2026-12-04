@@ -15,3 +15,13 @@ it('marca cada fila inválida y conserva las demás', () => {
   expect(rows[1].error).toContain('Importe');
   expect(rows[2].expense?.importe).toBe('3.00');
 });
+
+it('detecta el separador declarado por Excel y conserva la línea del primer movimiento', () => {
+  const csv = '\ufeffSEP=;\r\nFecha;Descripción;Importe\r\n2/1/2026;Café;10,50\r\n';
+  const { headers, records, separator, firstDataLine } = parseImportCsv(csv, ',');
+  expect(separator).toBe(';');
+  expect(headers).toEqual(['Fecha', 'Descripción', 'Importe']);
+  expect(previewImport(records, headers.length, { fecha: 0, descripcion: 1, importe: 2 }, 'ARS', firstDataLine))
+    .toEqual([{ line: 3, expense: { fecha: '2026-01-02', descripcion: 'Café', importe: '10.50', moneda: 'ARS' } }]);
+  expect(() => parseImportCsv(csv, ',', false)).toThrow('Revisá el separador');
+});

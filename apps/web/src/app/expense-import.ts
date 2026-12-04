@@ -66,6 +66,7 @@ export class ExpenseImport {
   separator: ',' | ';' = ';';
   private raw = '';
   private records: string[][] = [];
+  private firstDataLine = 2;
   private readVersion = 0;
 
   async select(event: Event): Promise<void> {
@@ -82,13 +83,13 @@ export class ExpenseImport {
       const bytes = await file.arrayBuffer();
       if (version !== this.readVersion) return;
       this.raw = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-      this.parse();
+      this.parse(true);
     } catch {
       if (version === this.readVersion) this.error.set('Abrí el archivo en Excel y guardalo como CSV UTF-8.');
     }
   }
 
-  parse(): void {
+  parse(preferDeclared = false): void {
     this.headers.set([]);
     this.rows.set([]);
     this.records = [];
@@ -96,9 +97,11 @@ export class ExpenseImport {
     this.invalidate();
     if (!this.raw) return;
     try {
-      const { headers, records } = parseImportCsv(this.raw, this.separator);
+      const { headers, records, separator, firstDataLine } = parseImportCsv(this.raw, this.separator, preferDeclared);
       this.headers.set(headers);
       this.records = records;
+      this.separator = separator;
+      this.firstDataLine = firstDataLine;
       const keys = headers.map(header => header.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase());
       this.mapping = {
         fecha: keys.indexOf('fecha'), descripcion: keys.indexOf('descripcion'),
@@ -112,7 +115,7 @@ export class ExpenseImport {
 
   refresh(): void {
     this.invalidate();
-    this.rows.set(previewImport(this.records, this.headers().length, this.mapping, this.movementCurrency));
+    this.rows.set(previewImport(this.records, this.headers().length, this.mapping, this.movementCurrency, this.firstDataLine));
   }
 
   invalidate(): void {

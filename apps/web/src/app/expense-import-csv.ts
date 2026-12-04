@@ -42,12 +42,15 @@ function parseRecords(text: string, separator: string): string[][] {
   return records;
 }
 
-export function parseImportCsv(text: string, separator: ',' | ';'): { headers: string[]; records: string[][] } {
-  const [headers, ...records] = parseRecords(text.replace(/^\uFEFF/, ''), separator);
+export function parseImportCsv(text: string, separator: ',' | ';', preferDeclared = true) {
+  const csv = text.replace(/^\uFEFF/, '');
+  const directive = /^sep=([,;])(?:\r\n|\n|\r)/i.exec(csv);
+  const usedSeparator = preferDeclared && directive ? directive[1] as ',' | ';' : separator;
+  const [headers, ...records] = parseRecords(csv.slice(directive?.[0].length ?? 0), usedSeparator);
   if (!headers || headers.length < 3 || !records.length) {
     throw new Error('El CSV necesita encabezados, tres columnas y al menos una fila. Revisá el separador.');
   }
-  return { headers, records };
+  return { headers, records, separator: usedSeparator, firstDataLine: directive ? 3 : 2 };
 }
 
 function parseDate(input: string): string | null {
@@ -59,13 +62,13 @@ function parseDate(input: string): string | null {
 }
 
 export function previewImport(
-  records: string[][], width: number, mapping: ImportMapping, currency: string,
+  records: string[][], width: number, mapping: ImportMapping, currency: string, firstDataLine = 2,
 ): ImportRow[] {
   if (new Set(Object.values(mapping)).size !== 3 ||
       Object.values(mapping).some(index => index < 0 || index >= width)) return [];
   return records.flatMap<ImportRow>((record, index) => {
     if (record.every(value => !value.trim())) return [];
-    const line = index + 2;
+    const line = index + firstDataLine;
     if (record.length !== width) return [{ line, error: 'La cantidad de columnas difiere del encabezado.' }];
     const fecha = parseDate(record[mapping.fecha].trim());
     const descripcion = record[mapping.descripcion].trim();
