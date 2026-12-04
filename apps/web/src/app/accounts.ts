@@ -171,6 +171,11 @@ export class Accounts implements OnInit {
     this.choose(select.value);
     select.value = this.selected()[0]?.id ?? '';
   }
+  reviewEstimatedAmounts(): void {
+    this.tab.set('debts');
+    this.commitments?.reviewDrafts();
+  }
+
   duePaymentSaved(): void {
     this.planRevision.update(this.incrementPlan);
     void this.expenses?.load();
