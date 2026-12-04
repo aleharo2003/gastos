@@ -45,8 +45,15 @@
   <form #expenseForm="ngForm" (ngSubmit)="save()">
     @if (editing) { <h4>Editar gasto · {{ accountName(editAccount) }}</h4> }
     <label for="expense-amount">Importe</label>
-    <input class="expense-amount" id="expense-amount" name="amount" inputmode="decimal" [(ngModel)]="amount" required placeholder="0,00" aria-describedby="amount-help" [disabled]="saving()">
-    <small id="amount-help">Sin separador de miles. Podés usar coma o punto para los decimales.</small>
+    <input class="expense-amount" id="expense-amount" name="amount" inputmode="decimal" [(ngModel)]="amount"
+      #amountControl="ngModel" required placeholder="0,00" [disabled]="saving()"
+      [attr.aria-invalid]="amountControl.touched && amount.trim() && !normalizeAmount(amount) ? 'true' : null"
+      [attr.aria-describedby]="amountControl.touched && amount.trim() && !normalizeAmount(amount) ? 'amount-error' : 'amount-help'">
+    @if (amountControl.touched && amount.trim() && !normalizeAmount(amount)) {
+      <small id="amount-error" class="error">Ingresá un importe mayor que cero, sin separador de miles y con hasta dos decimales.</small>
+    } @else {
+      <small id="amount-help">Sin separador de miles. Podés usar coma o punto para los decimales.</small>
+    }
     @if (!editing && recentExpenses().length) {
       <fieldset class="recent-expenses">
         <legend>Repetir un gasto reciente</legend>

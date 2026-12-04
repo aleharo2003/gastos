@@ -269,6 +269,7 @@ export class Expenses implements OnInit {
   }
   date = today(); description = ''; currency = 'ARS'; amount = '';
   readonly showAmount = showAmount;
+  readonly normalizeAmount = normalizeAmount;
   private readonly auth = inject(AuthSession);
   private alive = true;
   private pending?: Payload;

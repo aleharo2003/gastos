@@ -16,6 +16,26 @@ describe('Gastos', () => {
     expect(showAmount('1234.50')).toBe('1.234,50');
     for(const value of ['0','-1','1.001','1e2','NaN','1.234,56','1000000000000']) expect(normalizeAmount(value)).toBeNull();
   });
+  it('marca el importe inválido junto al campo y retira el mensaje al corregirlo', async () => {
+    const { fixture, request, component } = setup();
+    await fixture.whenStable();
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('#expense-amount');
+    input.value = '0';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(fixture.nativeElement.querySelector('#amount-error').textContent).toContain('mayor que cero');
+    await component.save();
+    expect(request.mock.calls.some(([method]) => method === 'POST')).toBe(false);
+
+    input.value = '12,50';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(input.hasAttribute('aria-invalid')).toBe(false);
+    expect(fixture.nativeElement.querySelector('#amount-error')).toBeNull();
+  });
+
   it('conserva moneda, precision e ID al reintentar',async()=>{
     const {fixture,request,component}=setup();await fixture.whenStable();
     component.description='Comida';component.currency='USD';component.amount='0,10';
