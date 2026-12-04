@@ -5,6 +5,7 @@ import { AuthSession } from './auth-session';
 import { accountCurrency, type AccountOption } from './account-currency';
 import { CategoryCatalog } from './category-catalog';
 import { normalizeAmount, showAmount } from './expenses';
+import { money, rateUnits, reference } from './money-reference';
 
 type Payload={id:string;fecha:string;descripcion:string;moneda:string;importe:string;categoria?:string|null};
 type Income=Payload & {espacio_id:string;cuenta_id:string; cuenta_nombre?: string };
@@ -16,6 +17,8 @@ export class Incomes implements OnChanges {
   @Input({required:true}) account: AccountOption = {id:'',nombre:''};
   @Input() accounts: AccountOption[] = [];
   @Input() revision=0;
+  @Input() referenceRate = '';
+  @Input() referenceDate = '';
   @Output() changed=new EventEmitter<void>();
   readonly items=signal<Income[]>([]);
   readonly balance=signal<Balance|null>(null);
@@ -87,6 +90,13 @@ export class Incomes implements OnChanges {
   }
   get fixedCurrency() {
     return this.account.id ? this.account.moneda ?? null : accountCurrency(this.accounts, this.createAccount);
+  }
+
+  estimatedPesos(amount: string): string | null {
+    const rate = rateUnits(this.referenceRate);
+    if (rate === null) return null;
+    const result = reference([{ moneda: 'USD', mes: amount }], 'mes', 'ARS', rate);
+    return result === null ? null : money(result);
   }
 
   get movementCurrency() { return this.fixedCurrency ?? this.currency; }

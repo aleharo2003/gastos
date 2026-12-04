@@ -41,6 +41,15 @@
           @if(!account.id){<span>Cuenta: {{ accountName(item.cuenta_id, item.cuenta_nombre) }}</span>}
           <span>{{ item.fecha.split('-').reverse().join('/') }}</span>
           <b>{{ item.moneda }} {{ hidden() ? '••••' : showAmount(item.importe) }}</b>
+          @if (item.moneda === 'USD' && !hidden()) {
+            @if (estimatedPesos(item.importe); as estimate) {
+              <span>ARS {{ estimate }} estimados
+                @if (referenceDate) { · Cotización del <time [attr.datetime]="referenceDate">{{ referenceDate.split('-').reverse().join('/') }}</time> }
+              </span>
+            } @else {
+              <span>Sin cotización para estimar en ARS</span>
+            }
+          }
         </li>
       }
     </ul>
