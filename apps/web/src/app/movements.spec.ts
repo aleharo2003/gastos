@@ -69,6 +69,29 @@ describe('Paginación de Movimientos', () => {
     expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/test-space/movements?tipo=transferencia&moneda=USD');
   });
 
+  it('advierte si se editan filtros y conserva el aviso cuando falla la nueva consulta', async () => {
+    const request = vi.fn().mockResolvedValueOnce(page(0, 1, null))
+      .mockRejectedValueOnce(new Error('sin conexión'))
+      .mockResolvedValueOnce(page(0, 0, null));
+    const { fixture, component, refresh } = await setup(request);
+    const search: HTMLInputElement = fixture.nativeElement.querySelector('input[name="texto"]');
+    search.value = ' Farmacia ';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    const hasWarning = () => fixture.nativeElement.textContent.includes('Cambiaste los filtros');
+    await refresh();
+    expect(hasWarning()).toBe(true);
+
+    await component.load();
+    await refresh();
+    expect(hasWarning()).toBe(true);
+    expect(component.items()).toHaveLength(1);
+
+    await component.load();
+    await refresh();
+    expect(hasWarning()).toBe(false);
+    expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/test-space/movements?texto=Farmacia');
+  });
+
   it('agrega más de cien movimientos al bajar, manteniendo el filtro de ingreso', async () => {
     const request = vi.fn()
       .mockResolvedValueOnce(page(0, 0, null))
