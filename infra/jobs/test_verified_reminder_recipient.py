@@ -1,3 +1,5 @@
+from contextlib import redirect_stderr
+from io import StringIO
 import json
 import os
 import unittest
@@ -7,7 +9,7 @@ from uuid import uuid4
 
 from deliver_reminder_email import DeliveryOutcome
 from deliver_test_reminder import deliver_test_reminder, main
-from verified_reminder_recipient import verified_reminder_recipient
+from verified_reminder_recipient import PilotSessionRejected, verified_reminder_recipient
 
 
 class VerifiedRecipientTests(unittest.TestCase):
@@ -47,7 +49,8 @@ class VerifiedRecipientTests(unittest.TestCase):
                 response = connect.return_value.getresponse.return_value
                 response.status = status
                 response.read.return_value = json.dumps(account).encode()
-                with self.assertRaises(RuntimeError):
+                error_type = PilotSessionRejected if status == 401 else RuntimeError
+                with self.assertRaises(error_type):
                     self.check()
 
     def test_does_not_deliver_without_confirmation(self):
@@ -101,6 +104,36 @@ class VerifiedRecipientTests(unittest.TestCase):
         sender.assert_not_called()
         self.assertIn('previsualizar_avisos_email_piloto', connection.execute.call_args.args[0])
         self.assertEqual(connection.execute.call_count, 3)
+
+    def test_pilot_reports_missing_configuration_before_connecting(self):
+        output = StringIO()
+        env = {'PILOT_MODE': 'send', 'PILOT_EMAIL': self.address}
+        with patch.dict(os.environ, env, clear=True), patch('deliver_test_reminder.connect') as connect, redirect_stderr(output):
+            self.assertEqual(main(), 1)
+        connect.assert_not_called()
+        self.assertIn('RESEND_API_KEY', output.getvalue())
+        self.assertIn('PILOT_SUPABASE_ACCESS_TOKEN', output.getvalue())
+        self.assertNotIn(self.address, output.getvalue())
+
+    def test_pilot_reports_rejected_session_without_printing_credentials(self):
+        env = {
+            'PILOT_DATABASE_URL': 'postgresql://private.example/pilot',
+            'PILOT_USER_ID': str(self.user), 'PILOT_SPACE_ID': str(self.space),
+            'PILOT_SUPABASE_PROJECT_REF': self.project, 'PILOT_SUPABASE_PUBLISHABLE_KEY': self.key,
+            'PILOT_SUPABASE_ACCESS_TOKEN': self.token, 'PILOT_EMAIL': self.address,
+        }
+        output = StringIO()
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch('deliver_test_reminder.connect') as connect,
+            patch('deliver_test_reminder.verified_reminder_recipient', side_effect=PilotSessionRejected(self.token)),
+            redirect_stderr(output),
+        ):
+            connection = connect.return_value.__enter__.return_value
+            connection.execute.return_value.fetchone.return_value = ('app_email_jobs', 'app_email_jobs')
+            self.assertEqual(main(), 1)
+        self.assertIn('Supabase Auth rechazó la sesión', output.getvalue())
+        self.assertNotIn(self.token, output.getvalue())
 
     def pilot(self, connection=None, instant=None, sender=None):
         return deliver_test_reminder(
