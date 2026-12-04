@@ -4,7 +4,8 @@ El workflow **Resguardo semanal de Piggo** genera una copia cifrada de
 PostgreSQL para un espacio los lunes a las 05:23 UTC. Usa un rol de solo
 lectura limitado al espacio por políticas RLS, y conserva una copia por
 semana para las ocho semanas disponibles más recientes. La depuración
-empieza después de confirmar la copia nueva.
+empieza después de que el workflow comprueba que la copia nueva se puede
+descifrar, valida el formato y publica el archivo cifrado.
 
 El archivo preserva filas, relaciones, identificadores y valores exactos.
 Incluye los metadatos de comprobantes. Los binarios alojados en Supabase
