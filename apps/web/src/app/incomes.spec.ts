@@ -31,6 +31,26 @@ describe('Ingresos por cuenta',()=>{
     expect(c.description).toBe('');expect(c.notice()).toContain('registrado');
     expect(request.mock.calls.filter(row=>String(row[1]).includes('account-balance')).length).toBeGreaterThan(1);
   });
+  it('mantiene la confirmación de guardado si falla la consulta posterior', async () => {
+    const { f, c, request } = await setup();
+    c.description = 'Sueldo';
+    c.amount = '100';
+    request.mockResolvedValueOnce({ id: 'income' })
+      .mockRejectedValueOnce(new Error('falló la consulta'));
+    await c.save();
+    f.detectChanges();
+
+    const form: HTMLElement = f.nativeElement.querySelector('form');
+    expect(form.querySelector('[role="alert"]')).toBeNull();
+    expect(f.nativeElement.querySelector('[role="status"]').textContent).toContain('Ingreso registrado');
+    const retry: HTMLButtonElement = Array.from<HTMLButtonElement>(f.nativeElement.querySelectorAll('button'))
+      .find(button => button.textContent.includes('Reintentar consulta'))!;
+    retry.click();
+    await f.whenStable();
+    expect(c.listError()).toBe('');
+    expect(request.mock.calls.filter(([method]) => method === 'POST')).toHaveLength(1);
+  });
+
   it('muestra saldo negativo y respeta el ojo de privacidad',async()=>{
     const {f}=await setup();expect(f.nativeElement.textContent).toContain('-99,90');
     window.dispatchEvent(new CustomEvent('gastos-privacy',{detail:true}));f.detectChanges();
