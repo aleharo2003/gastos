@@ -1,9 +1,12 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { installmentLocalDate } from './installment-date';
 import { rateUnits } from './money-reference';
 import { AuthSession } from './auth-session';
 import { UsdReference } from './usd-reference';
+
+const formatRate = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 4, useGrouping: true });
 
 @Component({
   selector: 'app-usd-reference-editor',
@@ -88,16 +91,22 @@ export class UsdReferenceEditor {
     if (this.saving()) return;
     this.error.set('');
     this.notice.set('');
-    if (!rateUnits(this.rate) || !this.date) {
+    const rate = this.rate.trim().replace(',', '.');
+    const units = rateUnits(rate);
+    const date = this.date;
+    if (units === null || !date) {
       this.error.set('Ingresá una fecha y un valor mayor que cero, con hasta cuatro decimales.');
       return;
     }
     this.saving.set(true);
     try {
-      await this.reference.save(this.space(), this.date, this.rate.trim().replace(',', '.'));
-      this.notice.set('Cotización guardada para la fecha elegida.');
-    } catch {
-      this.error.set('No pudimos confirmar el guardado. Revisá la fecha y tus permisos e intentá nuevamente.');
+      await this.reference.save(this.space(), date, rate);
+      const formattedRate = formatRate.format(Number(units) / 10_000);
+      this.notice.set(`Cotización guardada para el ${date.split('-').reverse().join('/')}. 1 USD = ARS ${formattedRate}.`);
+    } catch (error) {
+      this.error.set(error instanceof HttpErrorResponse && error.status === 403
+        ? 'No tenés permiso para guardar cotizaciones en este espacio.'
+        : 'No pudimos confirmar el guardado. Revisá la fecha y volvé a intentar.');
     } finally {
       this.saving.set(false);
     }
