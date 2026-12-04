@@ -3,7 +3,7 @@ import { vi } from 'vitest';
 import { Commitments,type Commitment,type Installment,type InstallmentReminder } from './commitments';
 import { AuthSession } from './auth-session';
 describe('Deudas fijas',()=>{
-  afterEach(()=>{localStorage.clear();});
+  afterEach(()=>{localStorage.clear();vi.useRealTimers();vi.restoreAllMocks();});
   async function setup(reminder?: InstallmentReminder){
     const debt:Commitment={id:'debt',espacio_id:'s',cuenta_id:'bank',nombre:'Casa',moneda:'ARS',importe:'100.00',categoria:null,primer_vencimiento:'2026-11-30',total_cuotas:2,cuotas_pagadas:0,total:'200.00',pagado:'0.00',pendiente:'200.00',proximo_vencimiento:'2026-11-30'};
     const quota:Installment={id:'quota',espacio_id:'s',compromiso_id:'debt',numero:1,vencimiento:'2026-11-30',importe:'100.00',pagado:'0.00',pendiente:'100.00',estado:'pendiente',vencida:false};
@@ -16,6 +16,34 @@ describe('Deudas fijas',()=>{
     if (reminder) f.componentRef.setInput('reminder', reminder);
     f.detectChanges();await f.whenStable();f.detectChanges();return {f,c:f.componentInstance,request,debt,quota};
   }
+  it.each([
+    ['2026-11', '2026-12'],
+    ['2026-10', '2026-10'],
+  ])('al cambiar de mes mantiene el historial y actualiza el mes vigente: %s', async (selected, expected) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T02:59:59Z'));
+    const visibility = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const { f, c, request } = await setup();
+    c.month = selected;
+    await c.loadMonth();
+    request.mockClear();
+
+    visibility.mockReturnValue(true);
+    vi.setSystemTime(new Date('2026-12-01T03:00:00Z'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(request).not.toHaveBeenCalled();
+
+    visibility.mockReturnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await f.whenStable();
+    f.detectChanges();
+    expect(c.appliedMonth()).toBe(expected);
+    expect(c.month).toBe(expected);
+    expect(request).toHaveBeenCalledWith('GET', '/api/spaces/s/installments?month=' + expected + '&offset=0');
+    expect(request).toHaveBeenCalledWith('GET', '/api/spaces/s/installment-drafts?offset=0');
+    expect(request.mock.calls.every(([method]) => method === 'GET')).toBe(true);
+  });
+
   it('abre el formulario de la cuota del aviso sin enviar un pago', async () => {
     const {f, c, request} = await setup({ action: 'pago', quota: 'quota', month: '2026-11' });
     await vi.waitFor(() => expect(c.quota()?.id).toBe('quota'));

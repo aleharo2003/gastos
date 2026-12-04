@@ -79,22 +79,35 @@ export class Commitments implements OnChanges{
   private pending?:Create;private payPending?:InstallmentPayment;
   private readonly privacyListener=(event:Event)=>this.hidden.set((event as CustomEvent).detail===true);
   private readonly dayWatch: ReturnType<typeof watchInstallmentDay>;
+  private localMonth = today().slice(0, 7);
 
   constructor(){
     try{this.hidden.set(localStorage.getItem('gastos.totals.hidden')==='true');}catch{}
     window.addEventListener('gastos-privacy',this.privacyListener);
-    this.dayWatch = watchInstallmentDay(() => {
+    this.dayWatch = watchInstallmentDay(day => {
       if (!this.space || !this.active || this.saving() || this.paying() || this.monthLoading() || this.detailLoading()) return false;
-      void this.loadMonth(false, this.appliedMonth() || this.month);
+      const currentMonth = day.slice(0, 7);
+      const applied = this.appliedMonth() || this.month;
+      let monthToLoad = applied;
+      if (currentMonth !== this.localMonth) {
+        if (applied === this.localMonth && this.month === this.localMonth && !this.draftMonth()) {
+          this.month = currentMonth;
+          monthToLoad = currentMonth;
+        }
+        this.localMonth = currentMonth;
+        if (!this.draftMonth() && !this.draftDirty && !this.draftLoading()) void this.loadDrafts(0);
+      }
+      void this.loadMonth(false, monthToLoad);
       void this.loadInstallments();
       return true;
     });
     inject(DestroyRef).onDestroy(()=>{this.dayWatch.stop();this.alive=false;this.context++;this.detailVersion++;this.historyVersion++;window.removeEventListener('gastos-privacy',this.privacyListener);});
   }
   ngOnChanges(changes:SimpleChanges){if(changes['space']){
+    this.localMonth = today().slice(0, 7);
     this.draftMonth.set(this.reminder?.action === 'importe' ? this.reminder.month : '');
     this.draftVersion++;this.drafts.set([]);this.draftCount.set(0);this.draftsChanged.emit(0);this.draftNext.set(null);this.draftOffset=0;this.draftValues={};this.draftDirty=false;this.draftLoading.set(false);this.draftError.set('');
-    this.context++;this.detailVersion++;this.historyVersion++;this.monthVersion++;this.monthLoading.set(false);this.monthItems.set([]);this.monthTotals.set([]);this.monthAccountPayments.set([]);this.monthNext.set(null);this.appliedMonth.set('');this.monthError.set('');this.month=this.reminder?.month ?? today().slice(0,7);this.loading.set(false);this.saving.set(false);this.paying.set(false);
+    this.context++;this.detailVersion++;this.historyVersion++;this.monthVersion++;this.monthLoading.set(false);this.monthItems.set([]);this.monthTotals.set([]);this.monthAccountPayments.set([]);this.monthNext.set(null);this.appliedMonth.set('');this.monthError.set('');this.month=this.reminder?.month ?? this.localMonth;this.loading.set(false);this.saving.set(false);this.paying.set(false);
     this.detailLoading.set(false);this.historyLoading.set(false);this.items.set([]);this.outstanding.set(null);this.selected.set(null);this.quota.set(null);
     this.cancelAmountCorrection();
     this.createOpen.set(false);
