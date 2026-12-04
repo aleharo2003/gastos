@@ -6,7 +6,7 @@
   @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
   @if (loading()) { <p role="status">Cargando tus preferencias…</p> }
   @if (draft; as value) {
-    <form #preferencesForm="ngForm" (ngSubmit)="save()">
+    <form #preferencesForm="ngForm" (ngSubmit)="save()" (input)="clearSavedNotice()" (change)="clearSavedNotice()">
       <fieldset [disabled]="saving()">
         <label for="reminder-channel">Canal</label>
         <select id="reminder-channel" name="channel" [(ngModel)]="value.canal">

@@ -75,11 +75,16 @@ export class ReminderPreferences implements OnChanges {
     }
   }
 
+  protected clearSavedNotice(): void {
+    this.notice.set('');
+  }
+
   protected async save(): Promise<void> {
     if (!this.draft || this.saving()) return;
-    if (!Number.isInteger(this.draft.dias_anticipacion)) {
+    const days = this.draft.dias_anticipacion;
+    if (!Number.isInteger(days) || days < 0 || days > 30) {
       this.notice.set('');
-      this.error.set('Ingresá un número entero de días de anticipación.');
+      this.error.set('Ingresá un número entero de días de anticipación entre 0 y 30.');
       return;
     }
     const generation = this.generation;
