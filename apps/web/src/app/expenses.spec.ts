@@ -73,6 +73,8 @@ describe('Gastos', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const select: HTMLSelectElement = fixture.nativeElement.querySelector('#expense-currency');
+    expect(fixture.nativeElement.querySelector('label[for="expense-amount"]').textContent).toContain('Importe en USD');
+    expect(fixture.nativeElement.textContent).toContain('La moneda del gasto corresponde a la cuenta elegida.');
     expect(select.value).toBe('USD');
     expect(select.disabled).toBe(true);
     component.description = 'Compra';

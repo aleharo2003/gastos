@@ -44,7 +44,7 @@
     <summary id="expense-entry-title">{{ editing ? 'Editar gasto' : 'Registrar gasto' }}</summary>
   <form #expenseForm="ngForm" (ngSubmit)="save()">
     @if (editing) { <h4>Editar gasto · {{ accountName(editAccount) }}</h4> }
-    <label for="expense-amount">Importe</label>
+    <label for="expense-amount">Importe en {{ movementCurrency }}</label>
     <input class="expense-amount" id="expense-amount" name="amount" inputmode="decimal" [(ngModel)]="amount"
       #amountControl="ngModel" required placeholder="0,00" [disabled]="saving()"
       [attr.aria-invalid]="amountControl.touched && amount.trim() && !normalizeAmount(amount) ? 'true' : null"
@@ -111,6 +111,7 @@
         <select id="expense-currency" name="currency" [ngModel]="movementCurrency" (ngModelChange)="currency = $event" [disabled]="saving() || !!fixedCurrency">
           <option value="ARS">ARS</option><option value="USD">USD</option><option value="EUR">EUR</option>
         </select>
+        @if (fixedCurrency && !editing) { <small>La moneda del gasto corresponde a la cuenta elegida.</small> }
       </div>
     </div>
     @if (!editing) {

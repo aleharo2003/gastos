@@ -23,7 +23,8 @@
       </select>
       <label for="income-currency">Moneda</label>
       <select id="income-currency" name="incomeCurrency" [ngModel]="movementCurrency" (ngModelChange)="currency = $event" [disabled]="saving() || !!fixedCurrency"><option>ARS</option><option>USD</option><option>EUR</option></select>
-      <label for="income-amount">Importe</label>
+      @if (fixedCurrency) { <small>La moneda del ingreso corresponde a la cuenta elegida.</small> }
+      <label for="income-amount">Importe en {{ movementCurrency }}</label>
       <input id="income-amount" name="incomeAmount" inputmode="decimal" [(ngModel)]="amount" required placeholder="100000,00" aria-describedby="income-amount-help" [disabled]="saving()">
       <small id="income-amount-help">Sin separador de miles; coma o punto para los decimales.</small>
       <button type="submit" [disabled]="incomeForm.invalid || saving() || loading()">{{ saving() ? 'Guardando…' : 'Registrar ingreso' }}</button>
