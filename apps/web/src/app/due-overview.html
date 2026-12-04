@@ -158,6 +158,8 @@
                     <small>{{ usage.moneda }} {{ formatBudget(usage.spent) }} de {{ formatBudget(usage.amount) }} · {{ usage.progress.text }}</small>
                     @if (usage.progress.exceeded) {
                       <small class="over-limit">Límite superado</small>
+                    } @else if (usage.spent === usage.amount) {
+                      <small class="near-limit">Límite alcanzado</small>
                     } @else if (usage.progress.warning) {
                       <small class="near-limit">Estás cerca del límite</small>
                     }

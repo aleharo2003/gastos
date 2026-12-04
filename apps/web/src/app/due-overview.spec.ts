@@ -188,6 +188,11 @@ describe('Pagos desde Hoy', () => {
     expect(panel.textContent).toContain('Estás cerca del límite');
     expect(panel.querySelector('progress')?.classList.contains('near-limit')).toBe(true);
 
+    await updateSpending('100.00');
+    expect(panel.textContent).toContain('Límite alcanzado');
+    expect(panel.textContent).not.toContain('Estás cerca del límite');
+    expect(panel.querySelector('.budget-balance b')?.textContent).toContain('ARS 0,00');
+
     await updateSpending('125.00');
     expect(panel.textContent).toContain('Excedido por');
     expect(panel.querySelector('.budget-balance b')?.textContent).toContain('ARS 25,00');
