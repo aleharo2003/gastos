@@ -96,7 +96,11 @@
             <p>Hay monedas que no se pueden convertir con la cotización disponible.</p>
           } @else {
             <p><strong>{{ balanceCurrency() }} {{ formattedConsolidatedBalance(total.value) }}</strong></p>
-            @if (total.estimated) { <p>Conversión estimada · 1 USD = ARS {{ referenceRate() }}</p> }
+            @if (total.estimated) {
+              <p>Conversión estimada · 1 USD = ARS {{ referenceRate() }}
+                @if (referenceDate(); as date) { · Cotización del <time [attr.datetime]="date">{{ date.split('-').reverse().join('/') }}</time> }
+              </p>
+            }
           }
         }
         <button type="button" class="secondary" (click)="refreshDisplayedBalances()">Actualizar saldos</button>

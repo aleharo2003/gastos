@@ -33,8 +33,13 @@ describe('Cuentas', () => {
     expect(balance).toHaveBeenCalledWith('GET', '/api/spaces/space-1/account-balance');
     expect(component.consolidatedBalance()?.value).toBeNull();
 
-    component.referenceRate.set('100');
+    window.dispatchEvent(new CustomEvent('gastos-reference', {
+      detail: { space: 'space-1', rate: '100', date: '2026-11-28' },
+    }));
     expect(component.consolidatedBalance()).toEqual({ value: 5000n, estimated: true });
+    fixture.detectChanges();
+    const quoteDate: HTMLTimeElement = fixture.nativeElement.querySelector('time[datetime="2026-11-28"]');
+    expect(quoteDate.textContent).toBe('28/11/2026');
     component.balanceCurrency.set('USD');
     expect(component.consolidatedBalance()?.value).toBe(50n);
     component.amountsHidden.set(true);
