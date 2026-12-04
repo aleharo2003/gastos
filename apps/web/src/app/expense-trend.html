@@ -26,9 +26,11 @@
   }
 </details>
 @if (failed()) {
-  <p role="alert">No pudimos cargar la evolución mensual.</p>
+  <p role="alert">{{ data() ? 'No pudimos actualizar la evolución mensual. Se muestra la última consulta.' : 'No pudimos cargar la evolución mensual.' }}</p>
   <button type="button" class="secondary" (click)="load()">Reintentar</button>
-} @else if (data()) {
+}
+@if (loading()) { <p role="status">{{ data() ? 'Actualizando evolución mensual…' : 'Cargando evolución mensual…' }}</p> }
+@if (data()) {
   <ul class="trend-chart" aria-label="Gasto por mes">
     @for (row of chart(); track row.month) {
       <li>
@@ -63,4 +65,4 @@
       </li>
     }
   </ul>
-} @else { <p role="status">Cargando evolución mensual…</p> }
+}

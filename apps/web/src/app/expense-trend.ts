@@ -1,4 +1,4 @@
-import { Component, DestroyRef, Input, OnChanges, computed, inject, output, signal } from '@angular/core';
+import { Component, DestroyRef, Input, OnChanges, SimpleChanges, computed, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AuthSession } from './auth-session';
 import { CategoryCatalog } from './category-catalog';
@@ -20,6 +20,7 @@ export class ExpenseTrend implements OnChanges {
   readonly openExpenses = output<{ desde: string; hasta: string; categoria: string; moneda: string }>();
   readonly data = signal<Trend | null>(null);
   readonly failed = signal(false);
+  readonly loading = signal(false);
   readonly currency = signal('ARS');
   readonly selectedCategories = signal<string[]>([]);
   readonly from = signal('');
@@ -74,7 +75,11 @@ export class ExpenseTrend implements OnChanges {
       this.version++;
     });
   }
-  ngOnChanges(): void { void this.load(); }
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['space'] || changes['account']) this.data.set(null);
+    if (changes['space']) this.selectedCategories.set([]);
+    void this.load();
+  }
 
   toggleCategory(category: string, selected: boolean): void {
     this.selectedCategories.update(items => selected ? [...items, category] : items.filter(item => item !== category));
@@ -103,7 +108,7 @@ export class ExpenseTrend implements OnChanges {
 
   async load(): Promise<void> {
     const version = ++this.version;
-    this.data.set(null);
+    this.loading.set(true);
     this.failed.set(false);
     try {
       const query = this.account ? '?account=' + encodeURIComponent(this.account) : '';
@@ -117,6 +122,8 @@ export class ExpenseTrend implements OnChanges {
       }
     } catch {
       if (this.version === version) this.failed.set(true);
+    } finally {
+      if (this.version === version) this.loading.set(false);
     }
   }
 }

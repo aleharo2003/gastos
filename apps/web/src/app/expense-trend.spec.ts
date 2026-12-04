@@ -43,5 +43,20 @@ describe('Detalle de la evolución mensual', () => {
     const uncategorized = fixture.nativeElement.querySelector('button[aria-label^="Ver gastos de Sin categoría"]');
     uncategorized.click();
     expect(open).toHaveBeenLastCalledWith({ ...month, categoria: 'sin_categoria' });
+
+    request.mockRejectedValueOnce(new Error('sin conexión'));
+    await component.load();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain('Se muestra la última consulta.');
+    expect(fixture.nativeElement.querySelector('.trend-chart')?.textContent).toContain('33,50');
+    expect(component.selectedCategories()).toEqual(['ocio', 'sin_categoria']);
+
+    request.mockRejectedValueOnce(new Error('otra cuenta sin conexión'));
+    fixture.componentRef.setInput('account', 'other');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.trend-chart')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain('No pudimos cargar');
   });
 });
