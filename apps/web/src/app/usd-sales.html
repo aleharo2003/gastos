@@ -29,6 +29,7 @@
     <input id="sale-usd" name="usd" [(ngModel)]="dollars" inputmode="decimal" required [disabled]="saving()">
     <label for="sale-ars">{{ operation === 'compra' ? 'ARS pagados' : 'ARS recibidos' }}</label>
     <input id="sale-ars" name="ars" [(ngModel)]="pesos" inputmode="decimal" required [disabled]="saving()">
+    @if (calculatedRate; as rate) { <p>Tipo de cambio calculado · {{ rate }} ARS por USD</p> }
     <button type="submit" [disabled]="form.invalid || saving()">{{ saving() ? 'Registrando…' : operation === 'compra' ? 'Registrar compra' : 'Registrar venta' }}</button>
   </form>
   <app-usd-offers [space]="space" [accounts]="accounts" (offerAdded)="refreshAnalysis()" (sold)="refreshAfterOffer()" />

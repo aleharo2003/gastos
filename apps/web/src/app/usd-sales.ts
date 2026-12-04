@@ -5,6 +5,7 @@ import { AnomalyCancelled, confirmAnomaly } from './confirm-anomaly';
 import { AuthSession } from './auth-session';
 import { type AccountOption, compatibleAccounts } from './account-currency';
 import { normalizeAmount, showAmount } from './expenses';
+import { cents } from './money-reference';
 import { installmentLocalDate } from './installment-date';
 
 type Operation = 'venta' | 'compra';
@@ -65,6 +66,14 @@ export class UsdSales implements OnChanges {
   protected get path() { return `/api/spaces/${encodeURIComponent(this.space)}/usd-sales`; }
   get sources() { return compatibleAccounts(this.accounts, this.operation === 'compra' ? 'ARS' : 'USD'); }
   get destinations() { return compatibleAccounts(this.accounts, this.operation === 'compra' ? 'USD' : 'ARS').filter(c => c.id !== this.source); }
+  get calculatedRate(): string | null {
+    const dollars = normalizeAmount(this.dollars);
+    const pesos = normalizeAmount(this.pesos);
+    if (!dollars || !pesos) return null;
+    const usd = cents(dollars);
+    const units = (cents(pesos) * 10_000n + usd / 2n) / usd;
+    return showAmount(`${units / 10_000n}.${(units % 10_000n).toString().padStart(4, '0')}`);
+  }
   selectOperation(operation: Operation): void {
     this.operation = operation;
     this.source = '';
