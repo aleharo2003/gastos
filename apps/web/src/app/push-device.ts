@@ -2,6 +2,7 @@ import { Component, DestroyRef, DOCUMENT, inject, input, OnChanges, signal } fro
 import { AuthSession } from './auth-session';
 
 const deviceKey = 'piggo.push.device';
+const permissionBlocked = 'El navegador bloqueó las notificaciones. Podés cambiar el permiso en la configuración del sitio.';
 
 @Component({
   selector: 'app-push-device',
@@ -15,7 +16,8 @@ const deviceKey = 'piggo.push.device';
     }
     @if (registered()) {
       <button class="secondary" type="button" [disabled]="busy()" (click)="deactivate()">Desactivar en este dispositivo</button>
-    } @else if (error() && !canSubscribe()) {
+    }
+    @if (error() && !canSubscribe()) {
       <button class="secondary" type="button" [disabled]="busy()" (click)="load()">Volver a comprobar</button>
     }
   `,
@@ -86,8 +88,10 @@ export class PushDevice implements OnChanges {
         browser.atob(state.public_key.replace(/-/g, '+').replace(/_/g, '/') + '='),
         char => char.charCodeAt(0),
       ) : undefined;
-      this.canSubscribe.set(!!registration?.active && !!this.key && !(state.active && subscription));
-      if (state.active && subscription) this.status.set('Dispositivo registrado para notificaciones push.');
+      const denied = Notification.permission === 'denied';
+      this.canSubscribe.set(!denied && !!registration?.active && !!this.key && !(state.active && subscription));
+      if (denied) this.error.set(permissionBlocked);
+      else if (state.active && subscription) this.status.set('Dispositivo registrado para notificaciones push.');
       else if (!this.key) this.status.set('La activación push todavía no está disponible en este ambiente.');
       else if (!registration?.active) this.error.set('Piggo todavía está preparando el dispositivo. Volvé a comprobar.');
     } catch {
@@ -119,9 +123,12 @@ export class PushDevice implements OnChanges {
       this.status.set('Dispositivo registrado para notificaciones push.');
     } catch {
       if (!this.current(generation)) return;
-      this.error.set(Notification.permission === 'denied'
-        ? 'El navegador bloqueó las notificaciones. Podés cambiar el permiso en la configuración del sitio.'
-        : 'No pudimos registrar este dispositivo. Volvé a intentar.');
+      if (Notification.permission === 'denied') {
+        this.canSubscribe.set(false);
+        this.error.set(permissionBlocked);
+      } else {
+        this.error.set('No pudimos registrar este dispositivo. Volvé a intentar.');
+      }
     } finally { if (this.current(generation)) this.busy.set(false); }
   }
 
@@ -138,7 +145,7 @@ export class PushDevice implements OnChanges {
       if (!this.current(generation)) return;
       this.registered.set(false);
       this.status.set('Dispositivo desactivado.');
-      this.canSubscribe.set(!!this.registration?.active && !!this.key);
+      this.canSubscribe.set(Notification.permission !== 'denied' && !!this.registration?.active && !!this.key);
       await this.subscription?.unsubscribe();
       this.subscription = null;
     } catch {

@@ -10,7 +10,7 @@ describe('Dispositivo push', () => {
     localStorage.clear();
   });
 
-  it('solicita la suscripción solo al pulsar Activar y registra la baja', async () => {
+  it('permite volver a comprobar el permiso bloqueado, activar y registrar la baja', async () => {
     const keys = { p256dh: 'B' + 'A'.repeat(86), auth: 'A'.repeat(22) };
     const endpoint = 'https://fcm.googleapis.com/fcm/send/test';
     const subscription = { toJSON: () => ({ endpoint, keys }), unsubscribe: vi.fn().mockResolvedValue(true) };
@@ -23,9 +23,11 @@ describe('Dispositivo push', () => {
     const browser = document.defaultView!;
     const securityContext = Object.getOwnPropertyDescriptor(browser, 'isSecureContext');
     Object.defineProperty(browser, 'isSecureContext', { configurable: true, value: true });
-    vi.stubGlobal('Notification', { permission: 'granted' });
+    const notification = { permission: 'denied' };
+    vi.stubGlobal('Notification', notification);
     vi.stubGlobal('PushManager', function PushManager() {});
-    const request = vi.fn().mockResolvedValueOnce({ active: false, public_key: keys.p256dh })
+    const inactive = { active: false, public_key: keys.p256dh };
+    const request = vi.fn().mockResolvedValueOnce(inactive).mockResolvedValueOnce(inactive)
       .mockResolvedValueOnce({ active: true }).mockResolvedValueOnce({ active: false });
     try {
       TestBed.configureTestingModule({
@@ -35,6 +37,15 @@ describe('Dispositivo push', () => {
       fixture.componentRef.setInput('space', 'space');
       fixture.detectChanges();
       const screen = fixture.nativeElement as HTMLElement;
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(screen.textContent).toContain('El navegador bloqueó las notificaciones');
+      });
+      expect(screen.textContent).not.toContain('Activar en este dispositivo');
+      expect(pushManager.subscribe).not.toHaveBeenCalled();
+      notification.permission = 'granted';
+      screen.querySelector('button')!.click();
+
       await vi.waitFor(() => {
         fixture.detectChanges();
         expect(screen.textContent).toContain('Activar en este dispositivo');
@@ -47,14 +58,14 @@ describe('Dispositivo push', () => {
         expect(screen.textContent).toContain('Dispositivo registrado');
       });
       const device = localStorage.getItem('piggo.push.device');
-      expect(request).toHaveBeenNthCalledWith(2, 'POST', '/api/spaces/space/push-subscriptions',
+      expect(request).toHaveBeenNthCalledWith(3, 'POST', '/api/spaces/space/push-subscriptions',
         { device_id: device, subscription: { endpoint, keys } });
       screen.querySelector('button')!.click();
       await vi.waitFor(() => {
         fixture.detectChanges();
         expect(subscription.unsubscribe).toHaveBeenCalledOnce();
       });
-      expect(request).toHaveBeenNthCalledWith(3, 'POST', '/api/spaces/space/push-subscriptions',
+      expect(request).toHaveBeenNthCalledWith(4, 'POST', '/api/spaces/space/push-subscriptions',
         { device_id: device, subscription: null });
       expect(subscription.unsubscribe).toHaveBeenCalledOnce();
       expect(screen.textContent).toContain('Dispositivo desactivado');
