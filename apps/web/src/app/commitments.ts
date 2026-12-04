@@ -79,7 +79,7 @@ export class Commitments implements OnChanges{
   private pending?:Create;private payPending?:InstallmentPayment;
   private readonly privacyListener=(event:Event)=>this.hidden.set((event as CustomEvent).detail===true);
   private readonly dayWatch: ReturnType<typeof watchInstallmentDay>;
-  private localMonth = today().slice(0, 7);
+  protected localMonth = today().slice(0, 7);
 
   constructor(){
     try{this.hidden.set(localStorage.getItem('gastos.totals.hidden')==='true');}catch{}
@@ -274,6 +274,11 @@ export class Commitments implements OnChanges{
     const next = year * 12 + month - 1 + delta;
     if (!Number.isInteger(next) || next < 12 || next >= 120000) return;
     this.month = String(Math.floor(next / 12)).padStart(4, '0') + '-' + String(next % 12 + 1).padStart(2, '0');
+    void this.loadMonth();
+  }
+
+  returnToCurrentMonth(): void {
+    this.month = this.localMonth;
     void this.loadMonth();
   }
 

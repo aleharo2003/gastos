@@ -44,6 +44,31 @@ describe('Deudas fijas',()=>{
     expect(request.mock.calls.every(([method]) => method === 'GET')).toBe(true);
   });
 
+  it('regresa al mes actual desde el resumen histórico y permite reintentar si falla', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-03T15:00:00Z'));
+    const { f, c, request } = await setup();
+    c.month = '2026-10';
+    await c.loadMonth();
+    f.detectChanges();
+    expect(c.appliedMonth()).toBe('2026-10');
+    const back = () => Array.from((f.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.month-nav button'))
+      .find(button => button.textContent?.trim() === 'Volver a este mes');
+
+    request.mockRejectedValueOnce(new Error('Fallo de red'));
+    back()!.click();
+    await f.whenStable();
+    f.detectChanges();
+    expect(c.appliedMonth()).toBe('2026-10');
+    expect(c.monthError()).toBeTruthy();
+    back()!.click();
+    await f.whenStable();
+    f.detectChanges();
+    expect(c.appliedMonth()).toBe('2026-12');
+    expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/s/installments?month=2026-12&offset=0');
+    expect(back()).toBeUndefined();
+  });
+
   it('abre el formulario de la cuota del aviso sin enviar un pago', async () => {
     const {f, c, request} = await setup({ action: 'pago', quota: 'quota', month: '2026-11' });
     await vi.waitFor(() => expect(c.quota()?.id).toBe('quota'));
