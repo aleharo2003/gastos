@@ -349,6 +349,22 @@ describe('Deudas fijas',()=>{
     expect(changed).toHaveBeenCalledTimes(1);
   });
 
+  it('permite completar el saldo de una cuota parcial antes de registrar el pago', async () => {
+    const { f, c, debt, quota, request } = await setup();
+    await c.choose(debt);
+    await c.selectQuota({ ...quota, estado: 'parcial', pagado: '20.00', pendiente: '80.00' });
+    c.payAmount = '25.00';
+    f.detectChanges();
+
+    const button = Array.from<HTMLButtonElement>(f.nativeElement.querySelectorAll('button'))
+      .find(candidate => candidate.textContent.trim() === 'Usar saldo pendiente');
+    expect(button).toBeDefined();
+    button!.click();
+    expect(c.payAmount).toBe('80.00');
+    expect(c.payDirty).toBe(true);
+    expect(request.mock.calls.some(([method]) => method === 'POST')).toBe(false);
+  });
+
   it('crea variables como estimados y bloquea el pago hasta confirmar',async()=>{
     const {c,request,debt,quota}=await setup();c.name='Luz';c.account='bank';c.amount='100';c.indefinite=true;c.variable=true;
     request.mockRejectedValue(new Error());await c.save();

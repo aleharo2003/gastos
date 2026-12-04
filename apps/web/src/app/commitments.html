@@ -244,6 +244,10 @@
           @if (!paymentAccounts().length) { <p>Necesitás una cuenta que opere en {{ debt.moneda }}.</p> }
           <label for="payment-date">Fecha de pago</label><input id="payment-date" name="paymentDate" type="date" [(ngModel)]="payDate" (ngModelChange)="payDirty=true" required [disabled]="paying()">
           <label for="payment-amount">Importe pagado en {{ debt.moneda }}</label><input id="payment-amount" name="paymentAmount" inputmode="decimal" [(ngModel)]="payAmount" (ngModelChange)="payDirty=true" required [disabled]="paying()">
+          @if (payAmount !== installment.pendiente) {
+            <button type="button" class="secondary" (click)="payAmount = installment.pendiente; payDirty = true"
+              [disabled]="paying() || saving() || detailLoading()">Usar saldo pendiente</button>
+          }
           @if (debt.moneda === 'USD') {
             @if (estimatePayment(installment.pendiente); as estimate) { <p>ARS {{ estimate }} estimados según la referencia.</p> }
             <app-payment-quote fieldId="debt-payment-quote" [disabled]="paying()" (quoteChange)="paymentQuote = $event; payDirty = true" />
