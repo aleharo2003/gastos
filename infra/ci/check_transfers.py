@@ -6,7 +6,7 @@ from app.expense_import import ImportRequest, cancel_batch, import_rows, recent_
 from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
-from app.accounts import AccountInput,create_account
+from app.accounts import AccountInput, AccountRename, create_account, rename_account, set_account_state
 from app.transfers import TransferInput,create_transfer,list_transfers
 from app.incomes import IncomeInput,create_income,account_balance
 from app.movements import list_movements, parse_cursor, void_movement
@@ -203,6 +203,13 @@ def check_transfers(runtime_url,migration_url):
         with migrator.begin() as c:
             c.execute(text('DELETE FROM public.miembros_espacio WHERE usuario_id=:u AND espacio_id=:s'),{'u':editor,'s':owner})
         denied(lambda:transfer(editor,owner,body()),403)
+        with runtime_transaction(runtime,usuario_id=owner,espacio_id=owner) as session:
+            rename_account(session, owner, owner, savings, AccountRename(nombre='Ahorros', nombre_anterior='Cuenta'))
+            archived = set_account_state(session, owner, owner, savings, False)
+            assert archived['activa'] is False
+        row = next(item for item in page(who=reader)['items']
+                   if item['origen_id'] == str(source) and item['destino_id'] == str(savings))
+        assert (row['origen_nombre'], row['destino_nombre']) == ('Cuenta', 'Ahorros')
         print('OK: transferencias atomicas, conservacion por moneda, retiro de ahorros, >100 filas, concurrencia, rollback, roles y ambas FK.',flush=True)
     finally:
         with migrator.begin() as c:

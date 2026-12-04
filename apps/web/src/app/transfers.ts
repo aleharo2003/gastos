@@ -6,7 +6,7 @@ import { AuthSession } from './auth-session';
 import { normalizeAmount, showAmount } from './expenses';
 
 type Payload={id:string;origen_id:string;destino_id:string;fecha:string;descripcion:string;moneda:string;importe:string};
-type Transfer=Payload & {espacio_id:string};
+type Transfer=Payload & {espacio_id:string; origen_nombre?: string; destino_nombre?: string};
 type Page={items:Transfer[];next_offset:number|null};
 @Component({selector:'app-transfers',imports:[FormsModule],templateUrl:'./transfers.html',styleUrl:'./transfers.css'})
 export class Transfers implements OnChanges {
@@ -58,7 +58,9 @@ export class Transfers implements OnChanges {
     this.pending=undefined;this.error.set('');this.notice.set('');
     setTimeout(()=>{if(this.alive){document.getElementById('transfer-origin')?.scrollIntoView?.({block:'center'});document.getElementById('transfer-origin')?.focus();}});
   }
-  accountName(id:string){return this.accounts.find(row=>row.id===id)?.nombre??id;}
+  accountName(id: string, historicalName?: string) {
+    return this.accounts.find(row => row.id === id)?.nombre ?? historicalName ?? id;
+  }
   destinations(){return this.accounts.filter(row=>row.id!==this.origin);}
   get fixedCurrency() {
     return accountCurrency(this.accounts, this.origin) ?? accountCurrency(this.accounts, this.destination);

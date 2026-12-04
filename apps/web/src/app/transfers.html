@@ -47,7 +47,7 @@
   <ul>
     @for(item of items();track item.id){
       <li><strong>{{ item.descripcion }}</strong>
-        <span>Desde {{ accountName(item.origen_id) }} hacia {{ accountName(item.destino_id) }}</span>
+        <span>Desde {{ accountName(item.origen_id, item.origen_nombre) }} hacia {{ accountName(item.destino_id, item.destino_nombre) }}</span>
         <span>{{ item.fecha.split('-').reverse().join('/') }}</span>
         <b>{{ item.moneda }} {{ hidden()?'••••':showAmount(item.importe) }}</b>
       </li>
