@@ -1,4 +1,4 @@
-import { Component, computed, DestroyRef, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, ElementRef, EventEmitter, Injector, Input, OnChanges, Output, SimpleChanges, afterNextRender, inject, signal, viewChild } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { installmentLocalDate, prepareInstallmentPayment, submitInstallmentPayment, type InstallmentPayment } from './installment-payment';
@@ -89,6 +89,9 @@ export class DueOverview implements OnChanges {
   private requestVersion = 0;
   private paymentVersion = 0;
   private pendingPayment?: InstallmentPayment;
+  private readonly injector = inject(Injector);
+  private readonly paymentTitle = viewChild<ElementRef<HTMLHeadingElement>>('paymentTitle');
+  private paymentTrigger?: HTMLButtonElement;
   readonly selected = signal<DueItem | null>(null);
   readonly saving = signal(false);
   readonly uncertain = signal(false);
@@ -150,7 +153,7 @@ export class DueOverview implements OnChanges {
     return !!currency && currency !== item.moneda;
   }
 
-  startPayment(item: DueItem): void {
+  startPayment(item: DueItem, trigger?: HTMLButtonElement): void {
     if (item.estimado || item.pendiente_ajuste || this.hidden() || this.selected() || this.saving() || this.loading() || this.error()) return;
     this.paymentError.set('');
     this.notice.set('');
@@ -159,18 +162,27 @@ export class DueOverview implements OnChanges {
     this.paymentDate = installmentLocalDate();
     this.paymentAmount = item.pendiente;
     this.paymentQuote = undefined;
+    this.paymentTrigger = trigger;
     this.selected.set(item);
+    afterNextRender(() => {
+      if (this.active && this.selected() === item) this.paymentTitle()?.nativeElement.focus();
+    }, { injector: this.injector });
   }
 
   cancelPayment(): void {
     if (this.saving() || this.uncertain()) return;
+    const trigger = this.paymentTrigger;
     this.clearPayment();
     this.paymentError.set('');
+    afterNextRender(() => {
+      if (this.active && !this.selected() && trigger?.isConnected) trigger.focus();
+    }, { injector: this.injector });
   }
 
   private clearPayment(): void {
     this.selected.set(null);
     this.pendingPayment = undefined;
+    this.paymentTrigger = undefined;
     this.uncertain.set(false);
   }
 

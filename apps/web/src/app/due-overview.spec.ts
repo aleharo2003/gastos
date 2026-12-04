@@ -58,6 +58,22 @@ describe('Pagos desde Hoy', () => {
     expect(component.selected()).toBeNull();
   });
 
+  it('lleva el foco al formulario de pago y vuelve al vencimiento al cancelar', async () => {
+    const { fixture } = await setup();
+    const trigger: HTMLButtonElement = fixture.nativeElement.querySelector('[aria-label="Registrar pago de Casa, cuota 1"]');
+    trigger.focus();
+    trigger.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(fixture.nativeElement.querySelector('#due-payment-title'));
+
+    const form = fixture.nativeElement.querySelector('form[aria-labelledby="due-payment-title"]');
+    form.querySelector('.payment-actions button[type="button"]').click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it('registra un pago parcial y refresca el panel', async () => {
     const { fixture, component, request } = await setup();
     const changed = vi.fn();
