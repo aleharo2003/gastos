@@ -1,7 +1,7 @@
 import { Component, DestroyRef, DOCUMENT, inject, signal } from '@angular/core';
 
 interface InstallPrompt extends Event {
-  prompt(): Promise<unknown>;
+  prompt(): Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
 const visitCountKey = 'piggo.install.visits';
@@ -15,7 +15,9 @@ export class InstallPiggo {
   protected readonly canInstall = signal(false);
   protected readonly iosSafari = signal(false);
   protected readonly showInstructions = signal(false);
+  protected readonly showBrowserHelp = signal(false);
   private deferredPrompt: InstallPrompt | null = null;
+  private installed = false;
 
   constructor() {
     const browser = inject(DOCUMENT).defaultView;
@@ -35,12 +37,17 @@ export class InstallPiggo {
     const returning = this.recordVisit(browser);
 
     const onPrompt = (event: Event) => {
+      if (!returning || this.installed) return;
       event.preventDefault();
-      if (!returning) return;
+      this.showBrowserHelp.set(false);
       this.deferredPrompt = event as InstallPrompt;
       this.canInstall.set(true);
     };
-    const onInstalled = () => this.clearPrompt();
+    const onInstalled = () => {
+      this.installed = true;
+      this.clearPrompt();
+      this.showBrowserHelp.set(false);
+    };
     browser.addEventListener('beforeinstallprompt', onPrompt);
     browser.addEventListener('appinstalled', onInstalled);
     destroyRef.onDestroy(() => {
@@ -54,10 +61,12 @@ export class InstallPiggo {
     if (!prompt) return;
     this.clearPrompt();
     try {
-      await prompt.prompt();
+      const choice = await prompt.prompt();
+      if (choice.outcome === 'accepted') return;
     } catch {
       // The browser can withdraw an offer when eligibility changes.
     }
+    if (!this.installed && !this.canInstall()) this.showBrowserHelp.set(true);
   }
 
   private clearPrompt(): void {
