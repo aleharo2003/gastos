@@ -148,6 +148,21 @@ describe('AuthSession', () => {
     request.flush({ usuario_id: 'user-1' }); await Promise.resolve();
     expect(service.verified()).toBe(true);
   });
+  it('cancela la solicitud HTTP del ZIP cuando se aborta la descarga', async () => {
+    auth.getSession.mockResolvedValue({ data: { session }, error: null });
+    await initialize();
+    http.expectOne('/api/me').flush({ usuario_id: 'user-1' });
+    await Promise.resolve();
+
+    const controller = new AbortController();
+    const pending = service.downloadSpaceExport('test-space', controller.signal);
+    const rejected = expect(pending).rejects.toBeDefined();
+    const request = http.expectOne('/api/spaces/test-space/export');
+    controller.abort();
+    expect(request.cancelled).toBe(true);
+    await rejected;
+  });
+
   it('rechaza una identidad distinta', async () => {
     await initialize(); await service.login('test@example.com', 'password');
     http.expectOne('/api/me').flush({ usuario_id: 'other-user' }); await Promise.resolve();
