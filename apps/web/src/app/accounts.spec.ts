@@ -146,6 +146,23 @@ describe('Cuentas', () => {
     expect(section.querySelector('[role="alert"]')).toBeNull();
   });
 
+  it('muestra la validación del capital dentro del formulario de alta', async () => {
+    const { fixture, request, component } = setup();
+    await fixture.whenStable();
+    component.name = 'Plazo fijo';
+    component.accountType = 'inversion';
+    component.openingBalance = '-10';
+    component.investmentDue = '2027-01-31';
+    component.annualRate = '4';
+    await component.save();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.account-create [role="alert"]').textContent)
+      .toContain('capital positivo');
+    expect(component.openingBalance).toBe('-10');
+    expect(request.mock.calls.some(([method]) => method === 'POST')).toBe(false);
+  });
+
   it('crea una inversión con moneda, capital y datos de vencimiento', async () => {
     const { fixture, request, component } = setup();
     await fixture.whenStable();

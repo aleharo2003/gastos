@@ -67,6 +67,7 @@ export class Accounts implements OnInit {
   readonly loading = signal(false);
   readonly saving = signal(false);
   readonly error = signal('');
+  readonly createError = signal('');
   readonly notice = signal('');
   readonly next = signal<number | null>(null);
   readonly tab = signal<'today' | 'expenses' | 'incomes' | 'movements' | 'accounts' | 'plan' | 'savings' | 'debts' | 'reminders' | 'usd'>(
@@ -439,6 +440,7 @@ export class Accounts implements OnInit {
     const name = this.name.trim();
     if (this.saving() || this.loading() || !name || [...name].length > 80) return;
     this.error.set(''); this.notice.set('');
+    this.createError.set('');
     const profile = this.accountProfile();
     if (!profile) return;
     this.saving.set(true);
@@ -475,7 +477,7 @@ export class Accounts implements OnInit {
     const amount = normalizeAmount(rawAmount.replace(/^-/, ''));
     const isZero = rawAmount === '' || /^-?0+(?:[.,]0{1,2})?$/.test(rawAmount);
     if (!isZero && !amount) {
-      this.error.set('Ingresá el saldo inicial con hasta dos decimales y sin separador de miles.');
+      this.createError.set('Ingresá el saldo inicial con hasta dos decimales y sin separador de miles.');
       return null;
     }
     const profile: AccountProfile = {
@@ -485,7 +487,7 @@ export class Accounts implements OnInit {
     if (profile.tipo === 'tarjeta_credito') {
       const validDay = (day: number | null): day is number => day !== null && Number.isInteger(day) && day >= 1 && day <= 31;
       if (!validDay(this.statementDay) || !validDay(this.cardDueDay)) {
-        this.error.set('Ingresá el día de cierre y el día de vencimiento, entre 1 y 31.');
+        this.createError.set('Ingresá el día de cierre y el día de vencimiento, entre 1 y 31.');
         return null;
       }
       profile.dia_cierre = this.statementDay;
@@ -494,7 +496,7 @@ export class Accounts implements OnInit {
     if (profile.tipo === 'inversion') {
       const rate = this.annualRate.trim().replace(',', '.');
       if (isZero || rawAmount.startsWith('-') || !this.investmentDue || !/^(?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,4})?$/.test(rate)) {
-        this.error.set('Ingresá un capital positivo, una fecha y una tasa anual válida.');
+        this.createError.set('Ingresá un capital positivo, una fecha y una tasa anual válida.');
         return null;
       }
       profile.fecha_vencimiento = this.investmentDue;

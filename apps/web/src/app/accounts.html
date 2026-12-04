@@ -157,6 +157,7 @@
           </div>
         }
       </div>
+      @if (createError()) { <p class="error" role="alert">{{ createError() }}</p> }
       <button type="submit" [disabled]="accountForm.invalid || !name.trim() || saving() || loading()">
         {{ saving() ? 'Guardando…' : 'Agregar cuenta' }}
       </button>
