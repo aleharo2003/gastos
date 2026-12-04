@@ -81,7 +81,9 @@ def check_fx_sales(runtime_url, migration_url):
             try:
                 save_sale(s, owner, owner, unusual)
             except HTTPException as error:
-                assert error.status_code == 409 and error.detail['codigo'] == 'cotizacion_atipica'
+                assert error.status_code == 409 and error.detail == {
+                    'codigo': 'cotizacion_atipica', 'tasa_referencia': '1750.0000',
+                }
             else:
                 raise AssertionError('Venta atípica aceptada sin confirmar')
             assert save_sale(s, owner, owner, unusual.model_copy(update={'confirmar_atipico': True}))['usd'] == '25.00'
