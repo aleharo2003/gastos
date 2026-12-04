@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { Accounts } from './accounts';
@@ -161,6 +162,27 @@ describe('Cuentas', () => {
       .toContain('capital positivo');
     expect(component.openingBalance).toBe('-10');
     expect(request.mock.calls.some(([method]) => method === 'POST')).toBe(false);
+  });
+
+  it('conserva el nombre editado y actualiza el nombre vigente tras un conflicto', async () => {
+    const { fixture, request, component } = setup();
+    await fixture.whenStable();
+    const original = { id: 'one', espacio_id: 'space-1', nombre: 'Banco' };
+    component.items.set([original]);
+    component.editAccount(original);
+    component.editedName = 'Banco personal';
+    request.mockRejectedValueOnce(new HttpErrorResponse({ status: 409 }))
+      .mockResolvedValueOnce({ ...original, nombre: 'Mi banco', activa: true });
+
+    await component.renameAccount();
+    expect(component.editedName).toBe('Banco personal');
+    expect(component.renameError()).toContain('El nombre vigente es «Mi banco»');
+    expect(component.items()[0].nombre).toBe('Mi banco');
+
+    request.mockResolvedValueOnce({ ...original, nombre: 'Banco personal' });
+    await component.renameAccount();
+    expect(request).toHaveBeenLastCalledWith('PATCH', '/api/spaces/space-1/accounts/one',
+      { nombre: 'Banco personal', nombre_anterior: 'Mi banco' });
   });
 
   it('crea una inversión con moneda, capital y datos de vencimiento', async () => {

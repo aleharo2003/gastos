@@ -425,7 +425,18 @@ export class Accounts implements OnInit {
       if (!this.alive) return;
       const status = error instanceof HttpErrorResponse ? error.status : 0;
       if (status === 409) {
-        this.renameError.set('Otra sesión cambió el nombre. Actualizá la lista, cerrá este formulario y volvé a editar la cuenta.');
+        const latest = await this.auth.accountRequest<Account & { activa?: boolean }>(
+          'GET', `${this.path}/${encodeURIComponent(account.id)}`,
+        ).catch(() => null);
+        if (!this.alive) return;
+        if (latest?.id === account.id && latest.activa !== false) {
+          this.items.update(rows => rows.map(row => row.id === latest.id ? latest : row));
+          if (this.selected()[0]?.id === latest.id) this.selected.set([latest]);
+          this.editingAccount.set(latest);
+          this.renameError.set(`El nombre vigente es «${latest.nombre}». Revisá tu cambio antes de volver a guardarlo.`);
+        } else {
+          this.renameError.set('La cuenta cambió en otra sesión. Actualizá la lista para revisar su estado.');
+        }
       } else if (status === 403) {
         this.renameError.set('No tenés permiso para editar esta cuenta.');
       } else {
