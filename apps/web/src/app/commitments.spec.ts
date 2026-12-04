@@ -345,6 +345,16 @@ describe('Deudas fijas',()=>{
       .toMatchObject({ primer_vencimiento: '2026-11-30' });
   });
 
+  it('identifica estimados vencidos y conserva el estado del importe', async () => {
+    const { c, quota } = await setup();
+    const draft = { ...quota, nombre: 'Luz', moneda: 'ARS', cuenta_id: 'bank', estimado: true };
+    expect(c.monthStatus(draft)).toEqual({ label: 'Por confirmar', tone: 'pending' });
+    expect(c.monthStatus({ ...draft, vencida: true })).toEqual({ label: 'Por confirmar · Vencido', tone: 'overdue' });
+    expect(c.monthStatus({ ...draft, vencida: true, pendiente_ajuste: true })).toEqual({
+      label: 'Pendiente de ajuste · Vencido', tone: 'overdue',
+    });
+  });
+
   it('crea un gasto indefinido sin inventar un total futuro',async()=>{
     const {c,request}=await setup();c.name='Monotributo';c.account='bank';c.amount='100';c.indefinite=true;
     expect(c.total()).toBeNull();request.mockRejectedValue(new Error());await c.save();

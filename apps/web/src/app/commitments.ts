@@ -318,8 +318,14 @@ export class Commitments implements OnChanges{
   monthStatus(item: MonthlyItem) {
     if (item.estado === 'no_aplica') return { label: 'No aplica', tone: 'neutral' };
     if (item.estado === 'pagada') return { label: 'Pagado', tone: 'paid' };
-    if (item.pendiente_ajuste) return { label: 'Pendiente de ajuste', tone: 'neutral' };
-    if (item.estimado) return { label: 'Por confirmar', tone: 'pending' };
+    if (item.pendiente_ajuste) return {
+      label: item.vencida ? 'Pendiente de ajuste · Vencido' : 'Pendiente de ajuste',
+      tone: item.vencida ? 'overdue' : 'neutral',
+    };
+    if (item.estimado) return {
+      label: item.vencida ? 'Por confirmar · Vencido' : 'Por confirmar',
+      tone: item.vencida ? 'overdue' : 'pending',
+    };
     if (item.vencida) return { label: item.estado === 'parcial' ? 'Parcial vencido' : 'Vencido', tone: 'overdue' };
     return { label: item.estado === 'parcial' ? 'Pago parcial' : 'Pendiente', tone: 'pending' };
   }
