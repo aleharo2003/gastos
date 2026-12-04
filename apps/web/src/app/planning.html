@@ -21,7 +21,8 @@
               </p>
               <p class="limit-consumption">{{ item.progress.text }} usado · {{ item.moneda }} {{ money(item.spent) }} de {{ money(item.amount) }}</p>
               <div class="bar" role="progressbar" [attr.aria-label]="'Consumo del límite ' + period" [attr.aria-valuenow]="item.progress.width" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuetext]="item.progress.text + ' del límite'"><span [style.width.%]="item.progress.width"></span></div>
-              @if(item.progress.warning && !item.progress.exceeded){<p>Estás cerca del límite.</p>}
+              @if (item.spent === item.amount) { <p>Límite alcanzado.</p> }
+              @else if (item.progress.warning && !item.progress.exceeded) { <p>Estás cerca del límite.</p> }
             } @else {
               <p>{{ item.moneda }} {{ money(item.amount) }}</p>
               <p>{{ summary() ? 'Conversión pendiente: revisá la cotización o las monedas.' : 'Consumo pendiente de actualizar.' }}</p>
@@ -72,7 +73,9 @@
                 <h4>{{ categoryLabel(item.categoria) }}</h4>
                 @if (item.spent !== null && item.progress) {
                   <p class="limit-balance">
-                    @if (categoryMonth()) {
+                    @if (item.spent === item.amount) {
+                      <span>Límite alcanzado</span>
+                    } @else if (categoryMonth()) {
                       <span>{{ item.progress.exceeded ? 'Exceso sobre el límite' : 'Por debajo del límite' }}</span>
                     } @else {
                       <span>{{ item.progress.exceeded ? 'Superaste el límite por' : 'Te quedan' }}</span>
@@ -85,7 +88,9 @@
                     [attr.aria-valuetext]="item.progress.text + ' del límite'">
                     <span [style.width.%]="item.progress.width"></span>
                   </div>
-                  @if (!categoryMonth() && item.progress.warning && !item.progress.exceeded) { <p>Estás cerca del límite.</p> }
+                  @if (!categoryMonth() && item.progress.warning && !item.progress.exceeded && item.spent !== item.amount) {
+                    <p>Estás cerca del límite.</p>
+                  }
                 } @else {
                   <p>Límite: {{ item.moneda }} {{ money(item.amount) }}</p>
                   @if (item.totals?.length) {
