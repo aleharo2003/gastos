@@ -52,6 +52,24 @@ describe('InstallPiggo', () => {
     expect(fixture.nativeElement.querySelector('section')).toBeNull();
   });
 
+  it('shows Android Chrome manual instructions on a return visit without a native offer', () => {
+    vi.spyOn(window.navigator, 'userAgent', 'get')
+      .mockReturnValue('Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36');
+    const firstVisit = TestBed.createComponent(InstallPiggo);
+    firstVisit.detectChanges();
+    expect(firstVisit.nativeElement.querySelector('section')).toBeNull();
+    firstVisit.destroy();
+
+    const returning = TestBed.createComponent(InstallPiggo);
+    returning.detectChanges();
+    expect(returning.nativeElement.textContent).toContain('Agregar a la pantalla principal');
+    expect(returning.nativeElement.querySelector('button')).toBeNull();
+
+    window.dispatchEvent(new Event('appinstalled'));
+    returning.detectChanges();
+    expect(returning.nativeElement.querySelector('section')).toBeNull();
+  });
+
   it('shows the steps for adding Piggo to the home screen in Safari on iOS', () => {
     vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone) Version/17.0 Safari/604.1');
     const fixture = TestBed.createComponent(InstallPiggo);
