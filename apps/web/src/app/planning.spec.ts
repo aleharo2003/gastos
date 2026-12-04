@@ -21,6 +21,13 @@ describe('Plan compartido y límites globales',()=>{
     expect(f.nativeElement.textContent).toContain('Superaste el límite por');
     expect(f.nativeElement.textContent).toContain('125,0%');
     expect(f.nativeElement.querySelector('.limit-balance strong')?.textContent).toContain('USD 50,00');
+    expect(f.nativeElement.textContent).not.toContain('Tope semanal estimado en pesos');
+    c.rate.set('1500');
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('Tope semanal estimado en pesos · ARS 300.000,00');
+    c.rate.set('1600');
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('Tope semanal estimado en pesos · ARS 320.000,00');
   });
   it('compara meses cerrados con su propio presupuesto y muestra gastos si falta el historial', async () => {
     const {f, c, request} = await setup();

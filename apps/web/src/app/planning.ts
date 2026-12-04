@@ -2,6 +2,7 @@ import { Component, computed, DestroyRef, EventEmitter, inject, Input, OnChanges
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { UsdReference } from './usd-reference';
+import { estimatedArs } from './payment-quote';
 import { AuthSession } from './auth-session';
 import { CurrencyTotal,cents,money,rateUnits,reference } from './money-reference';
 import { emptyPlan,normalizedAmount,PlanData,PlanEnvelope,LimitPeriod,projected,progress,limitUsage,usageAgainstLimit } from './planning-math';
@@ -29,6 +30,11 @@ export class Planning implements OnChanges {
   readonly notice=signal('');
   readonly hidden=signal(false);
   readonly rate=signal('');
+  readonly weeklyLimitArs = computed(() => {
+    const limit = this.saved()?.datos.limites.semanal;
+    const amount = limit?.moneda === 'USD' ? normalizedAmount(limit.importe) : null;
+    return amount ? estimatedArs(amount, this.rate()) : null;
+  });
   private readonly usdReference = inject(UsdReference);
   readonly categorySpending = signal<CategorySpending | null>(null);
   readonly categoryError = signal(false);
