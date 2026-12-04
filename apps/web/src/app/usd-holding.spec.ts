@@ -43,5 +43,20 @@ describe('Valuación de la tenencia en dólares', () => {
     expect(content()).toContain('145.000,00');
     expect(content()).toContain('2026-12-03');
     expect(fixture.nativeElement.querySelector('[role=alert]')).toBeNull();
+
+    let rejectPrevious!: (error: Error) => void;
+    request.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectPrevious = reject; }));
+    const previous = fixture.componentInstance.load();
+    fixture.componentRef.setInput('account', 'other');
+    fixture.detectChanges();
+    expect(content()).not.toContain('145.000,00');
+    expect(fixture.componentInstance.busy()).toBe(false);
+    request.mockResolvedValueOnce({ ...holding, valor_ars: '240000.00' });
+    await click();
+    rejectPrevious(new Error('consulta anterior'));
+    await previous;
+    fixture.detectChanges();
+    expect(content()).toContain('240.000,00');
+    expect(fixture.nativeElement.querySelector('[role=alert]')).toBeNull();
   });
 });
