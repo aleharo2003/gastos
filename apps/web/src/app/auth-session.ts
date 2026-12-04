@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, inject, Injectable, InjectionToken, signal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, fromEvent, takeUntil } from 'rxjs';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { environment } from '../environments/environment';
 
@@ -237,16 +237,18 @@ export class AuthSession {
     return this.downloadFile(path, environment.requestTimeoutMs);
   }
 
-  async downloadSpaceExport(space: string): Promise<Blob> {
-    return this.downloadFile('/api/spaces/' + encodeURIComponent(space) + '/export', 65_000);
+  async downloadSpaceExport(space: string, abort?: AbortSignal): Promise<Blob> {
+    return this.downloadFile('/api/spaces/' + encodeURIComponent(space) + '/export', 65_000, abort);
   }
 
-  private async downloadFile(path: string, timeout: number): Promise<Blob> {
+  private async downloadFile(path: string, timeout: number, abort?: AbortSignal): Promise<Blob> {
     const session=this.session;
     if(!session||!this.verified()) throw new Error('Sesion no disponible');
-    const result=await firstValueFrom(this.http.get(`${environment.bffBaseUrl}${path}`,{
-      headers:{Authorization:`Bearer ${session.access_token}`},responseType:'blob',timeout,
-    }));
+    abort?.throwIfAborted();
+    const request = this.http.get(`${environment.bffBaseUrl}${path}`, {
+      headers: { Authorization: `Bearer ${session.access_token}` }, responseType: 'blob', timeout,
+    });
+    const result = await firstValueFrom(abort ? request.pipe(takeUntil(fromEvent(abort, 'abort'))) : request);
     if(this.session!==session) throw new Error('La sesion cambio');
     return result;
   }

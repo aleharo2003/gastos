@@ -22,12 +22,34 @@ describe('Exportar mis datos', () => {
     const component = setup(request);
     const running = component.download();
     await component.download();
-    expect(request).toHaveBeenCalledExactlyOnceWith('test-space');
+    expect(request).toHaveBeenCalledExactlyOnceWith('test-space', expect.any(AbortSignal));
     expect(component.loading()).toBe(true);
     reject(new HttpErrorResponse({ status: 403 }));
     await running;
     expect(component.loading()).toBe(false);
     expect(component.error()).toContain('titular');
+  });
+
+  it('cancela la solicitud y permite intentar de nuevo sin aplicar el resultado anterior', async () => {
+    let reject!: (error: unknown) => void;
+    const request = vi.fn()
+      .mockImplementationOnce(() => new Promise<Blob>((_, fail) => { reject = fail; }))
+      .mockRejectedValueOnce(new HttpErrorResponse({ status: 413 }));
+    const component = setup(request);
+    const running = component.download();
+    const signal: AbortSignal = request.mock.calls[0][1];
+    component.cancel();
+
+    expect(signal.aborted).toBe(true);
+    expect(component.loading()).toBe(false);
+    expect(component.cancelled()).toBe(true);
+
+    await component.download();
+    reject(new HttpErrorResponse({ status: 403 }));
+    await running;
+    expect(component.cancelled()).toBe(false);
+    expect(component.error()).toContain('tamaño');
+    expect(request).toHaveBeenCalledTimes(2);
   });
 
   it('rechaza una respuesta que no es un ZIP', async () => {
