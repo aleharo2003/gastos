@@ -284,6 +284,10 @@
           @if (draftMonth()) {
             <strong>{{ q.nombre }} · {{ q.moneda }}</strong>
             <p>Vence {{ q.vencimiento.split('-').reverse().join('/') }} · Estimado {{ q.moneda }} {{ showAmount(q.importe) }}</p>
+            @if (!draftValues[q.id].amount.trim() && canUseDraftEstimate(q)) {
+              <button type="button" class="secondary" [attr.aria-label]="'Usar estimado de ' + q.nombre"
+                (click)="useDraftEstimate(q)" [disabled]="saving() || paying() || draftLoading()">Usar estimado</button>
+            }
           } @else {
             <label class="checkbox"><input type="checkbox" [name]="'select-'+q.id" [(ngModel)]="draftValues[q.id].selected" (ngModelChange)="draftDirty=true" [disabled]="saving()||paying()"> {{ q.nombre }} · {{ q.moneda }} · Cuota {{ q.numero }}</label>
             <p>Vence {{ q.vencimiento.split('-').reverse().join('/') }} · Monto estimado · Sin confirmar</p>
