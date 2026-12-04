@@ -202,6 +202,15 @@ describe('Deudas fijas',()=>{
     await c.selectQuota({...quota,pendiente_ajuste:true});
     f.detectChanges();
     expect(f.nativeElement.textContent).toContain('Importe provisorio');
+    const goToIndex = Array.from<HTMLButtonElement>(f.nativeElement.querySelectorAll('button'))
+      .find(button => button.textContent.trim() === 'Ir a índices de ajuste')!;
+    request.mockResolvedValueOnce({ items: [], next_offset: null });
+    goToIndex.click();
+    f.detectChanges();
+    await f.whenStable();
+    const indexPanel: HTMLElement = f.nativeElement.querySelector('app-adjustment-indices');
+    expect(indexPanel.closest('details')?.open).toBe(true);
+    expect(document.activeElement).toBe(indexPanel.closest('details')?.querySelector('summary'));
     expect(f.nativeElement.querySelector('#payment-amount')).toBeNull();
     await c.pay();
     expect(request.mock.calls.some(row=>row[0]==='POST')).toBe(false);
