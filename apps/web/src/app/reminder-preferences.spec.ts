@@ -51,5 +51,13 @@ describe('Preferencias de recordatorios', () => {
     expect(screen.textContent).toContain('Preferencias guardadas.');
     expect(screen.querySelector<HTMLInputElement>('#reminder-time')!.value).toBe('18:45');
     expect(weekday.selectedOptions[0].textContent).toBe('Domingo');
+
+    const days = screen.querySelector<HTMLInputElement>('#reminder-days')!;
+    days.value = '10';
+    days.dispatchEvent(new Event('input', { bubbles: true }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(screen.textContent).not.toContain('Preferencias guardadas.');
+    expect(request).toHaveBeenCalledTimes(2);
   });
 });
