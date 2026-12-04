@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, inject, input, OnChanges, SimpleChanges, signal } from '@angular/core';
 import { AuthSession } from './auth-session';
 import { showAmount } from './expenses';
 
@@ -15,7 +15,7 @@ type Holding = {
   selector: 'app-usd-holding',
   templateUrl: './usd-holding.html',
 })
-export class UsdHolding {
+export class UsdHolding implements OnChanges {
   readonly space = input.required<string>();
   readonly account = input.required<string>();
   readonly hiddenAmounts = input(false);
@@ -24,22 +24,32 @@ export class UsdHolding {
   readonly error = signal(false);
   private readonly auth = inject(AuthSession);
   private readonly destroy = inject(DestroyRef);
+  private request = 0;
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (!changes['space'] && !changes['account']) return;
+    this.request++;
+    this.holding.set(null);
+    this.error.set(false);
+    this.busy.set(false);
+  }
 
   async load(): Promise<void> {
     if (this.busy()) return;
+    const request = ++this.request;
     const [space, account] = [this.space(), this.account()];
     const path = `/api/spaces/${encodeURIComponent(space)}/usd-sales/holding?account=${encodeURIComponent(account)}`;
     this.busy.set(true);
     this.error.set(false);
     try {
       const result = await this.auth.accountRequest<Holding>('GET', path);
-      if (!this.destroy.destroyed && space === this.space() && account === this.account()) {
+      if (!this.destroy.destroyed && request === this.request) {
         this.holding.set(result);
       }
     } catch {
-      if (!this.destroy.destroyed) this.error.set(true);
+      if (!this.destroy.destroyed && request === this.request) this.error.set(true);
     } finally {
-      if (!this.destroy.destroyed) this.busy.set(false);
+      if (!this.destroy.destroyed && request === this.request) this.busy.set(false);
     }
   }
 
