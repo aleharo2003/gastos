@@ -342,7 +342,8 @@
 
 <app-planning #budget class="workspace-panel planning-panel" [space]="space" [compact]="tab() !== 'plan'"
   [showCategoryAlerts]="tab() === 'today'"
-  [hidden]="tab() !== 'plan' && tab() !== 'expenses'" [revision]="planRevision()" (configure)="tab.set('plan')" />
+  [hidden]="tab() !== 'plan' && tab() !== 'expenses'" [revision]="planRevision()" (configure)="tab.set('plan')"
+  (openCategory)="openCategoryHistory($event)" />
 
 @if (tab() === 'movements') {
   <app-movements [space]="space" [accounts]="items()" [initialAccount]="movementAccount()" [initialReport]="movementReport()" [amountsHidden]="amountsHidden()"
