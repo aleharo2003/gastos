@@ -1,7 +1,7 @@
 """Categorías iniciales de movimientos."""
 import re
 from typing import Annotated, Literal
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
@@ -24,6 +24,16 @@ DEFAULT_CATEGORIES = {
         ('regalo', 'Regalo'), ('reintegro', 'Reintegro'), ('otros_ingresos', 'Otros ingresos'),
     ),
 }
+
+# Stable UUIDs use the same storage and validation as user-created categories.
+ADDITIONAL_EXPENSE_DEFAULTS = (
+    ('Carne', '#c2413a'),
+    ('Verduras', '#3e803d'),
+    ('Bebidas', '#287c9b'),
+    ('Nafta', '#946023'),
+    ('Agua', '#2374bc'),
+    ('Salidas', '#7952a3'),
+)
 
 MAX_CATEGORIES = 100
 Kind = Literal['gasto', 'ingreso']
@@ -67,6 +77,16 @@ def category_rows(session, space):
         SELECT id, tipo, nombre, activa, color FROM public.categorias_movimientos WHERE espacio_id=:space
     '''), {'space': space}).mappings()
     categories.update({(row['tipo'], row['id']): dict(row) for row in rows})
+    expense_names = {
+        normalized_name(row['nombre']) for row in categories.values() if row['tipo'] == 'gasto'
+    }
+    for name, color in ADDITIONAL_EXPENSE_DEFAULTS:
+        if normalized_name(name) in expense_names:
+            continue
+        key = str(uuid5(NAMESPACE_URL, f'https://github.com/aleharo2003/gastos/categories/gasto/{name.casefold()}'))
+        categories.setdefault(('gasto', key), {
+            'id': key, 'tipo': 'gasto', 'nombre': name, 'activa': True, 'color': color,
+        })
     return categories
 
 
