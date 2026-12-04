@@ -99,7 +99,7 @@
             @if (total.estimated) { <p>Conversión estimada · 1 USD = ARS {{ referenceRate() }}</p> }
           }
         }
-        <button type="button" class="secondary" (click)="loadBalances()">Actualizar saldos</button>
+        <button type="button" class="secondary" (click)="refreshDisplayedBalances()">Actualizar saldos</button>
       } @else {
         <p role="status">Cargando saldos…</p>
       }

@@ -76,6 +76,31 @@ describe('Cuentas', () => {
     expect(panel.textContent).not.toContain('1.250,50');
     window.dispatchEvent(new CustomEvent('gastos-privacy', { detail: false }));
   });
+  it('actualiza el consolidado y el saldo de la cuenta abierta desde el mismo botón', async () => {
+    const balance = vi.fn().mockResolvedValue({ totales: [] });
+    const { fixture, component, request } = setup(balance);
+    await fixture.whenStable();
+    request.mockResolvedValue({ items: [{ id: 'one', nombre: 'Banco' }], next_offset: null });
+    await component.load();
+    component.tab.set('accounts');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    component.toggleBalance('one');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    balance.mockClear();
+
+    const refresh = Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button'))
+      .find(button => button.textContent.trim() === 'Actualizar saldos')!;
+    refresh.click();
+    await fixture.whenStable();
+    expect(balance.mock.calls).toEqual([
+      ['GET', '/api/spaces/space-1/account-balance'],
+      ['GET', '/api/spaces/space-1/account-balance?account=one'],
+    ]);
+    expect(component.expandedBalance()).toBe('one');
+  });
+
   it('actualiza el nombre conservando el ID y los datos de la cuenta seleccionada', async () => {
     const { fixture, request, component } = setup();
     await fixture.whenStable();
