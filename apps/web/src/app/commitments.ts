@@ -307,6 +307,10 @@ export class Commitments implements OnChanges{
     return amount ? Number(cents(total.pagado) * 1000n / amount) / 10 : 0;
   }
 
+  loanInterest(debt: Commitment): string {
+    return money(cents(debt.total) - cents(debt.importe));
+  }
+
   monthAmount(currency: string, value: string): string {
     return this.hidden() ? '••••' : currency + ' ' + showAmount(value);
   }
