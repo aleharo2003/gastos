@@ -1,4 +1,4 @@
-@if (canInstall() || iosSafari()) {
+@if (canInstall() || iosSafari() || showBrowserHelp()) {
   <section class="install" aria-labelledby="install-piggo-title">
     <div class="heading">
       <div>
@@ -7,13 +7,16 @@
       </div>
       @if (canInstall()) {
         <button type="button" (click)="install()">Instalar Piggo</button>
-      } @else {
+      } @else if (iosSafari()) {
         <button type="button" [attr.aria-expanded]="showInstructions()"
           aria-controls="install-piggo-ios" (click)="showInstructions.set(!showInstructions())">
           Cómo instalar en iPhone o iPad
         </button>
       }
     </div>
+    @if (showBrowserHelp()) {
+      <p role="status">Para instalar más adelante, abrí el menú del navegador y buscá <strong>Instalar app</strong> o <strong>Agregar a la pantalla principal</strong>.</p>
+    }
     @if (iosSafari()) {
       <div id="install-piggo-ios" [hidden]="!showInstructions()">
         <ol>

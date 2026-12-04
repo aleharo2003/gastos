@@ -12,10 +12,12 @@ describe('InstallPiggo', () => {
   });
 
   it('waits for a return visit and a click before showing the native install prompt', async () => {
-    const prompt = vi.fn().mockResolvedValue(undefined);
+    const prompt = vi.fn().mockResolvedValue({ outcome: 'accepted' });
     const offer = () => Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt });
     const firstVisit = TestBed.createComponent(InstallPiggo);
-    window.dispatchEvent(offer());
+    const firstOffer = offer();
+    window.dispatchEvent(firstOffer);
+    expect(firstOffer.defaultPrevented).toBe(false);
     firstVisit.detectChanges();
     expect(firstVisit.nativeElement.querySelector('button')).toBeNull();
     expect(localStorage.getItem(visitKey)).toBe('1');
@@ -31,6 +33,23 @@ describe('InstallPiggo', () => {
     await secondVisit.whenStable();
     expect(prompt).toHaveBeenCalledOnce();
     expect(secondVisit.nativeElement.querySelector('button')).toBeNull();
+  });
+
+  it('keeps installation instructions after dismissing the prompt and hides them after installation', async () => {
+    localStorage.setItem(visitKey, '1');
+    const fixture = TestBed.createComponent(InstallPiggo);
+    const prompt = vi.fn().mockResolvedValue({ outcome: 'dismissed' });
+    window.dispatchEvent(Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt }));
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('button').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('menú del navegador');
+    expect(prompt).toHaveBeenCalledOnce();
+
+    window.dispatchEvent(new Event('appinstalled'));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('section')).toBeNull();
   });
 
   it('shows the steps for adding Piggo to the home screen in Safari on iOS', () => {
