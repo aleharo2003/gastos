@@ -34,3 +34,8 @@ Desde **Avisos**, guardá el canal push, un horario que ya haya pasado y una
 anticipación que incluya alguna cuota pendiente. Activá el dispositivo y
 ejecutá el workflow manualmente en modo `send` para comprobar la recepción. La clave pública
 del BFF y la privada del ejecutor deben pertenecer al mismo par.
+
+El resultado `reserva_cambiada` indica que la suscripción ya no coincidía
+al registrar la respuesta del proveedor, por ejemplo si se desactivó
+durante el envío. Se cuenta por separado de las entregas que se pudieron
+registrar y no genera un reintento de esa reserva.
