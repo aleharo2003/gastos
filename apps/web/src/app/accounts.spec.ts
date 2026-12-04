@@ -95,6 +95,32 @@ describe('Cuentas', () => {
     expect(component.editingAccount()).toBeNull();
   });
 
+  it('reintenta la página de cuentas inactivas sin descartar las ya cargadas', async () => {
+    const { fixture, request, component } = setup();
+    await fixture.whenStable();
+    component.tab.set('accounts');
+    request.mockResolvedValueOnce({ items: [{ id: 'old', nombre: 'Cuenta anterior' }], next_offset: 50 });
+    component.toggleInactive();
+    await fixture.whenStable();
+    request.mockRejectedValueOnce(new Error('sin conexión'));
+    await component.loadInactive(true);
+    fixture.detectChanges();
+
+    const section: HTMLElement = fixture.nativeElement.querySelector('section[aria-labelledby="inactive-accounts-title"]');
+    expect(section.textContent).toContain('Cuenta anterior');
+    expect(section.querySelector('[role="alert"]')?.textContent).toContain('No pudimos cargar');
+    expect(component.error()).toBe('');
+
+    request.mockResolvedValueOnce({ items: [{ id: 'next', nombre: 'Otra cuenta' }], next_offset: null });
+    Array.from(section.querySelectorAll('button')).find(button => button.textContent.includes('Reintentar cuentas'))!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/space-1/accounts?offset=50&inactivas=true');
+    expect(section.textContent).toContain('Cuenta anterior');
+    expect(section.textContent).toContain('Otra cuenta');
+    expect(section.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it('crea una inversión con moneda, capital y datos de vencimiento', async () => {
     const { fixture, request, component } = setup();
     await fixture.whenStable();
