@@ -110,13 +110,15 @@ describe('Plan compartido y límites globales',()=>{
     expect(c.weekly).toBe('230');expect(c.dirty).toBe(true);expect(c.error()).toContain('Otra sesión');
   });
   it('guarda y quita el límite mensual global y calcula el consumo del mes', async () => {
-    const { c, request } = await setup();
+    const { f, c, request } = await setup();
     c.monthly = '600,0';
     c.monthlyCurrency = 'USD';
     await c.save();
     const posts = () => request.mock.calls.filter(([method]) => method === 'POST');
     expect(posts()[0][2].datos.limites.mensual).toEqual({ moneda: 'USD', importe: '600.00' });
     expect(c.limit('mensual')).toMatchObject({ spent: 50000n, difference: 10000n });
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('time[datetime="2026-11"]').textContent).toContain('11/2026');
 
     c.monthly = '';
     await c.save();
