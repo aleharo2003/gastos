@@ -55,7 +55,14 @@ export class AuthSession {
         this.recoveryClient = client;
       }
       const { error } = await this.recoveryClient.auth.updateUser({ password });
-      if (error) return 'retry';
+      if (error) {
+        if (error.name === 'AuthSessionMissingError' || error.status === 401 ||
+            error.code === 'session_not_found' || error.code === 'session_expired') {
+          await this.endPasswordRecovery();
+          return 'expired';
+        }
+        return 'retry';
+      }
       await this.endPasswordRecovery();
       return 'updated';
     } catch {

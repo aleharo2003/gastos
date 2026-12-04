@@ -114,6 +114,20 @@ describe('AuthSession', () => {
     expect(recoveryAuth.updateUser).toHaveBeenCalledTimes(1);
   });
 
+  it('conserva la recuperación ante un fallo temporal y pide otro enlace si la sesión se pierde', async () => {
+    await initialize();
+    recoveryAuth.updateUser
+      .mockResolvedValueOnce({ error: { status: 503 } })
+      .mockResolvedValueOnce({ error: { name: 'AuthSessionMissingError', status: 400 } });
+    expect(await service.resetPassword('first-hash', 'long-test-password')).toBe('retry');
+    expect(recoveryAuth.signOut).not.toHaveBeenCalled();
+    expect(await service.resetPassword('first-hash', 'long-test-password')).toBe('expired');
+    expect(recoveryAuth.verifyOtp).toHaveBeenCalledOnce();
+    expect(recoveryAuth.signOut).toHaveBeenCalledWith({ scope: 'local' });
+    expect(await service.resetPassword('next-hash', 'long-test-password')).toBe('updated');
+    expect(recoveryAuth.verifyOtp).toHaveBeenLastCalledWith({ type: 'recovery', token_hash: 'next-hash' });
+  });
+
   it('crea espacio con token y permite repetir sin duplicados de UI', async () => {
     await initialize(); await service.login('test@example.com', 'password');
     http.expectOne('/api/me').flush({ usuario_id: 'user-1' }); await Promise.resolve();
