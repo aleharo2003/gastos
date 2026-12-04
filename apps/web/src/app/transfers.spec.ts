@@ -40,6 +40,18 @@ describe('Ahorros y transferencias',()=>{
     window.dispatchEvent(new CustomEvent('gastos-privacy',{detail:true}));f.detectChanges();
     expect(f.nativeElement.textContent).not.toContain('100,00');
   });
+  it('muestra el nombre de una cuenta archivada en el historial', async () => {
+    const { f, c, request } = await setup();
+    request.mockResolvedValueOnce({ items: [{
+      id: 'one', origen_id: 'bank', destino_id: 'archived-id', origen_nombre: 'Nombre anterior',
+      destino_nombre: 'Billetera archivada', descripcion: 'Ahorro', fecha: '2026-11-17',
+      moneda: 'ARS', importe: '100.00',
+    }], next_offset: null });
+    await c.load();
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('Desde Banco hacia Billetera archivada');
+    expect(f.nativeElement.textContent).not.toContain('archived-id');
+  });
   it('ignora respuestas tras destruir el formulario',async()=>{
     const {f,c,request}=await setup();let finish!:(value:unknown)=>void;
     request.mockImplementation((_m,_p,body)=>new Promise(resolve=>{finish=()=>resolve({...body,espacio_id:'s'});}));

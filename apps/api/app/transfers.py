@@ -22,7 +22,8 @@ class TransferInput(IncomeInput):
 
 
 def public_transfer(row):
-    return {key:str(row[key]) for key in ('id','espacio_id','origen_id','destino_id')} | {
+    names = {key: row[key] for key in ('origen_nombre', 'destino_nombre') if row.get(key) is not None}
+    return {key:str(row[key]) for key in ('id','espacio_id','origen_id','destino_id')} | names | {
         'fecha':row['fecha'].isoformat(), 'descripcion':row['descripcion'],
         'moneda':row['moneda'], 'importe':format(row['importe'], '.2f')}
 
@@ -47,9 +48,14 @@ def create_transfer(session, user, space, body):
 def list_transfers(session,user,space,account=None,offset=0):
     if account is None: require_member(session,user,space)
     else: require_account(session,user,space,account)
-    clause=' AND (origen_id=:a OR destino_id=:a)' if account is not None else ''
-    rows=session.execute(text('SELECT * FROM public.transferencias WHERE espacio_id=:s AND anulado_en IS NULL'+clause+
-        ' ORDER BY fecha DESC,id DESC LIMIT 101 OFFSET :offset'),
+    clause = ' AND (t.origen_id=:a OR t.destino_id=:a)' if account is not None else ''
+    rows = session.execute(text('''
+        SELECT t.*, origen.nombre AS origen_nombre, destino.nombre AS destino_nombre
+        FROM public.transferencias AS t
+        LEFT JOIN public.cuentas AS origen ON origen.espacio_id=t.espacio_id AND origen.id=t.origen_id
+        LEFT JOIN public.cuentas AS destino ON destino.espacio_id=t.espacio_id AND destino.id=t.destino_id
+        WHERE t.espacio_id=:s AND t.anulado_en IS NULL''' + clause +
+        ' ORDER BY t.fecha DESC,t.id DESC LIMIT 101 OFFSET :offset'),
         {'s':space,'a':account,'offset':offset}).mappings().all()
     return {'items':[public_transfer(row) for row in rows[:100]],
             'next_offset':offset+100 if len(rows)>100 else None}
