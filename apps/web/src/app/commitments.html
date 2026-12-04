@@ -59,7 +59,7 @@
         <small>Sin separador de miles; hasta dos decimales.</small>
         @if(indefinite){<label class="checkbox"><input type="checkbox" name="variable" [(ngModel)]="variable" [disabled]="saving()"> El importe cambia cada mes (luz, agua, tarjeta)</label><p>Para variables, el importe inicial será un estimado que deberás confirmar.</p>}
         @if(!indefinite){<label for="debt-count">Cantidad total de cuotas</label><input id="debt-count" name="debtCount" type="number" min="1" max="600" step="1" [(ngModel)]="count" required [disabled]="saving()">}
-        <label for="debt-first">Primer vencimiento</label><input id="debt-first" name="debtFirst" type="date" [(ngModel)]="first" required [disabled]="saving()">
+        <label for="debt-first">Primer vencimiento</label><input id="debt-first" name="debtFirst" type="date" [attr.min]="indefinite ? localMonth + '-01' : null" [(ngModel)]="first" required [disabled]="saving()">
         <small>Si el día no existe en otro mes, vence el último día de ese mes. Los gastos mensuales sin fin deben empezar este mes o en uno futuro.</small>
         <label for="debt-category">Categoría (opcional)</label><select id="debt-category" name="debtCategory" [(ngModel)]="category" [disabled]="saving()"><option value="">Sin categoría</option>@for(c of categories;track c[0]){<option [value]="c[0]">{{ c[1] }}</option>}</select>
         @if(total();as total){<p>Total del plan: <strong>{{ movementCurrency }} {{ total }}</strong></p>}

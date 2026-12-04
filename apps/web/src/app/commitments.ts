@@ -423,6 +423,10 @@ export class Commitments implements OnChanges{
     if(this.saving()||this.loading()||this.paying())return;
     const importe=normalizeAmount(this.amount),nombre=this.name.trim();
     if(!importe||!nombre||[...nombre].length>160||!this.accounts.some(a=>a.id===this.account)||(!this.indefinite&&(!Number.isInteger(this.count)||this.count<1||this.count>600))||!this.first){this.error.set('Revisá nombre, cuenta, importe positivo, primer vencimiento y cantidad de 1 a 600 cuotas.');return;}
+    if (this.indefinite && this.first < today().slice(0, 7) + '-01') {
+      this.error.set('Elegí un primer vencimiento de este mes o de un mes futuro para el gasto mensual.');
+      return;
+    }
     const index = !this.indefinite && this.indexed ? this.indexName.trim() : undefined;
     if (index !== undefined && (!index || [...index].length > 80 || /[\x00-\x1f\x7f]/.test(index))) {
       this.error.set('Ingresá un nombre de índice válido.');
