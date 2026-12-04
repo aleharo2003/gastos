@@ -17,19 +17,25 @@ type Alerts = { items: BudgetAlert[] };
 @Component({
   selector: 'app-budget-alerts',
   template: `
-    @if (items().length && !hiddenAmounts()) {
+    @if ((items().length || listError()) && !hiddenAmounts()) {
       <section class="workspace-panel planning-panel" aria-labelledby="budget-alert-title">
         <h3 id="budget-alert-title">Avisos de presupuesto</h3>
-        <ul>
-          @for (row of items(); track row.id) {
-            <li>
-              <p role="status">{{ label(row) }} · Superaste el límite por {{ row.moneda }} {{ amount(row.exceso) }}.
-                <small>Período desde {{ row.desde.split('-').reverse().join('/') }}</small></p>
-              <button type="button" class="secondary" (click)="dismiss(row.id)" [disabled]="dismissing()"
-                [attr.aria-label]="'Entendido: ' + label(row)">Entendido</button>
-            </li>
-          }
-        </ul>
+        @if (listError()) {
+          <p role="alert">{{ listError() }}</p>
+          <button type="button" class="secondary" (click)="load()" [disabled]="loading() || dismissing()">Reintentar avisos</button>
+        }
+        @if (items().length) {
+          <ul>
+            @for (row of items(); track row.id) {
+              <li>
+                <p role="status">{{ label(row) }} · Superaste el límite por {{ row.moneda }} {{ amount(row.exceso) }}.
+                  <small>Período desde {{ row.desde.split('-').reverse().join('/') }}</small></p>
+                <button type="button" class="secondary" (click)="dismiss(row.id)" [disabled]="dismissing()"
+                  [attr.aria-label]="'Entendido: ' + label(row)">Entendido</button>
+              </li>
+            }
+          </ul>
+        }
         @if (error()) { <p role="alert">{{ error() }}</p> }
       </section>
     }
@@ -42,6 +48,8 @@ export class BudgetAlerts implements OnChanges {
   readonly items = signal<BudgetAlert[]>([]);
   readonly dismissing = signal(false);
   readonly error = signal('');
+  readonly loading = signal(false);
+  readonly listError = signal('');
   readonly amount = (value: string) => money(cents(value));
   private readonly auth = inject(AuthSession);
   private readonly catalog = inject(CategoryCatalog);
@@ -64,13 +72,20 @@ export class BudgetAlerts implements OnChanges {
     return `/api/spaces/${encodeURIComponent(this.space())}/spending-plan/alerts`;
   }
 
-  private async load(): Promise<void> {
+  async load(): Promise<void> {
     const request = ++this.request;
+    this.loading.set(true);
+    this.listError.set('');
     try {
       const result = await this.auth.accountRequest<Alerts>('GET', this.path);
-      if (!this.destroy.destroyed && request === this.request) this.items.set(Array.isArray(result?.items) ? result.items : []);
+      if (!Array.isArray(result?.items)) throw new Error('Avisos inválidos');
+      if (!this.destroy.destroyed && request === this.request) this.items.set(result.items);
     } catch {
-      if (!this.destroy.destroyed && request === this.request) this.items.set([]);
+      if (!this.destroy.destroyed && request === this.request) {
+        this.listError.set('No pudimos actualizar los avisos de presupuesto.');
+      }
+    } finally {
+      if (!this.destroy.destroyed && request === this.request) this.loading.set(false);
     }
   }
 
