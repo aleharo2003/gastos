@@ -5,7 +5,7 @@ import { installmentLocalDate, prepareInstallmentPayment, submitInstallmentPayme
 import { watchInstallmentDay } from './installment-date';
 import { accountCurrency, compatibleAccounts, type AccountOption } from './account-currency';
 import { UsdReference } from './usd-reference';
-import { estimatedArs, PaymentQuoteEditor, type PaymentQuote } from './payment-quote';
+import { estimatedArs, manualPaymentRateError, PaymentQuoteEditor, type PaymentQuote } from './payment-quote';
 import { AuthSession } from './auth-session';
 import { showAmount } from './expenses';
 import { cents, money, rateUnits, reference, type CurrencyTotal } from './money-reference';
@@ -206,6 +206,11 @@ export class DueOverview implements OnChanges {
 
     if (this.pendingCurrencyConflict(item)) {
       this.paymentError.set('La moneda del gasto pendiente es distinta de la moneda de la cuenta.');
+      return;
+    }
+    const quoteError = item.moneda === 'USD' ? manualPaymentRateError(this.paymentQuote) : '';
+    if (quoteError) {
+      this.paymentError.set(quoteError);
       return;
     }
     const payment = item.cuenta_id ? undefined : this.pendingPayment ?? prepareInstallmentPayment(item.id, {

@@ -92,6 +92,21 @@ describe('Pagos desde Hoy', () => {
     expect(changed).toHaveBeenCalledTimes(1);
   });
 
+  it('valida la cotización manual de un pago en USD antes de enviarlo', async () => {
+    const { component, request } = await setup();
+    component.startPayment({ ...installment, moneda: 'USD' });
+    component.paymentQuote = { fuente: 'manual', tasa: '0' };
+    await component.pay();
+    expect(component.paymentError()).toContain('cotización manual mayor que cero');
+    expect(request.mock.calls.some(([method]) => method === 'POST')).toBe(false);
+
+    component.paymentQuote = { fuente: 'manual', tasa: '1530.2750' };
+    request.mockResolvedValueOnce({ id: 'payment' }).mockResolvedValueOnce(overview('0.00'));
+    await component.pay();
+    expect(request).toHaveBeenCalledWith('POST', '/api/spaces/shared/installments/quota/payments',
+      expect.objectContaining({ cotizacion_pago: { fuente: 'manual', tasa: '1530.2750' } }));
+  });
+
   it('paga un gasto pendiente por su importe completo en la cuenta registrada', async () => {
     const { fixture, component, request } = await setup();
     const pending = { ...installment, id: 'invoice', nombre: 'Luz', numero: null, cuenta_id: 'bank' };

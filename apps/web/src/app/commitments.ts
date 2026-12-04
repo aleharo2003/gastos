@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { watchInstallmentDay } from './installment-date';
 import { accountCurrency, compatibleAccounts, type AccountOption } from './account-currency';
-import { estimatedArs, PaymentQuoteEditor, type PaymentQuote } from './payment-quote';
+import { estimatedArs, manualPaymentRateError, PaymentQuoteEditor, type PaymentQuote } from './payment-quote';
 import { UsdReference } from './usd-reference';
 import { AuthSession } from './auth-session';
 import { installmentLocalDate as today, prepareInstallmentPayment, submitInstallmentPayment, type InstallmentPayment, type Payment } from './installment-payment';
@@ -558,6 +558,11 @@ export class Commitments implements OnChanges{
   async pay(){
     if (this.correcting()) return;
     const quota=this.quota();if(quota?.estado==='no_aplica')return;if(quota?.pendiente_ajuste){this.error.set('Esperá el ajuste del índice antes de pagar.');return;}if(quota?.estimado){this.error.set('Confirmá el monto estimado antes de registrar pagos.');return;}if(!quota||this.paying()||this.detailLoading()||this.saving()||this.receiptBusy())return;
+    const quoteError = this.selected()?.moneda === 'USD' ? manualPaymentRateError(this.paymentQuote) : '';
+    if (quoteError) {
+      this.error.set(quoteError);
+      return;
+    }
     const pending=prepareInstallmentPayment(quota.id,{cuenta_id:this.payAccount,fecha:this.payDate,importe:this.payAmount,
       ...(this.selected()?.moneda === 'USD' && this.paymentQuote ? { cotizacion_pago: this.paymentQuote } : {})},
       quota.pendiente,this.paymentAccounts(),this.payPending);
