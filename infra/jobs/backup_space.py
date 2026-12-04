@@ -83,8 +83,7 @@ def decrypt_archive(token: bytes, key: str) -> bytes:
     return data
 
 
-def restore(connection, data: bytes) -> None:
-    """Restaurar solo en una base vacía con las mismas revisiones de esquema."""
+def validate_archive(data: bytes) -> dict:
     archive = json.loads(data, parse_float=Decimal)
     expected_tables = tables_for(archive['revisions'])
     if archive['format'] != FORMAT or set(archive['tables']) != set(expected_tables):
@@ -96,6 +95,14 @@ def restore(connection, data: bytes) -> None:
     if any(row['espacio_id'] != space for table in expected_tables if table not in ('espacios', 'perfiles')
            for row in tables[table]):
         raise ValueError('El archivo mezcla datos de espacios distintos')
+    return archive
+
+
+def restore(connection, data: bytes) -> None:
+    """Restaurar solo en una base vacía con las mismas revisiones de esquema."""
+    archive = validate_archive(data)
+    expected_tables = tables_for(archive['revisions'])
+    tables = archive['tables']
 
     with connection.transaction(), connection.cursor() as cursor:
         cursor.execute('SELECT version_num FROM public.alembic_version')
@@ -128,7 +135,15 @@ def restore(connection, data: bytes) -> None:
             UPDATE public.cuentas AS c SET activa=r.activa
             FROM jsonb_populate_recordset(NULL::public.cuentas, %s::jsonb->'tables'->'cuentas') AS r
             WHERE c.espacio_id=%s AND c.id=r.id AND c.activa IS DISTINCT FROM r.activa
-        """, (raw, space))
+        """, (raw, archive['space']))
+
+
+def read_archive(path: Path, key: str) -> bytes:
+    with path.open('rb') as source:
+        token = source.read(MAX_BYTES * 2 + 1)
+    if len(token) > MAX_BYTES * 2:
+        raise ValueError('El archivo excede el tamaño permitido')
+    return decrypt_archive(token, key)
 
 
 def main(args: list[str]) -> None:
@@ -142,17 +157,16 @@ def main(args: list[str]) -> None:
         archive = encrypt_archive(data, key)
         with path.open('xb') as output:
             output.write(archive)
+    elif mode == 'verify':
+        validate_archive(read_archive(path, key))
+        print('OK: archivo cifrado legible y formato de respaldo válido.')
     elif mode == 'restore':
         from psycopg.conninfo import conninfo_to_dict
         dsn = os.environ['PIGGO_RESTORE_DATABASE_URL']
         settings = conninfo_to_dict(dsn)
         if settings.get('host') not in ('127.0.0.1', '::1') or 'hostaddr' in settings:
             raise ValueError('La restauración solo admite una base local desechable')
-        with path.open('rb') as source:
-            token = source.read(MAX_BYTES * 2 + 1)
-        if len(token) > MAX_BYTES * 2:
-            raise ValueError('El archivo excede el tamaño permitido')
-        data = decrypt_archive(token, key)
+        data = read_archive(path, key)
         with connect(dsn, connect_timeout=10) as connection:
             restore(connection, data)
     else:
