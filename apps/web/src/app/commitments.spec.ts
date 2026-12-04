@@ -330,6 +330,25 @@ describe('Deudas fijas',()=>{
     c.payDirty=true;const before=request.mock.calls.length;await c.pause(c.items()[0]);expect(request.mock.calls.length).toBe(before);
   });
 
+  it('muestra el estimado generado al reactivar un gasto mensual variable', async () => {
+    const { c, request, debt, quota } = await setup();
+    const recurring = { ...debt, total_cuotas: null, variable: true, pausado: true, version: 1 };
+    const estimated = { ...quota, estimado: true, nombre: 'Luz', moneda: 'ARS', cuenta_id: 'bank' };
+    const changed = vi.fn();
+    c.changed.subscribe(changed);
+    c.items.set([recurring]);
+    request.mockImplementation(async (method, path, body) => {
+      if (method === 'PATCH') return { ...recurring, ...body, version: 2 };
+      if (path.includes('/installment-drafts')) return { items: [estimated], borradores: 1, next_offset: null };
+      return { mes: c.month, items: [], totales: [], next_offset: null };
+    });
+
+    await c.pause(recurring);
+    expect(c.drafts()).toEqual([estimated]);
+    expect(c.draftCount()).toBe(1);
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
   it('crea variables como estimados y bloquea el pago hasta confirmar',async()=>{
     const {c,request,debt,quota}=await setup();c.name='Luz';c.account='bank';c.amount='100';c.indefinite=true;c.variable=true;
     request.mockRejectedValue(new Error());await c.save();

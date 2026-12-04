@@ -455,7 +455,14 @@ export class Commitments implements OnChanges{
       saved=true;
     }catch(error){if(this.alive&&context===this.context)this.error.set(error instanceof HttpErrorResponse&&error.status===409?'El gasto cambió en otra sesión. Actualizá la lista antes de reintentar.':'No pudimos confirmar el cambio. Actualizá la lista para verificar su estado.');}
     finally{if(this.alive&&context===this.context)this.saving.set(false);}
-    if(saved&&this.alive&&context===this.context){await this.loadMonth();if(this.selected()?.id===item.id)await this.loadInstallments();}
+    if (saved && this.alive && context === this.context) {
+      await this.loadMonth();
+      if (!this.alive || context !== this.context) return;
+      if (!this.draftDirty) await this.loadDrafts(0);
+      if (!this.alive || context !== this.context) return;
+      if (this.selected()?.id === item.id) await this.loadInstallments();
+      if (this.alive && context === this.context) this.changed.emit();
+    }
   }
   async skipInstallment(item:Installment){
     if(this.saving()||this.paying()||this.detailLoading()||!this.canLeave()||
