@@ -89,7 +89,9 @@ def save_sale(session, user, space, body):
         if reference and not body.confirmar_atipico:
             expected = body.usd * Decimal(reference['tasa'])
             if abs(body.ars - expected) * 100 > expected * 30:
-                raise HTTPException(409, {'codigo': 'cotizacion_atipica'}, headers=NO_STORE)
+                raise HTTPException(
+                    409, {'codigo': 'cotizacion_atipica', 'tasa_referencia': reference['tasa']}, headers=NO_STORE,
+                )
         session.execute(text("""
             INSERT INTO public.ventas_usd (espacio_id,id,origen_id,destino_id,fecha,contraparte,usd,ars,referencia,fecha_referencia,tipo,registrada_en)
             VALUES (:s,:id,:origen_id,:destino_id,:fecha,:contraparte,:usd,:ars,:referencia,:fecha_referencia,:tipo,clock_timestamp())

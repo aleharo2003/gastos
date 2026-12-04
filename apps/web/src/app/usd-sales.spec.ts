@@ -43,7 +43,9 @@ describe('Confirmación de un cambio atípico', () => {
 
   it('identifica la compra y solo la reenvía con el mismo ID después de confirmarla', async () => {
     const write = vi.fn()
-      .mockRejectedValueOnce(new HttpErrorResponse({ status: 409, error: { codigo: 'cotizacion_atipica' } }))
+      .mockRejectedValueOnce(new HttpErrorResponse({ status: 409, error: {
+        codigo: 'cotizacion_atipica', tasa_referencia: '1600.0000',
+      } }))
       .mockRejectedValueOnce(new HttpErrorResponse({ status: 409, error: { codigo: 'cotizacion_atipica' } }))
       .mockResolvedValueOnce({});
     const request = vi.fn((method, _path, body) => method === 'POST'
@@ -81,6 +83,7 @@ describe('Confirmación de un cambio atípico', () => {
 
     await component.save();
     expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining('registrar la compra'));
+    expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining('Referencia usada: 1600,0000 ARS por USD'));
     expect(write).toHaveBeenCalledTimes(1);
     expect(component.dollars).toBe('100');
 
