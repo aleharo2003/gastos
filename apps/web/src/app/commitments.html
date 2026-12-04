@@ -183,6 +183,13 @@
   @if(selected();as debt){
     <section class="commitment-panel quota-panel" aria-labelledby="commitment-detail-title">
     <h4 id="commitment-detail-title">Cuotas · {{ debt.nombre }}</h4>
+    @if (debt.sistema_amortizacion) {
+      <dl class="month-summary" aria-label="Costo total del préstamo">
+        <div class="month-stat"><dt>Capital</dt><dd>{{ monthAmount(debt.moneda, debt.importe) }}</dd></div>
+        <div class="month-stat"><dt>Intereses del plan</dt><dd>{{ hidden() ? '••••' : debt.moneda + ' ' + loanInterest(debt) }}</dd></div>
+        <div class="month-stat"><dt>Total del plan</dt><dd>{{ monthAmount(debt.moneda, debt.total) }}</dd></div>
+      </dl>
+    }
     <details>
       <summary #paymentHistory>Ver evolución de pagos</summary>
       @defer (on interaction(paymentHistory)) {

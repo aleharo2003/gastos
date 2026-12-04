@@ -173,11 +173,15 @@ describe('Deudas fijas',()=>{
     await c.save();
     const write=request.mock.calls.find(row=>row[0]==='POST');
     expect(write?.[2]).toMatchObject({sistema_amortizacion:'aleman',tna:'12.50',importe:'3000.00',total_cuotas:3});
-    await c.choose({...debt,sistema_amortizacion:'aleman',tna:'12.5'});
+    await c.choose({...debt,sistema_amortizacion:'aleman',tna:'12.5',importe:'3000.00',total:'3062.50'});
     const scheduled={...quota,capital:'1000.00',interes:'30.00',saldo_capital:'2000.00'};
     c.installments.set([scheduled]);
     await c.selectQuota(scheduled);
     f.detectChanges();
+    const cost: HTMLElement = f.nativeElement.querySelector('[aria-label="Costo total del préstamo"]');
+    expect(Array.from(cost.querySelectorAll('dd'), entry => entry.textContent)).toEqual([
+      'ARS 3.000,00', 'ARS 62,50', 'ARS 3.062,50',
+    ]);
     expect(f.nativeElement.textContent).toContain('Saldo de capital según el plan');
     expect(f.nativeElement.textContent).not.toContain('Marcar como «No aplica»');
     expect(f.nativeElement.querySelector('#payment-amount')).not.toBeNull();
