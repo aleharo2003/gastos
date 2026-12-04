@@ -62,6 +62,22 @@ describe('Navegación del espacio', () => {
       desde: '2026-11-01', hasta: '2026-11-30', categoria: 'ocio', moneda: 'ARS',
     });
   });
+  it('abre y enfoca los montos por confirmar desde el aviso principal', async () => {
+    const { fixture, component } = await setup();
+    component.draftCount.set(2);
+    fixture.detectChanges();
+    const banner = Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button'))
+      .find(button => button.textContent.trim() === 'Revisar estimados')!;
+    banner.click();
+    fixture.detectChanges();
+    await new Promise<void>(resolve => setTimeout(resolve, 0));
+
+    const title: HTMLElement = fixture.nativeElement.querySelector('#month-drafts-title');
+    expect(component.tab()).toBe('debts');
+    expect(title.closest('details')?.open).toBe(true);
+    expect(document.activeElement).toBe(title);
+  });
+
   it('abre el mes del aviso cuando coincide con el espacio autenticado', async () => {
     const previous = location.pathname + location.search + location.hash;
     try {

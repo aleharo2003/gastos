@@ -36,7 +36,7 @@
       (changed)="planRevision.update(incrementPlan)" />
   }
 }
-@if(draftCount()>0){<p role="status">Tenés {{ draftCount() }} montos estimados por confirmar. <button type="button" class="secondary" (click)="tab.set('debts')">Revisar estimados</button></p>}
+@if(draftCount()>0){<p role="status">Tenés {{ draftCount() }} montos estimados por confirmar. <button type="button" class="secondary" (click)="reviewEstimatedAmounts()">Revisar estimados</button></p>}
 <app-due-overview [space]="space" [active]="tab() === 'today'" [hidden]="tab() !== 'today'"
   [accounts]="items()" [moreAccounts]="next() !== null" [accountsLoading]="loading()"
   (loadAccounts)="load(true)" (paymentSaved)="duePaymentSaved()" (openDebts)="tab.set('debts')"

@@ -113,7 +113,7 @@ export class Commitments implements OnChanges{
     this.createOpen.set(false);
     this.installments.set([]);this.payments.set([]);this.next.set(null);this.nextInstallment.set(null);this.nextPayment.set(null);
     this.receiptPayment.set(null);this.lastPayment.set(null);this.clear();this.payAmount='';this.payPending=undefined;this.payDirty=false;void this.load();void this.loadMonth();void this.loadDrafts();
-    if (this.reminder?.action === 'importe') this.focusSection('month-drafts-title');
+    if (this.reminder?.action === 'importe') this.reviewDrafts();
     if (this.reminder?.action === 'pago') void this.openReminderPayment(this.reminder.quota);
   }else if(changes['active']&&this.active)this.dayWatch.check();}
   private get path(){return `/api/spaces/${encodeURIComponent(this.space)}`;}
@@ -272,10 +272,19 @@ export class Commitments implements OnChanges{
     this.focusSection('new-commitment-action');
   }
 
-  private focusSection(id: string): void {
+  reviewDrafts(): void {
+    this.focusSection('month-drafts-title', true);
+  }
+
+  private focusSection(id: string, openDetails = false): void {
     setTimeout(() => {
       if (!this.alive || !this.active) return;
-      document.getElementById(id)?.focus();
+      const target = document.getElementById(id);
+      if (openDetails) {
+        const details = target?.closest('details');
+        if (details) details.open = true;
+      }
+      target?.focus();
     });
   }
 
