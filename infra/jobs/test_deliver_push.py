@@ -1,3 +1,5 @@
+from contextlib import redirect_stdout, redirect_stderr
+from io import StringIO
 from unittest import TestCase
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
@@ -5,7 +7,7 @@ from uuid import uuid4
 from pywebpush import WebPushException
 from requests import Response
 
-from deliver_push import PAYLOAD, RESERVE, RESOLVE, PushHttpSession, deliver, send_push
+from deliver_push import PAYLOAD, RESERVE, RESOLVE, PushHttpSession, deliver, main, send_push
 
 
 class DeliverPushTests(TestCase):
@@ -45,3 +47,28 @@ class DeliverPushTests(TestCase):
             request.assert_not_called()
             http.post('https://fcm.googleapis.com/fcm/send/test')
             self.assertFalse(request.call_args.kwargs['allow_redirects'])
+
+    def test_check_validates_role_and_permissions_without_delivering(self):
+        env = {
+            'PIGGO_PUSH_MODE': 'check', 'JOBS_DATABASE_URL': 'private-dsn',
+            'PIGGO_VAPID_PRIVATE_KEY': 'A' * 43, 'PIGGO_VAPID_CONTACT': 'mailto:user@example.com',
+        }
+        for permission, expected in [(True, 0), (None, 1)]:
+            with (
+                self.subTest(permission=permission),
+                patch.dict('os.environ', env, clear=True),
+                patch('deliver_push.Vapid.from_raw'),
+                patch('deliver_push.psycopg.connect') as connect,
+                patch('deliver_push.PushHttpSession') as http,
+                redirect_stdout(StringIO()),
+                redirect_stderr(StringIO()),
+            ):
+                cursor = connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
+                cursor.fetchone.side_effect = [
+                    ('app_jobs', 'app_jobs', False, False, False, False, False, False, 0),
+                    (True, permission),
+                ]
+                self.assertEqual(main(), expected)
+                self.assertEqual(cursor.execute.call_count, 2)
+                self.assertIn('has_function_privilege', cursor.execute.call_args.args[0])
+                http.assert_not_called()

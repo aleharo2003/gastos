@@ -67,7 +67,27 @@ def deliver(connection, http, private_key, contact, *, limit=30, send=webpush):
     return results
 
 
+def check_delivery(connection):
+    with connection.cursor() as cursor:
+        verify_jobs_role(cursor)
+        cursor.execute("""
+            SELECT has_function_privilege(to_regprocedure('public.reservar_aviso_push()'), 'EXECUTE'),
+                   has_function_privilege(
+                       to_regprocedure('public.resolver_aviso_push(uuid,text,text,text,text)'), 'EXECUTE')
+        """)
+        return cursor.fetchone() == (True, True)
+
+
 def main():
+    mode = os.environ.get('PIGGO_PUSH_MODE', 'send')
+    if mode not in ('check', 'send'):
+        print('ERROR: modo de Web Push inválido.', file=sys.stderr)
+        return 1
+    missing = [key for key in ('PIGGO_VAPID_CONTACT', 'PIGGO_VAPID_PRIVATE_KEY', 'JOBS_DATABASE_URL')
+               if not os.environ.get(key, '').strip()]
+    if missing:
+        print('ERROR: faltan variables o secretos de Web Push: ' + ', '.join(missing), file=sys.stderr)
+        return 1
     try:
         contact = os.environ['PIGGO_VAPID_CONTACT']
         if not contact.startswith('mailto:') or '@' not in contact or any(c.isspace() for c in contact):
@@ -77,6 +97,12 @@ def main():
             raise ValueError('Clave VAPID inválida')
         vapid = Vapid.from_raw(private_key.encode('ascii'))
         with psycopg.connect(os.environ['JOBS_DATABASE_URL'], autocommit=True, connect_timeout=10) as connection:
+            if mode == 'check':
+                if not check_delivery(connection):
+                    print('ERROR: faltan las funciones push o sus permisos de ejecución para app_jobs.', file=sys.stderr)
+                    return 1
+                print('Web Push: formato VAPID, rol y permisos de entrega verificados.')
+                return 0
             with PushHttpSession() as http:
                 http.trust_env = False
                 results = deliver(connection, http, vapid, contact)

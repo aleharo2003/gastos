@@ -25,7 +25,12 @@ de repositorio `PIGGO_PUSH_ENABLED=true`. En el entorno `test`, configurá
 codificada en base64url sin relleno, y `PIGGO_VAPID_CONTACT` como variable con
 un contacto `mailto:`. El ejecutor reutiliza `JOBS_DATABASE_URL`.
 
+Para comprobar el formato de la clave privada y el contacto VAPID, la conexión
+y los permisos del rol, ejecutá el workflow manualmente en modo `check`.
+Este modo funciona antes de habilitar la programación y no reserva avisos ni
+contacta al proveedor push.
+
 Desde **Avisos**, guardá el canal push, un horario que ya haya pasado y una
 anticipación que incluya alguna cuota pendiente. Activá el dispositivo y
-ejecutá el workflow manualmente para comprobar la recepción. La clave pública
+ejecutá el workflow manualmente en modo `send` para comprobar la recepción. La clave pública
 del BFF y la privada del ejecutor deben pertenecer al mismo par.
