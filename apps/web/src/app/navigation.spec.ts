@@ -130,6 +130,19 @@ describe('Navegación del espacio', () => {
     component.finishQuickExpense();
     expect(component.tab()).toBe('today');
   });
+  it('vuelve a la sección anterior al cerrar la carga rápida sin guardar', async () => {
+    const { fixture, component } = await setup();
+    component.tab.set('savings');
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('.quick-expense-action').click();
+    const close = Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('.quick-expense button'))
+      .find(button => button.textContent.trim() === 'Cerrar carga rápida')!;
+    close.click();
+    expect(component.tab()).toBe('savings');
+    expect(component.expenses?.quickOpen()).toBe(false);
+    expect(component.quickNotice()).toBe(false);
+  });
+
   it('conserva instancia, borrador y filtros al visitar Cuentas', async () => {
     const {fixture,component}=await setup();
     const expenses=component.expenses!;

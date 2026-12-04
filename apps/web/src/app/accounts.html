@@ -333,7 +333,7 @@
   }
 @for (account of selected(); track account.id) {
   <app-expenses class="workspace-panel expenses-panel" [space]="space" [account]="account" [accounts]="items()"
-    [hidden]="tab() !== 'expenses'" (quickSaved)="finishQuickExpense()" (summaryChanged)="planRevision.update(incrementPlan)" />
+    [hidden]="tab() !== 'expenses'" (quickSaved)="finishQuickExpense()" (quickClosed)="finishQuickExpense(false)" (summaryChanged)="planRevision.update(incrementPlan)" />
   <app-incomes class="workspace-panel savings-panel" [space]="space" [account]="account" [accounts]="items()"
     [hidden]="tab() !== 'incomes'" [revision]="planRevision()" (changed)="planRevision.update(incrementPlan)" />
 }

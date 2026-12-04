@@ -37,7 +37,7 @@
         </div>
       </fieldset>
       @if (saving()) { <p role="status">Guardando gasto…</p> }
-      <button type="button" class="secondary" [disabled]="saving()" (click)="quickOpen.set(false)">Cerrar carga rápida</button>
+      <button type="button" class="secondary" [disabled]="saving()" (click)="closeQuickEntry()">Cerrar carga rápida</button>
     </section>
   }
   <details class="expense-editor" [hidden]="quickOpen()" [open]="editorOpen" (toggle)="editorOpen = editorPanel.open" #editorPanel>

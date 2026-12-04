@@ -43,6 +43,7 @@ export class Expenses implements OnInit {
   @Input() accounts: AccountOption[] = [];
   @Output() summaryChanged=new EventEmitter<void>();
   @Output() quickSaved = new EventEmitter<void>();
+  @Output() quickClosed = new EventEmitter<void>();
   readonly quickOpen = signal(false);
   quickAmount = '';
   private quickPreferredId = '';
@@ -85,6 +86,12 @@ export class Expenses implements OnInit {
       this.error.set('');
       this.quickOpen.set(true);
     }
+  }
+
+  closeQuickEntry(): void {
+    if (this.saving() || !this.quickOpen()) return;
+    this.quickOpen.set(false);
+    this.quickClosed.emit();
   }
 
   async saveQuick(category: { id: string; label: string }): Promise<void> {
