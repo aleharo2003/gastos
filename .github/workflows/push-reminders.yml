@@ -4,6 +4,14 @@ on:
   schedule:
     - cron: '17 * * * *'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Operación de Web Push en test
+        type: choice
+        options:
+          - check
+          - send
+        default: check
 
 permissions:
   contents: read
@@ -14,7 +22,7 @@ concurrency:
 
 jobs:
   deliver:
-    if: github.ref == 'refs/heads/main' && vars.PIGGO_PUSH_ENABLED == 'true'
+    if: github.ref == 'refs/heads/main' && (vars.PIGGO_PUSH_ENABLED == 'true' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'check'))
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     environment: test
@@ -27,8 +35,9 @@ jobs:
           python-version: '3.14.4'
       - name: Instalar dependencias
         run: python -m pip install psycopg==3.3.6 psycopg-binary==3.3.6 -r infra/jobs/requirements-push.txt
-      - name: Enviar avisos elegibles
+      - name: Verificar configuración o entregar avisos
         env:
+          PIGGO_PUSH_MODE: ${{ inputs.mode || 'send' }}
           JOBS_DATABASE_URL: ${{ secrets.JOBS_DATABASE_URL }}
           PIGGO_VAPID_PRIVATE_KEY: ${{ secrets.PIGGO_VAPID_PRIVATE_KEY }}
           PIGGO_VAPID_CONTACT: ${{ vars.PIGGO_VAPID_CONTACT }}
