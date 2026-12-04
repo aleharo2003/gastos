@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { AuthSession } from './auth-session';
@@ -150,6 +151,22 @@ describe('Paginación de Movimientos', () => {
     component.filters.tipo = 'cambio';
     await component.load();
     expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/test-space/movements?tipo=cambio');
+  });
+
+  it.each([
+    [403, 'No tenés permiso para anular movimientos en este espacio.'],
+    [404, 'El movimiento ya no está disponible. Actualizá la consulta para revisar su estado.'],
+  ])('conserva el movimiento y explica el error %s al anular', async (status, message) => {
+    vi.stubGlobal('confirm', vi.fn().mockReturnValue(true));
+    const transfer = { ...page(7, 1, null).items[0], tipo: 'transferencia' as const };
+    const request = vi.fn()
+      .mockResolvedValueOnce({ ...page(0, 0, null), items: [transfer] })
+      .mockRejectedValueOnce(new HttpErrorResponse({ status }));
+    const { component } = await setup(request);
+    await component.confirmVoid(transfer);
+    expect(component.voidError()).toBe(message);
+    expect(component.voidNotice()).toBe('');
+    expect(component.items()).toEqual([transfer]);
   });
 
   it('anula un cambio y lo muestra en el filtro de anulados', async () => {

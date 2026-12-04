@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, DestroyRef, effect, ElementRef, inject, input, OnInit, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CategoryCatalog, CategoryKind } from './category-catalog';
@@ -260,8 +261,13 @@ export class Movements implements OnInit {
     try {
       const path = `/api/spaces/${encodeURIComponent(this.space())}/movements/${row.tipo}/${encodeURIComponent(row.id)}/void`;
       await this.auth.accountRequest('POST', path);
-    } catch {
-      if (!this.destroy.destroyed) this.voidError.set('No pudimos anular el movimiento. Volvé a intentar.');
+    } catch (error) {
+      if (!this.destroy.destroyed) {
+        const status = error instanceof HttpErrorResponse ? error.status : 0;
+        this.voidError.set(status === 403 ? 'No tenés permiso para anular movimientos en este espacio.'
+          : status === 404 ? 'El movimiento ya no está disponible. Actualizá la consulta para revisar su estado.'
+          : 'No pudimos anular el movimiento. Volvé a intentar.');
+      }
       return;
     } finally {
       if (!this.destroy.destroyed) this.voiding.set(false);
