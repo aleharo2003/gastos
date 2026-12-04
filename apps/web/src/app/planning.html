@@ -102,6 +102,10 @@
                   }
                   <p>{{ categorySpending() ? 'Conversión pendiente: revisá la cotización o las monedas.' : 'Consumo pendiente de actualizar.' }}</p>
                 }
+                @if (item.totals?.length) {
+                  <button type="button" class="secondary" (click)="viewCategory(item.categoria)"
+                    [attr.aria-label]="'Ver movimientos de ' + categoryLabel(item.categoria)">Ver movimientos</button>
+                }
               </article>
             }
           </div>
@@ -115,6 +119,8 @@
                     @for (amount of row.amounts; track amount[0]) {
                       <span> · {{ amount[0] }} {{ money(amount[1]) }}</span>
                     }
+                    <button type="button" class="secondary" (click)="viewCategory(row.category)"
+                      [attr.aria-label]="'Ver movimientos de ' + row.label">Ver movimientos</button>
                   </li>
                 }
               </ul>

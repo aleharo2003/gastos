@@ -51,6 +51,10 @@ describe('Plan compartido y límites globales',()=>{
     expect(report).toContain('No hay un presupuesto guardado');
     expect(report).toContain('Gastos por categoría');
     expect(report).not.toContain('Gastos sin presupuesto');
+    const open = vi.fn();
+    c.openCategory.subscribe(open);
+    f.nativeElement.querySelector('.category-limits button[aria-label="Ver movimientos de Ocio"]').click();
+    expect(open).toHaveBeenCalledWith({ desde: '2020-03-01', hasta: '2020-03-31', categoria: 'ocio', moneda: '' });
   });
   it('actualiza el mes vigente al volver a la pestaña y conserva un mes histórico y el borrador', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });

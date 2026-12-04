@@ -19,6 +19,7 @@ export class Planning implements OnChanges {
   @Input() showCategoryAlerts = false;
   @Input() revision=0;
   @Output() configure=new EventEmitter<void>();
+  @Output() openCategory = new EventEmitter<{ desde: string; hasta: string; categoria: string; moneda: string }>();
   readonly saved=signal<PlanEnvelope|null>(null);
   readonly summary=signal<Summary|null>(null);
   readonly loading=signal(false);
@@ -185,6 +186,14 @@ export class Planning implements OnChanges {
     this.historicalLimits.set(null);
     this.categoryMonth.set(month === this.currentMonth() ? '' : month);
     void this.loadCategoryUsage();
+  }
+
+  viewCategory(category: string | null): void {
+    const report = this.categorySpending();
+    if (!report || this.hidden()) return;
+    this.openCategory.emit({
+      desde: report.desde, hasta: report.hasta, categoria: category ?? 'sin_categoria', moneda: '',
+    });
   }
 
   availableCategories() {
