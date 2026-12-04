@@ -228,7 +228,11 @@
         <button type="button" class="secondary" (click)="startAmountCorrection(installment)"
           [disabled]="saving() || paying() || detailLoading() || historyLoading() || draftDirty">Corregir importe</button>
       }
-      @if(installment.pendiente_ajuste){<p>Importe provisorio. Podés registrar el pago cuando se complete el ajuste del índice.</p>}
+      @if (installment.pendiente_ajuste) {
+        <p>Importe provisorio. Podés registrar el pago cuando se complete el ajuste del índice.</p>
+        <button type="button" class="secondary"
+          (click)="indexDetails.open = true; indicesOpen.set(true); indexHeading.focus()">Ir a índices de ajuste</button>
+      }
       @if(installment.estimado){<p>Esta cuota tiene un monto estimado. Revisalo en «Montos por confirmar» antes de pagar.</p>}
       @if(!correcting()&&installment.capital===undefined&&!installment.pendiente_ajuste&&installment.pagado==='0.00'&&installment.estado!=='no_aplica'){
         <button type="button" class="secondary" (click)="skipInstallment(installment)"
@@ -338,7 +342,7 @@
   @if(next()!==null){<button type="button" class="secondary" (click)="load(true)" [disabled]="loading()||saving()||paying()">Ver más deudas</button>}
   </details>
   <details class="commitment-panel" (toggle)="indicesOpen.set(indexDetails.open)" #indexDetails>
-    <summary>Índices de ajuste</summary>
+    <summary #indexHeading>Índices de ajuste</summary>
     @if (indicesOpen()) { <app-adjustment-indices [space]="space" (ratesSaved)="ratesChanged()" /> }
   </details>
   @if(moreAccounts){<button type="button" class="secondary" (click)="loadAccounts.emit()" [disabled]="accountsLoading||saving()||paying()">Cargar más cuentas</button>}
