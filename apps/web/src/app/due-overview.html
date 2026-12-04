@@ -12,7 +12,7 @@
   @if (selected(); as item) {
     @if (!hidden()) {
       <form class="card payment" (ngSubmit)="pay()" aria-labelledby="due-payment-title">
-        <h4 id="due-payment-title">Registrar pago · {{ item.nombre }}</h4>
+        <h4 #paymentTitle id="due-payment-title" tabindex="-1">Registrar pago · {{ item.nombre }}</h4>
         <p>{{ item.cuenta_id ? 'Gasto pendiente' : 'Cuota ' + item.numero }} · {{ item.moneda }} {{ amount(item.pendiente) }}</p>
         <fieldset [disabled]="saving() || uncertain()">
           @if (item.cuenta_id) {
@@ -80,7 +80,7 @@
                       } @else if (item.estimado) {
                         <small>Estimado</small>
                       } @else if (!hidden()) {
-                        <button type="button" (click)="startPayment(item)"
+                        <button type="button" #paymentButton (click)="startPayment(item, paymentButton)"
                           [disabled]="!!selected() || loading() || error()"
                           [attr.aria-label]="'Registrar pago de ' + item.nombre + (item.cuenta_id ? '' : ', cuota ' + item.numero)">Pagar</button>
                       }
