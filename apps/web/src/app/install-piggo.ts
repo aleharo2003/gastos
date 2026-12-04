@@ -35,6 +35,9 @@ export class InstallPiggo {
       || (/Macintosh/i.test(agent) && navigator.maxTouchPoints > 1);
     this.iosSafari.set(ios && /Safari/i.test(agent) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(agent));
     const returning = this.recordVisit(browser);
+    const androidChrome = /Android/i.test(agent) && /Chrome\//i.test(agent)
+      && !/EdgA|OPR|SamsungBrowser|; wv\)/i.test(agent);
+    this.showBrowserHelp.set(returning && androidChrome);
 
     const onPrompt = (event: Event) => {
       if (!returning || this.installed) return;
@@ -45,6 +48,7 @@ export class InstallPiggo {
     };
     const onInstalled = () => {
       this.installed = true;
+      this.iosSafari.set(false);
       this.clearPrompt();
       this.showBrowserHelp.set(false);
     };
