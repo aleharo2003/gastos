@@ -5,6 +5,12 @@ import { cents, money, rateUnits } from './money-reference';
 export type PaymentQuote = { fuente: 'referencia' | 'ultima_venta' | 'manual'; tasa?: string };
 export type SavedQuote = { tasa_pago?: string; fuente_tasa_pago?: string; importe_ars_pago?: string };
 
+export function manualPaymentRateError(quote?: PaymentQuote): string {
+  return quote?.fuente === 'manual' && rateUnits(quote.tasa ?? '') === null
+    ? 'Ingresá una cotización manual mayor que cero, con hasta cuatro decimales.'
+    : '';
+}
+
 export function estimatedArs(amount: string, rate: string): string | null {
   const units = rateUnits(rate);
   return units && /^\d+\.\d{2}$/.test(amount) ? money((cents(amount) * units + 5000n) / 10000n) : null;
@@ -24,7 +30,9 @@ export function estimatedArs(amount: string, rate: string): string | null {
     @if (source === 'manual') {
       <label [for]="fieldId + '-value'">Pesos por USD</label>
       <input [id]="fieldId + '-value'" [ngModelOptions]="{standalone:true}" [(ngModel)]="rate"
-        (ngModelChange)="emit()" inputmode="decimal" maxlength="13" [disabled]="disabled">
+        (ngModelChange)="emit()" inputmode="decimal" maxlength="13" [disabled]="disabled"
+        [attr.aria-describedby]="fieldId + '-help'">
+      <small [id]="fieldId + '-help'">Ingresá un valor mayor que cero, con hasta cuatro decimales.</small>
     }
   `,
 })
