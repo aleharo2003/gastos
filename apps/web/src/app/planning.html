@@ -14,6 +14,9 @@
         @if(limit(period);as item){
           <article class="limit-card" [class.exceeded]="item.progress?.exceeded" [class.warning]="item.progress?.warning && !item.progress?.exceeded">
             <h4>Límite {{ period }}</h4>
+            @if (period === 'mensual' && summary()?.mes; as current) {
+              <p>Consumo del mes <time [attr.datetime]="current">{{ current.split('-').reverse().join('/') }}</time></p>
+            }
             @if (period === 'semanal' && item.moneda === 'USD') {
               @if (weeklyLimitArs(); as amount) { <p>Tope semanal estimado en pesos · ARS {{ amount }}</p> }
             }
