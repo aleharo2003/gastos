@@ -30,7 +30,7 @@
       <fieldset class="recent-expenses">
         <legend>Elegí una categoría para guardar</legend>
         <div class="quick-expense-categories">
-          @for (choice of selectableCategories; track choice.id) {
+          @for (choice of quickCategories; track choice.id) {
             <button type="button" class="secondary" [disabled]="saving() || loading() || !quickAccountId || !quickAmount"
               (click)="saveQuick(choice)">{{ choice.label }}</button>
           }
