@@ -236,6 +236,10 @@
     <section aria-labelledby="inactive-accounts-title">
       <h4 id="inactive-accounts-title">Cuentas inactivas</h4>
       @if (inactiveLoading()) { <p role="status">Cargando cuentas inactivas…</p> }
+      @if (inactiveRetry() !== null) {
+        <p role="alert">No pudimos cargar las cuentas inactivas.</p>
+        <button type="button" class="secondary" (click)="loadInactive(inactiveRetry() === true)">Reintentar cuentas inactivas</button>
+      }
       <ul class="account-grid">
         @for (account of inactiveAccounts(); track account.id) {
           <li class="account-card">
@@ -265,10 +269,10 @@
               [attr.aria-label]="'Ver movimientos de ' + account.nombre">Ver movimientos</button>
           </li>
         } @empty {
-          @if (!inactiveLoading() && !error()) { <li>No hay cuentas inactivas.</li> }
+          @if (!inactiveLoading() && inactiveRetry() === null) { <li>No hay cuentas inactivas.</li> }
         }
       </ul>
-      @if (inactiveOffset() !== null && inactiveAccounts().length > 0) {
+      @if (inactiveOffset() !== null && inactiveAccounts().length > 0 && inactiveRetry() === null) {
         <button type="button" class="secondary" (click)="loadInactive(true)" [disabled]="inactiveLoading()">Ver más inactivas</button>
       }
     </section>

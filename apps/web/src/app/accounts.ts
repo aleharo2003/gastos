@@ -76,6 +76,7 @@ export class Accounts implements OnInit {
   readonly inactiveAccounts = signal<Account[]>([]);
   readonly inactiveOffset = signal<number | null>(0);
   readonly inactiveLoading = signal(false);
+  readonly inactiveRetry = signal<boolean | null>(null);
   readonly changingState = signal<string | null>(null);
   readonly expandedBalance = signal<string | null>(null);
   readonly balance = signal<AccountBalance | null>(null);
@@ -333,14 +334,14 @@ export class Accounts implements OnInit {
     const offset = more ? this.inactiveOffset() : 0;
     if (offset === null || this.inactiveLoading()) return;
     this.inactiveLoading.set(true);
-    this.error.set('');
+    this.inactiveRetry.set(null);
     try {
       const page = await this.auth.accountRequest<Page>('GET', `${this.path}?offset=${offset}&inactivas=true`);
       if (!this.alive) return;
       this.inactiveAccounts.update(rows => [...new Map((more ? [...rows, ...page.items] : page.items).map(row => [row.id, row])).values()]);
       this.inactiveOffset.set(page.next_offset);
     } catch {
-      if (this.alive) this.error.set('No pudimos cargar las cuentas inactivas.');
+      if (this.alive) this.inactiveRetry.set(more);
     } finally {
       if (this.alive) this.inactiveLoading.set(false);
     }
