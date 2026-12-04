@@ -104,7 +104,14 @@ describe('Deudas fijas',()=>{
     await c.openInstallmentMonth();
     f.detectChanges();
     expect(f.nativeElement.textContent).toContain(notice);
-    expect(f.nativeElement.textContent).toContain('No hay importes estimados por confirmar en este mes.');
+    expect(f.nativeElement.querySelector('.draft-review').textContent).toContain('Los gastos mensuales de monto fijo aparecen en los vencimientos');
+  });
+  it('explica dónde quedan las cuotas fijas cuando el contador de estimados está en cero', async () => {
+    const { f } = await setup();
+    const review = f.nativeElement.querySelector('.draft-review');
+    expect(review.textContent).toContain('Montos por confirmar · 0');
+    expect(review.textContent).toContain('Las de importe fijo aparecen directamente en los vencimientos.');
+    expect(review.textContent).toContain('seleccioná «Abrir mes»');
   });
   it('abre el mes y confirma solo los importes completados', async () => {
     const {f, c, request, quota} = await setup();
