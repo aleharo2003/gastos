@@ -295,8 +295,8 @@ def check_reminder_candidates(runtime_url, migration_url, jobs_url, email_jobs_u
         preferences(owner, canal='push', hora_local='00:00')
         keys = {'p256dh': 'B' + 'A' * 86, 'auth': 'A' * 22}
         endpoint = 'https://fcm.googleapis.com/fcm/send/weekly-ci'
-        def register(device):
-            body = DevicePush(device_id=device, subscription={'endpoint': endpoint, 'keys': keys})
+        def register(device, destination=endpoint):
+            body = DevicePush(device_id=device, subscription={'endpoint': destination, 'keys': keys})
             return run(lambda s,u,w: save_push(s,u,w,body))
 
         device = uuid4()
@@ -319,6 +319,37 @@ def check_reminder_candidates(runtime_url, migration_url, jobs_url, email_jobs_u
         preferences(owner, canal='push', hora_local='00:00')
         with jobs.begin() as connection:
             attempt, dest, public_key, auth = connection.execute(reserve_push).one()
+            payload = {'attempt': attempt, 'endpoint': dest, 'public_key': public_key, 'auth': auth}
+            assert connection.execute(resolve_push, payload | {'result': 'aceptado'}).scalar_one()
+            assert connection.execute(reserve_push).one_or_none() is None
+
+        renewed_endpoint = 'https://fcm.googleapis.com/fcm/send/weekly-ci-renewed'
+        register(device, renewed_endpoint)
+        with jobs.begin() as connection:
+            assert connection.execute(reserve_push).one_or_none() is None
+
+        # Dejamos la última entrega en el día argentino anterior, sin mover
+        # el reloj del runner ni contactar al proveedor de notificaciones.
+        with migrator.begin() as connection:
+            connection.execute(text("""
+                UPDATE public.suscripciones_push
+                SET fecha_aviso=(statement_timestamp() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date - 1
+                WHERE usuario_id=:owner AND espacio_id=:owner AND dispositivo_id=:device
+            """), {'owner': owner, 'device': device})
+
+        start = Barrier(2, timeout=10)
+
+        def reserve_concurrently():
+            with jobs.begin() as connection:
+                start.wait()
+                return connection.execute(reserve_push).one_or_none()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            attempts = [row for row in pool.map(lambda _: reserve_concurrently(), range(2)) if row is not None]
+        assert len(attempts) == 1
+        attempt, dest, public_key, auth = attempts[0]
+        assert dest == renewed_endpoint
+        with jobs.begin() as connection:
             payload = {'attempt': attempt, 'endpoint': dest, 'public_key': public_key, 'auth': auth}
             assert connection.execute(resolve_push, payload | {'result': 'aceptado'}).scalar_one()
             assert connection.execute(reserve_push).one_or_none() is None
