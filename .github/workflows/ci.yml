@@ -60,6 +60,15 @@ jobs:
           assert.equal(version.commit, process.env.GITHUB_SHA);
           NODE
 
+      - name: Adjuntar la compilación web al pull request
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: piggo-web-pr-${{ github.event.pull_request.number }}
+          path: apps/web/dist/gastos-web/browser/
+          if-no-files-found: error
+          retention-days: 7
+
   bff:
     name: BFF - pruebas, compilacion e imagen
     runs-on: ubuntu-24.04
