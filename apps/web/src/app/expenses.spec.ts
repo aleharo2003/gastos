@@ -44,6 +44,26 @@ describe('Gastos', () => {
     request.mockResolvedValue({...payload,espacio_id:'space',cuenta_id:'account'});await component.save();
     expect(request.mock.calls[2][2].id).toBe(payload.id);expect(component.items().length).toBe(1);
   });
+  it('marca un importe de carga rápida inválido antes de elegir una categoría', async () => {
+    const { fixture, component } = setup();
+    await fixture.whenStable();
+    component.openQuickEntry();
+    fixture.detectChanges();
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('#quick-expense-amount');
+    const category: HTMLButtonElement = fixture.nativeElement.querySelector('.quick-expense-categories button');
+    input.value = '0';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    expect(category.disabled).toBe(true);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    input.value = '24,50';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(category.disabled).toBe(false);
+    expect(input.hasAttribute('aria-invalid')).toBe(false);
+  });
+
   it('guarda la carga rápida y conserva el ID al reintentar', async () => {
     const { fixture, request, component } = setup();
     await fixture.whenStable();
