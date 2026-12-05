@@ -110,6 +110,7 @@ export class AuthSession {
     this.signingOut = false;
     try {
       const { data, error } = await this.client.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo } });
+      if (error?.name === 'AuthRetryableFetchError') return 'retry';
       if (error || !data.session) return 'check-email';
       this.acceptRegisteredSession(data.session);
       return 'signed-in';

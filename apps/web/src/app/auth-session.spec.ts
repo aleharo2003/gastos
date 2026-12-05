@@ -80,6 +80,20 @@ describe('AuthSession', () => {
     http.expectNone('/api/personal-space');
   });
 
+  it('permite reintentar un registro cuando falla el transporte de Supabase', async () => {
+    await initialize();
+    auth.signUp.mockResolvedValueOnce({
+      data: { session: null },
+      error: { name: 'AuthRetryableFetchError', status: 503, message: 'private detail' },
+    });
+    expect(await service.register('test@example.com', 'example-password', 'https://piggo.example/?registro=1')).toBe('retry');
+    expect(service.busy()).toBe(false);
+    expect(service.signedIn()).toBe(false);
+    http.expectNone('/api/me');
+    expect(await service.register('test@example.com', 'example-password', 'https://piggo.example/?registro=1')).toBe('signed-in');
+    await assertOnboarding();
+  });
+
   it('confirma el email y abre el espacio con la sesión verificada', async () => {
     await initialize();
     expect(await service.confirmRegistration('signed-token')).toBe(true);
