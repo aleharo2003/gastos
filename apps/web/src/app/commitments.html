@@ -293,7 +293,10 @@
     } @else if (!draftLoading() && !draftError()) {
       <p>No hay cuotas estimadas por confirmar. Cada mes se generan cuotas para los gastos mensuales activos. Las de importe fijo aparecen directamente en los vencimientos.</p>
       @if (!hidden()) {
-        <p>Para revisar un período, elegí el mes y seleccioná «Abrir mes». Si un gasto puntual debe repetirse, cargalo como gasto mensual.</p>
+        <p>Para revisar un período, elegí el mes y seleccioná «Abrir mes».</p>
+        <button type="button" class="secondary" (click)="addMonthlyExpense()" [disabled]="saving() || paying()">
+          Agregar un gasto mensual
+        </button>
       }
     }
     @if(draftError()){<p class="error" role="alert">{{ draftError() }}</p>}
