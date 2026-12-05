@@ -657,7 +657,7 @@ def correct_installment_amount(session, user, space, identifier, body):
         RETURNING version
     """), params).scalar_one_or_none()
     if saved is None:
-        raise HTTPException(409, 'No se puede corregir una cuota con pagos', headers=NO_STORE)
+        raise HTTPException(409, 'La cuota ya está pagada o el importe es menor a lo pagado', headers=NO_STORE)
     return {'id': str(identifier), 'importe': format(body.importe, '.2f'), 'version': saved}
 
 

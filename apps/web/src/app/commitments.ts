@@ -533,7 +533,7 @@ export class Commitments implements OnChanges{
 
   canCorrectAmount(debt: Commitment, item: Installment): boolean {
     return !debt.variable && !debt.indice_ajuste && !debt.sistema_amortizacion && item.capital === undefined &&
-      !item.estimado && !item.pendiente_ajuste && item.estado === 'pendiente' && item.pagado === '0.00';
+      !item.estimado && !item.pendiente_ajuste && (item.estado === 'pendiente' || item.estado === 'parcial');
   }
 
   startAmountCorrection(item: Installment): void {
@@ -559,6 +559,10 @@ export class Commitments implements OnChanges{
       this.error.set('Ingresá un importe mayor que cero, con hasta dos decimales.');
       return;
     }
+    if (cents(importe) < cents(item.pagado)) {
+      this.error.set('El nuevo importe debe ser igual o mayor a lo que ya pagaste.');
+      return;
+    }
     const context = this.context;
     this.error.set('');
     this.notice.set('');
@@ -569,7 +573,7 @@ export class Commitments implements OnChanges{
     } catch (error) {
       if (this.alive && context === this.context) {
         this.error.set(error instanceof HttpErrorResponse && error.status === 409
-          ? 'La cuota cambió o ya tiene pagos. Cancelá la corrección y actualizá las cuotas.'
+          ? 'La cuota cambió, ya se pagó por completo o el nuevo importe es menor a lo pagado. Actualizá las cuotas para revisar.'
           : 'No pudimos confirmar la corrección. Podés reintentar con el mismo importe.');
       }
       return;
