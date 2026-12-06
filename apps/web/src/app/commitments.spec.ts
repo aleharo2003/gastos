@@ -132,7 +132,7 @@ describe('Deudas fijas',()=>{
     const second = { ...first, id: 'water', nombre: 'Agua' };
     let confirmed = false;
     request.mockImplementation(async (_method: string, path: string) => {
-      if (path.includes('/installment-months/open')) return { mes: '2026-12', creadas: 2 };
+      if (path.includes('/installment-months/open')) return { mes: '2026-12', creadas: 3, estimadas: 2 };
       if (path.includes('/installment-confirmations')) {
         confirmed = true;
         return { confirmadas: [first.id] };
@@ -146,6 +146,7 @@ describe('Deudas fijas',()=>{
     f.detectChanges();
     expect(request).toHaveBeenCalledWith('POST', '/api/spaces/s/installment-months/open?month=2026-12');
     expect(request).toHaveBeenCalledWith('GET', '/api/spaces/s/installment-drafts?offset=0&month=2026-12');
+    expect(c.notice()).toContain('1 con importe definido y 2 por confirmar.');
     expect(c.draftValues[first.id].amount).toBe('');
     expect(c.draftValues[second.id].amount).toBe('');
     const firstButton = f.nativeElement.querySelector('button[aria-label="Usar estimado de Luz"]');

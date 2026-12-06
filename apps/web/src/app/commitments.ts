@@ -217,7 +217,7 @@ export class Commitments implements OnChanges{
     this.saving.set(true);
     this.monthError.set('');
     this.notice.set('');
-    let result: { mes: string; creadas: number; hay_recurrentes?: boolean };
+    let result: { mes: string; creadas: number; estimadas?: number; hay_recurrentes?: boolean };
     try {
       result = await this.auth.accountRequest('POST', this.path + '/installment-months/open?month=' + encodeURIComponent(month));
     } catch (error) {
@@ -234,7 +234,9 @@ export class Commitments implements OnChanges{
     this.draftOffset = 0;
     this.draftNext.set(null);
     if (result.creadas) {
-      this.notice.set(`Mes preparado con ${result.creadas} cuotas nuevas.`);
+      const breakdown = result.estimadas === undefined ? '' :
+        ` ${result.creadas - result.estimadas} con importe definido y ${result.estimadas} por confirmar.`;
+      this.notice.set(`Mes preparado con ${result.creadas} cuotas nuevas.${breakdown}`);
     } else if (result.hay_recurrentes === false) {
       this.notice.set('No hay gastos mensuales activos que comiencen en este mes o antes.');
     } else if (result.hay_recurrentes) {
