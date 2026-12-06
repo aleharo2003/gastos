@@ -5,7 +5,7 @@ from pathlib import Path
 
 import psycopg
 
-from generate_month import generate, verify_jobs_role
+from generate_month import JobsRoleError, generate, verify_jobs_role
 from mark_overdue import mark_overdue
 from refresh_usd_reference import MarketRefreshError, refresh
 
@@ -47,7 +47,7 @@ def run_tasks(tasks, summary_path=None):
             count = task()
             result = f'OK ({count})'
             print(f'{label}: {result}', flush=True)
-        except (MarketRefreshError, DailyCheckError) as error:
+        except (MarketRefreshError, DailyCheckError, JobsRoleError) as error:
             failed = True
             result = f'Falló. {error}'
             print(f'::error::{label}: {result}', flush=True)

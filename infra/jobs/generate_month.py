@@ -4,13 +4,17 @@ import sys
 import psycopg
 
 
+class JobsRoleError(RuntimeError):
+    pass
+
+
 def verify_jobs_role(cursor):
     cursor.execute("""SELECT session_user,current_user,rolsuper,rolbypassrls,rolcreatedb,
         rolcreaterole,rolreplication,rolinherit,
         (SELECT count(*) FROM pg_auth_members WHERE member=r.oid)
         FROM pg_roles r WHERE rolname=current_user""")
     if cursor.fetchone()!=('app_jobs','app_jobs',False,False,False,False,False,False,0):
-        raise RuntimeError('La conexion no cumple el contrato de app_jobs.')
+        raise JobsRoleError('La conexión debe usar el rol dedicado app_jobs sin permisos administrativos.')
 
 
 def run_jobs_count(query, connector=psycopg.connect):
