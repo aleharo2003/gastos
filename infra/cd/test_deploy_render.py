@@ -268,11 +268,52 @@ class PublicVerificationTests(unittest.TestCase):
         self.assertEqual([c.args[0].split(".com")[-1] for c in send.call_args_list], ["/health", "/version", "/api/hello"])
         self.assertEqual(send.call_args_list[-1].kwargs["headers"]["Origin"], FRONTEND)
 
-    def test_web_requires_expected_version_angular_html_and_local_javascript(self):
-        responses = [response({"commit": COMMIT}), response(headers={"content-type": "text/html; charset=utf-8"}, body=b'<html><app-root></app-root><script type="module" src="main-test.js"></script></html>'), response(headers={"content-type": "text/javascript; charset=utf-8"}, body=b"console.log('app');")]
+    def test_web_verifies_version_angular_and_installation_resources(self):
+        responses = [
+            response({"commit": COMMIT}),
+            response(headers={"content-type": "text/html; charset=utf-8"}, body=(
+                b'<link rel="manifest" href="manifest.json"><app-root></app-root>'
+                b'<script type="module" src="main-test.js"></script>'
+            )),
+            response(headers={"content-type": "text/javascript; charset=utf-8"}, body=b"console.log('app');"),
+            response({"display": "standalone", "icons": [{"src": "brand/icon.png"}]},
+                     headers={"content-type": "application/json"}),
+            response(headers={"content-type": "image/png"}, body=b"\x89PNG\r\n\x1a\n"),
+            response(headers={"content-type": "application/javascript"}, body=b"self.addEventListener('install', () => {});"),
+        ]
         with patch.object(cd, "request", side_effect=responses) as send:
             cd.verify_public(configuration()["services"][2], COMMIT, FRONTEND)
-        self.assertEqual(send.call_args_list[-1].args[0], FRONTEND + "/main-test.js")
+        self.assertEqual([c.args[0] for c in send.call_args_list], [
+            FRONTEND + path for path in (
+                "/version.json", "/", "/main-test.js", "/manifest.json", "/brand/icon.png", "/piggo-sw.js",
+            )
+        ])
+
+    def test_pwa_rejects_binary_manifest_and_spa_html_for_installation_assets(self):
+        data = {"display": "standalone", "icons": [{"src": "brand/icon.png"}]}
+        manifest = response(data, headers={"content-type": "application/json"})
+        image = response(headers={"content-type": "image/png"}, body=b"\x89PNG\r\n\x1a\n")
+        page = response(headers={"content-type": "text/html"}, body=b"<app-root></app-root>")
+        cases = [
+            ([response(data, headers={"content-type": "binary/octet-stream"})], "manifest.json"),
+            ([manifest, page], "icon.png"),
+            ([manifest, image, page], "piggo-sw.js"),
+        ]
+        for fixture, asset in cases:
+            with self.subTest(asset=asset), patch.object(cd, "request", side_effect=fixture), \
+                    patch.object(cd.time, "monotonic", side_effect=[0] * len(fixture) + [181]):
+                with self.assertRaisesRegex(cd.DeployError, asset):
+                    cd.verify_pwa(FRONTEND, "manifest.json")
+
+    def test_pwa_does_not_fetch_a_manifest_or_icon_from_another_origin(self):
+        with patch.object(cd, "request") as send, self.assertRaisesRegex(cd.DeployError, "manifiesto del sitio"):
+            cd.verify_pwa(FRONTEND, "https://other.test/manifest.json")
+        send.assert_not_called()
+        manifest = response({"display": "standalone", "icons": [{"src": "https://other.test/icon.png"}]},
+                            headers={"content-type": "application/json"})
+        with patch.object(cd, "request", return_value=manifest) as send, self.assertRaisesRegex(cd.DeployError, "iconos del sitio"):
+            cd.verify_pwa(FRONTEND, "manifest.json")
+        self.assertEqual(send.call_count, 1)
 
     def test_web_rejects_stale_version_non_angular_html_and_non_javascript_asset(self):
         good_html = response(headers={"content-type": "text/html"}, body=b'<app-root></app-root><script type="module" src="main.js"></script>')

@@ -85,7 +85,7 @@ Después de cada despliegue se comprueba la respuesta pública:
 |---|---|
 | API | `/health` correcto y `/version` con el SHA solicitado. |
 | BFF | Salud, versión y `/api/hello` con el mensaje esperado; CORS permite el origen exacto de Angular. |
-| Angular | `/version.json` con el mismo SHA, HTML de la aplicación y un módulo JavaScript accesible. |
+| Angular | `/version.json` con el mismo SHA, HTML de la aplicación, módulo JavaScript, manifiesto en modo independiente, iconos PNG y service worker con el tipo de contenido esperado. |
 
 Las comprobaciones HTTP no ejecutan Angular en un navegador. La prueba del botón y la prueba desde un celular siguen siendo verificaciones de la experiencia de uso. Tampoco se considera comprobado el primer acceso después del reposo por haber pasado el despliegue.
 
