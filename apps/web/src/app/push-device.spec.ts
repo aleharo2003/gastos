@@ -10,7 +10,7 @@ describe('Dispositivo push', () => {
     localStorage.clear();
   });
 
-  it('permite volver a comprobar el permiso bloqueado, activar y registrar la baja', async () => {
+  it.each([false, true])('permite recuperar y dar de baja el dispositivo con registro previo %s', async (active) => {
     const keys = { p256dh: 'B' + 'A'.repeat(86), auth: 'A'.repeat(22) };
     const endpoint = 'https://fcm.googleapis.com/fcm/send/test';
     const subscription = { toJSON: () => ({ endpoint, keys }), unsubscribe: vi.fn().mockResolvedValue(true) };
@@ -26,8 +26,8 @@ describe('Dispositivo push', () => {
     const notification = { permission: 'denied' };
     vi.stubGlobal('Notification', notification);
     vi.stubGlobal('PushManager', function PushManager() {});
-    const inactive = { active: false, public_key: keys.p256dh };
-    const request = vi.fn().mockResolvedValueOnce(inactive).mockResolvedValueOnce(inactive)
+    const state = { active, public_key: keys.p256dh };
+    const request = vi.fn().mockResolvedValueOnce(state).mockResolvedValueOnce(state)
       .mockResolvedValueOnce({ active: true }).mockResolvedValueOnce({ active: false });
     try {
       TestBed.configureTestingModule({
@@ -44,11 +44,13 @@ describe('Dispositivo push', () => {
       expect(screen.textContent).not.toContain('Activar en este dispositivo');
       expect(pushManager.subscribe).not.toHaveBeenCalled();
       notification.permission = 'granted';
-      screen.querySelector('button')!.click();
+      Array.from(screen.querySelectorAll('button'))
+        .find(button => button.textContent.includes('Volver a comprobar'))!.click();
 
       await vi.waitFor(() => {
         fixture.detectChanges();
-        expect(screen.textContent).toContain('Activar en este dispositivo');
+        expect(screen.textContent).toContain(active ? 'Reactivar en este dispositivo' : 'Activar en este dispositivo');
+        if (active) expect(screen.textContent).toContain('El navegador perdió la suscripción push');
       });
       expect(pushManager.subscribe).not.toHaveBeenCalled();
       screen.querySelector('button')!.click();
