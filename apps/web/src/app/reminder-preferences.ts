@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, Input, OnChanges, output, signal, SimpleChanges } from '@angular/core';
+import { Component, computed, DestroyRef, inject, Input, OnChanges, output, signal, SimpleChanges } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { PushDevice } from './push-device';
 import { AuthSession } from './auth-session';
@@ -29,7 +29,8 @@ export class ReminderPreferences implements OnChanges {
   private generation = 0;
 
   protected readonly weekdays = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-  protected readonly savedChannel = signal<Preferences['canal'] | null>(null);
+  private readonly saved = signal<Preferences | null>(null);
+  protected readonly savedChannel = computed(() => this.saved()?.canal ?? null);
   protected draft: Preferences | null = null;
   protected readonly loading = signal(false);
   protected readonly saving = signal(false);
@@ -40,7 +41,7 @@ export class ReminderPreferences implements OnChanges {
     if (changes['space']) {
       this.generation++;
       this.draft = null;
-      this.savedChannel.set(null);
+      this.saved.set(null);
       this.loading.set(false);
       this.saving.set(false);
       this.error.set('');
@@ -66,13 +67,26 @@ export class ReminderPreferences implements OnChanges {
       const data = await this.auth.accountRequest<Preferences>('GET', this.path);
       if (this.current(generation)) {
         this.draft = { ...data };
-        this.savedChannel.set(data.canal);
+        this.saved.set(data);
       }
     } catch {
       if (this.current(generation)) this.error.set('No pudimos cargar tus preferencias.');
     } finally {
       if (this.current(generation)) this.loading.set(false);
     }
+  }
+
+  protected get hasChanges(): boolean {
+    const saved = this.saved();
+    return !!this.draft && !!saved && JSON.stringify(this.draft) !== JSON.stringify(saved);
+  }
+
+  protected discardChanges(): void {
+    const saved = this.saved();
+    if (!saved || this.saving()) return;
+    this.draft = { ...saved };
+    this.error.set('');
+    this.notice.set('');
   }
 
   protected clearSavedNotice(): void {
@@ -95,7 +109,7 @@ export class ReminderPreferences implements OnChanges {
       const data = await this.auth.accountRequest<Preferences>('POST', this.path, { ...this.draft });
       if (!this.current(generation)) return;
       this.draft = { ...data };
-      this.savedChannel.set(data.canal);
+      this.saved.set(data);
       this.notice.set('Preferencias guardadas.');
       this.changed.emit();
     } catch {
