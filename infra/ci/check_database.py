@@ -17,6 +17,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "infra/postgres"))
 sys.path.insert(0, str(ROOT / "apps/api"))
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'jobs'))
+from process_daily import DAILY_FUNCTIONS, check_permissions
+
 from local_roles import LocalDatabase, LocalError
 from check_migration_runner import check_migration_runner
 from check_transaction_context import check_transaction_context
@@ -314,6 +317,10 @@ def check_database(fixture):
         with engines[MIGRATOR].begin() as connection:
             connection.exec_driver_sql((ROOT/'infra/postgres/grant-jobs.sql').read_text(encoding='utf8'))
         jobs_url=urls[RUNTIME].set(username='app_jobs',password=jobs_password)
+        jobs_dsn = jobs_url.set(drivername='postgresql').render_as_string(hide_password=False)
+        if check_permissions(jobs_dsn) != len(DAILY_FUNCTIONS):
+            raise CheckError("El diagnóstico diario no verificó todas las funciones del rol app_jobs.")
+        step("Permisos del proceso diario verificados en PostgreSQL desechable.")
         check_recurrences(urls[RUNTIME],urls[MIGRATOR],jobs_url)
         check_variable_commitments(urls[RUNTIME],urls[MIGRATOR],jobs_url)
         check_adjustment_indices(urls[RUNTIME], urls[MIGRATOR])

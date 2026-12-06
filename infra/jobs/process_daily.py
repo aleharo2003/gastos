@@ -21,8 +21,9 @@ class DailyCheckError(RuntimeError):
     pass
 
 
-def check_permissions():
-    dsn = os.environ.get('JOBS_DATABASE_URL', '')
+def check_permissions(dsn=None):
+    if dsn is None:
+        dsn = os.environ.get('JOBS_DATABASE_URL', '')
     if not dsn:
         raise DailyCheckError('Falta configurar JOBS_DATABASE_URL.')
     with psycopg.connect(dsn, connect_timeout=10) as connection, connection.cursor() as cursor:
