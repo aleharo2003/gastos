@@ -17,7 +17,8 @@ describe('InstallPiggo', () => {
     const firstVisit = TestBed.createComponent(InstallPiggo);
     const firstOffer = offer();
     window.dispatchEvent(firstOffer);
-    expect(firstOffer.defaultPrevented).toBe(false);
+    expect(firstOffer.defaultPrevented).toBe(true);
+    expect(prompt).not.toHaveBeenCalled();
     firstVisit.detectChanges();
     expect(firstVisit.nativeElement.querySelector('button')).toBeNull();
     expect(localStorage.getItem(visitKey)).toBe('1');

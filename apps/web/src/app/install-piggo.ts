@@ -43,8 +43,8 @@ export class InstallPiggo {
     this.showBrowserHelp.set(returning && androidChrome);
 
     const onPrompt = (event: Event) => {
-      if (!returning || this.installed) return;
       event.preventDefault();
+      if (!returning || this.installed) return;
       this.showBrowserHelp.set(false);
       this.suggestSafari.set(false);
       this.deferredPrompt = event as InstallPrompt;
