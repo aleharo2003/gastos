@@ -14,6 +14,7 @@ const visitCountKey = 'piggo.install.visits';
 export class InstallPiggo {
   protected readonly canInstall = signal(false);
   protected readonly iosSafari = signal(false);
+  protected readonly suggestSafari = signal(false);
   protected readonly showInstructions = signal(false);
   protected readonly showBrowserHelp = signal(false);
   private deferredPrompt: InstallPrompt | null = null;
@@ -33,7 +34,9 @@ export class InstallPiggo {
     const agent = navigator.userAgent;
     const ios = /iPhone|iPad|iPod/i.test(agent)
       || (/Macintosh/i.test(agent) && navigator.maxTouchPoints > 1);
-    this.iosSafari.set(ios && /Safari/i.test(agent) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(agent));
+    const safari = /Safari/i.test(agent) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(agent);
+    this.iosSafari.set(ios && safari);
+    this.suggestSafari.set(ios && !safari);
     const returning = this.recordVisit(browser);
     const androidChrome = /Android/i.test(agent) && /Chrome\//i.test(agent)
       && !/EdgA|OPR|SamsungBrowser|; wv\)/i.test(agent);
@@ -43,12 +46,14 @@ export class InstallPiggo {
       if (!returning || this.installed) return;
       event.preventDefault();
       this.showBrowserHelp.set(false);
+      this.suggestSafari.set(false);
       this.deferredPrompt = event as InstallPrompt;
       this.canInstall.set(true);
     };
     const onInstalled = () => {
       this.installed = true;
       this.iosSafari.set(false);
+      this.suggestSafari.set(false);
       this.clearPrompt();
       this.showBrowserHelp.set(false);
     };

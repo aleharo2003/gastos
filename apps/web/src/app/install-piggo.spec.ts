@@ -70,6 +70,15 @@ describe('InstallPiggo', () => {
     expect(returning.nativeElement.querySelector('section')).toBeNull();
   });
 
+  it('ofrece continuar en Safari si se abrió Piggo desde el navegador integrado de iOS', () => {
+    vi.spyOn(window.navigator, 'userAgent', 'get')
+      .mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148');
+    const fixture = TestBed.createComponent(InstallPiggo);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('abrí esta página en Safari');
+    expect(fixture.nativeElement.querySelector('button')).toBeNull();
+  });
+
   it('shows the steps for adding Piggo to the home screen in Safari on iOS', () => {
     vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone) Version/17.0 Safari/604.1');
     const fixture = TestBed.createComponent(InstallPiggo);
