@@ -43,9 +43,7 @@ jobs:
       - name: Verificar el archivo cifrado antes de publicarlo
         env:
           PIGGO_BACKUP_KEY: ${{ secrets.PIGGO_BACKUP_KEY }}
-        run: |
-          python infra/jobs/backup_space.py verify "$RUNNER_TEMP/piggo-backup.enc"
-          printf '%s\n' 'La copia cifrada se puede descifrar y su formato es válido.' >> "$GITHUB_STEP_SUMMARY"
+        run: python infra/jobs/backup_space.py verify "$RUNNER_TEMP/piggo-backup.enc"
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

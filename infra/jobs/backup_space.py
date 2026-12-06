@@ -170,8 +170,15 @@ def main(args: list[str]) -> None:
         with path.open('xb') as output:
             output.write(archive)
     elif mode == 'verify':
-        validate_archive(read_archive(path, key))
-        print('OK: archivo cifrado legible y formato de respaldo válido.')
+        archive = validate_archive(read_archive(path, key))
+        message = (
+            f"Respaldo verificado. Revisiones: {', '.join(archive['revisions'])}. "
+            f"Tablas: {len(archive['tables'])}."
+        )
+        print(message)
+        if summary_path := os.environ.get('GITHUB_STEP_SUMMARY'):
+            with Path(summary_path).open('a', encoding='utf-8') as summary:
+                summary.write(message + '\n')
     elif mode == 'restore':
         from psycopg.conninfo import conninfo_to_dict
         dsn = os.environ['PIGGO_RESTORE_DATABASE_URL']
