@@ -8,7 +8,7 @@ import { AnomalyCancelled, confirmAnomaly } from './confirm-anomaly';
 import type { SavedQuote } from './payment-quote';
 import { AuthSession } from './auth-session';
 import { ExpenseTotals } from './expense-totals';
-import { watchLocalMonth } from './installment-date';
+import { installmentLocalDate as today, watchLocalMonth } from './installment-date';
 import { Receipts } from './receipts';
 import { SimilarExpenses } from './similar-expenses';
 import { cents } from './money-reference';
@@ -31,10 +31,6 @@ export function normalizeAmount(value: string): string | null {
 export function showAmount(value: string): string {
   const [whole, fraction] = value.split('.');
   return whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + fraction;
-}
-function today() {
-  const date = new Date();
-  return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
 }
 @Component({ selector: 'app-expenses', imports: [ExpenseTrend, FormsModule, Receipts, SimilarExpenses, ExpenseTotals], templateUrl: './expenses.html', styleUrl: './expenses.css' })
 export class Expenses implements OnInit {
