@@ -46,6 +46,8 @@ jobs:
         run: npm test -- --watch=false
       - name: Comprobar contraste y recursos aprobados de Piggo
         run: npm run test:brand
+      - name: Probar los avisos del service worker
+        run: node --test scripts/piggo-sw.test.mjs
       - name: Compilar
         run: npm run build
       - name: Compilar para el entorno remoto de prueba
