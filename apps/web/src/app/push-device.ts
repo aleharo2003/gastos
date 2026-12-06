@@ -12,7 +12,9 @@ const permissionBlocked = 'El navegador bloqueó las notificaciones. Podés camb
     @if (status()) { <p role="status">{{ status() }}</p> }
     @if (error()) { <p role="alert">{{ error() }}</p> }
     @if (canSubscribe()) {
-      <button type="button" [disabled]="busy()" (click)="activate()">Activar en este dispositivo</button>
+      <button type="button" [disabled]="busy()" (click)="activate()">
+        {{ registered() ? 'Reactivar en este dispositivo' : 'Activar en este dispositivo' }}
+      </button>
     }
     @if (registered()) {
       <button class="secondary" type="button" [disabled]="busy()" (click)="deactivate()">Desactivar en este dispositivo</button>
@@ -94,6 +96,7 @@ export class PushDevice implements OnChanges {
       else if (state.active && subscription) this.status.set('Dispositivo registrado para notificaciones push.');
       else if (!this.key) this.status.set('La activación push todavía no está disponible en este ambiente.');
       else if (!registration?.active) this.error.set('Piggo todavía está preparando el dispositivo. Volvé a comprobar.');
+      else if (state.active) this.status.set('El navegador perdió la suscripción push. Reactivala para seguir recibiendo avisos.');
     } catch {
       if (this.current(generation)) this.error.set('No pudimos comprobar las notificaciones de este dispositivo.');
     } finally { if (this.current(generation)) this.busy.set(false); }
