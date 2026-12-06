@@ -129,6 +129,10 @@
           @if (total.borradores) { <p class="estimated-note">{{ total.borradores }} por confirmar · {{ monthAmount(total.moneda, total.estimado ?? '0.00') }} estimados</p> }
         </div>
       } @empty { <p class="month-empty">No hay cuotas con vencimiento en este mes.</p> }
+      @if (!hidden() && monthDraftCount() > 0 && draftMonth() !== appliedMonth()) {
+        <button type="button" class="secondary" (click)="reviewVisibleMonth()"
+          [disabled]="saving() || paying() || monthLoading() || draftLoading()">Revisar estimados de este mes</button>
+      }
       @if (monthItems().length) {
         <div class="month-ledger">
           <table role="table" aria-label="Cuotas del mes por concepto">

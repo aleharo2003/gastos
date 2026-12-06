@@ -125,6 +125,25 @@ describe('Deudas fijas',()=>{
     expect(request).not.toHaveBeenCalled();
   });
 
+  it('revisa estimados del mes consultado sin generar cuotas', async () => {
+    const { f, c, request } = await setup();
+    c.month = '2026-11';
+    request.mockResolvedValueOnce({ mes: '2026-11', items: [], next_offset: null, totales: [
+      { moneda: 'ARS', total: '0.00', cuotas: 1, cuotas_pagadas: 0, pagado: '0.00',
+        pendiente: '0.00', vencido: '0.00', borradores: 1, estimado: '100.00' },
+    ] });
+    await c.loadMonth();
+    c.month = '2026-12';
+    f.detectChanges();
+    const button = Array.from<HTMLButtonElement>(f.nativeElement.querySelectorAll('button'))
+      .find(element => element.textContent.includes('Revisar estimados de este mes'))!;
+    request.mockClear();
+    button.click();
+    await f.whenStable();
+    expect(request.mock.calls).toEqual([['GET', '/api/spaces/s/installment-drafts?offset=0&month=2026-11']]);
+    expect(c.draftMonth()).toBe('2026-11');
+  });
+
   it('abre el mes y confirma solo los importes completados', async () => {
     const {f, c, request, quota} = await setup();
     c.month = '2026-12';
