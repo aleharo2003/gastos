@@ -39,19 +39,7 @@ self.addEventListener('push', (event) => {
 async function openToday() {
   const target = new URL(self.registration.scope);
   target.searchParams.set('vista', 'hoy');
-  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  const existing = windows.find(client => {
-    const url = new URL(client.url);
-    return url.origin === target.origin && url.pathname === target.pathname;
-  });
-  if (existing) {
-    try {
-      const navigated = await existing.navigate(target.href);
-      if (navigated) return navigated.focus();
-    } catch {
-      // El navegador puede cerrar la ventana mientras se procesa el toque.
-    }
-  }
+  // Abrir Hoy sin recargar una pestaña donde puede haber un formulario en edición.
   return self.clients.openWindow(target.href);
 }
 
