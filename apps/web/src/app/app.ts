@@ -5,6 +5,12 @@ import { Accounts } from './accounts';
 import { AuthSession } from './auth-session';
 import { InstallPiggo } from './install-piggo';
 
+const passwordResetErrors = {
+  'same-password': 'Elegí una contraseña distinta de la anterior.',
+  'weak-password': 'Elegí una contraseña más fuerte. Podés combinar más caracteres, números y símbolos.',
+  retry: 'No pudimos cambiar la contraseña. Revisá la conexión o probá otra contraseña.',
+};
+
 @Component({
   selector: 'app-root', imports: [FormsModule, Accounts, InstallPiggo],
   templateUrl: './app.html', styleUrl: './app.css',
@@ -97,7 +103,7 @@ export class App implements OnInit {
         this.startRecovery();
         this.recoveryError = 'El enlace venció o ya se usó. Pedí uno nuevo.';
       } else {
-        this.recoveryError = 'No pudimos cambiar la contraseña. Revisá la conexión o probá otra contraseña.';
+        this.recoveryError = passwordResetErrors[result];
       }
     } finally { this.recoveryBusy = false; }
   }

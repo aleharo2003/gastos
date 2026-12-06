@@ -180,6 +180,29 @@ describe('AuthSession', () => {
     expect(recoveryAuth.verifyOtp).toHaveBeenLastCalledWith({ type: 'recovery', token_hash: 'next-hash' });
   });
 
+  it('distingue contraseñas rechazadas y permite elegir otra sin volver a consumir el enlace', async () => {
+    await initialize();
+    recoveryAuth.updateUser
+      .mockResolvedValueOnce({ error: { code: 'same_password', status: 422 } })
+      .mockResolvedValueOnce({ error: { code: 'weak_password', status: 422 } });
+    expect(await service.resetPassword('test-hash', 'previous-password')).toBe('same-password');
+    expect(await service.resetPassword('test-hash', 'weak-test-password')).toBe('weak-password');
+    expect(recoveryAuth.signOut).not.toHaveBeenCalled();
+    expect(await service.resetPassword('test-hash', 'new-test-password')).toBe('updated');
+    expect(recoveryAuth.verifyOtp).toHaveBeenCalledOnce();
+    expect(recoveryAuth.signOut).toHaveBeenCalledOnce();
+    expect(service.signedIn()).toBe(false);
+  });
+
+  it('pide un enlace nuevo si el proveedor indica que venció', async () => {
+    await initialize();
+    recoveryAuth.verifyOtp.mockResolvedValueOnce({
+      data: { session: null }, error: { code: 'otp_expired', status: 401 },
+    });
+    expect(await service.resetPassword('expired-hash', 'test-password')).toBe('expired');
+    expect(recoveryAuth.updateUser).not.toHaveBeenCalled();
+  });
+
   it('crea espacio con token y permite repetir sin duplicados de UI', async () => {
     await initialize(); await service.login('test@example.com', 'password');
     http.expectOne('/api/me').flush({ usuario_id: 'user-1' }); await Promise.resolve();

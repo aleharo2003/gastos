@@ -4,6 +4,8 @@ import { firstValueFrom, fromEvent, takeUntil } from 'rxjs';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { environment } from '../environments/environment';
 
+type PasswordResetResult = 'updated' | 'expired' | 'retry' | 'same-password' | 'weak-password';
+
 export const AUTH_CLIENT_FACTORY = new InjectionToken<(url: string, key: string, storageKey: string, persistSession?: boolean) => Promise<SupabaseClient>>('AUTH_CLIENT_FACTORY', {
   providedIn: 'root', factory: () => async (url, key, storageKey, persistSession = true) => {
     const { createClient } = await import('@supabase/supabase-js');
@@ -43,14 +45,15 @@ export class AuthSession {
     await this.client?.auth.resetPasswordForEmail(email.trim(), { redirectTo }).catch(() => undefined);
   }
 
-  async resetPassword(token: string, password: string): Promise<'updated' | 'expired' | 'retry'> {
+  async resetPassword(token: string, password: string): Promise<PasswordResetResult> {
     try {
       if (!this.recoveryClient) {
         const client = await this.recoveryFactory?.();
         if (!client) return 'retry';
         const { data, error } = await client.auth.verifyOtp({ type: 'recovery', token_hash: token });
         if (error || !data.session) {
-          return error?.status === 400 || error?.status === 403 || error?.status === 422 ? 'expired' : 'retry';
+          return error?.code === 'otp_expired' || error?.status === 400 ||
+            error?.status === 403 || error?.status === 422 ? 'expired' : 'retry';
         }
         this.recoveryClient = client;
       }
@@ -61,6 +64,8 @@ export class AuthSession {
           await this.endPasswordRecovery();
           return 'expired';
         }
+        if (error.code === 'same_password') return 'same-password';
+        if (error.code === 'weak_password') return 'weak-password';
         return 'retry';
       }
       await this.endPasswordRecovery();
