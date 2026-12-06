@@ -4,7 +4,7 @@
   @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
   @if (undoable() && !quickOpen()) {
     <button type="button" class="secondary" (click)="undoSave()"
-      [disabled]="saving() || loading() || !!editing">Deshacer registro</button>
+      [disabled]="saving() || !!editing">Deshacer registro</button>
   }
   @if(lastSaved()){<button type="button" class="secondary" (click)="openReceipts(lastSaved())">Adjuntar comprobante al gasto guardado</button>}
   @if(receiptOutsideList()){

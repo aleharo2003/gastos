@@ -19,7 +19,7 @@
   <div class="workspace-panel" role="status">
     {{ expenses?.notice() }}
     @if (expenses?.undoable()) {
-      <button type="button" class="secondary" [disabled]="expenses?.saving() || expenses?.loading()"
+      <button type="button" class="secondary" [disabled]="expenses?.saving() || !!expenses?.editing"
         (click)="undoQuickExpense()">Deshacer registro</button>
     }
   </div>
