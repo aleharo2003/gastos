@@ -40,6 +40,11 @@ complementa la descarga CSV desde Piggo.
    habilita el horario. Un fallo al enviar el aviso queda registrado
    como un job fallido en GitHub Actions.
 
+En la ejecución manual, elegí `verify` para generar la copia cifrada y
+verificarla dentro del runner. Ese modo no publica un archivo, no aplica
+retención y deja el resultado en el resumen de Actions. Usá `publish`
+para descargar una copia y ensayar la restauración.
+
 ## Recuperar una copia
 
 Descargar el artefacto y extraer `piggo-backup.enc`. Con la clave disponible
