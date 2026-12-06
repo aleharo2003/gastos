@@ -1,7 +1,9 @@
 """Prueba el rol habilitado, el archivo cifrado y su restauración en Supabase desechable."""
 from decimal import Decimal
 import json
+import os
 from pathlib import Path
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from uuid import uuid4
@@ -69,6 +71,12 @@ def check_backup(migration_url, password, grant_path):
         data = read_archive(path, key)
         assert data == payload
         assert validate_archive(data)['space'] == str(owner)
+        # Ejercita el mismo ensayo previo a publicar que usa el respaldo semanal.
+        # La clave y los datos se generan aquí; el proceso no usa secretos del repositorio.
+        subprocess.run(
+            [sys.executable, str(Path(__file__).resolve().parents[1] / 'jobs' / 'check_backup_restore.py'), str(path)],
+            env=os.environ | {'PIGGO_BACKUP_KEY': key.decode('ascii')}, check=True, timeout=360,
+        )
         path.write_bytes(archive[:len(archive) // 2])
         try:
             read_archive(path, key)

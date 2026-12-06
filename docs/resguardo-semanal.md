@@ -66,6 +66,8 @@ perfiles. Conserva los UUID originales. Para utilizar la copia desde
 la aplicación, el acceso de los usuarios y los adjuntos se recuperan
 por separado.
 
-El CI realiza una restauración con datos sintéticos sobre un PostgreSQL
-desechable y verifica el importe exacto, una cuenta inactiva y que el rol
-no lea un segundo espacio ni pueda escribir datos.
+El CI ejecuta con datos y clave sintéticos el mismo ensayo de restauración
+que el workflow semanal hace antes de publicar. Además, verifica en una base
+desechable el importe exacto, una cuenta inactiva y que el rol no lea un segundo
+espacio ni pueda escribir datos. Este ensayo no publica artefactos ni confirma
+la configuración del respaldo programado.
