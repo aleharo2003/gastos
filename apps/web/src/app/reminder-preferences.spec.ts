@@ -65,6 +65,13 @@ describe('Preferencias de recordatorios', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(screen.textContent).not.toContain('Preferencias guardadas.');
+    screen.querySelector<HTMLButtonElement>('button.secondary')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(days.value).toBe('5');
+    expect(channel.value).toBe('ninguno');
+    expect(screen.querySelector('#weekly-summary-day')).toBeNull();
+    expect(screen.querySelector('button[type=submit]')?.hasAttribute('disabled')).toBe(true);
     expect(request).toHaveBeenCalledTimes(2);
   });
 });
