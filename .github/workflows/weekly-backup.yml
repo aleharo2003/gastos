@@ -11,6 +11,7 @@ on:
         options:
           - publish
           - verify
+          - preview-retention
         default: publish
 
 permissions:
@@ -22,7 +23,7 @@ concurrency:
 
 jobs:
   backup:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.PIGGO_BACKUP_ENABLED == 'true')
+    if: github.ref == 'refs/heads/main' && inputs.mode != 'preview-retention' && (github.event_name == 'workflow_dispatch' || vars.PIGGO_BACKUP_ENABLED == 'true')
     environment: backup
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -82,6 +83,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PIGGO_ARTIFACT_ID: ${{ needs.backup.outputs.artifact_id }}
         run: python3 infra/jobs/retain_backups.py "$PIGGO_ARTIFACT_ID"
+
+  retention-preview:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.mode == 'preview-retention'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Mostrar la retención de copias sin aplicarla
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 infra/jobs/retain_backups.py --preview
 
   alert:
     needs: [backup, retention]

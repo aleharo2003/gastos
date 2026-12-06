@@ -46,6 +46,11 @@ ensayar su restauración dentro del runner. Ese modo no publica un archivo, no a
 retención y deja el resultado en el resumen de Actions. Usá `publish`
 para descargar una copia y ensayar la restauración.
 
+Elegí `preview-retention` para consultar cuántas copias conservaría la política
+de ocho semanas y cuántas eliminaría. La vista previa solo lee los artefactos
+del workflow. Puede ejecutarse antes de configurar el entorno `backup` y
+muestra los totales en el resumen de Actions.
+
 ## Recuperar una copia
 
 Descargar el artefacto y extraer `piggo-backup.enc`. Con la clave disponible
