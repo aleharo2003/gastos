@@ -49,6 +49,7 @@ export class Expenses implements OnInit {
   private quickPreferredId = '';
   private quickRecentCategories: string[] = [];
   private pendingQuick?: { path: string; body: Payload };
+  private historyVersion = 0;
 
   private get quickPreferenceKey(): string {
     return `piggo.quick-expense.${this.auth.userId ?? ''}.${this.space}`;
@@ -112,7 +113,7 @@ export class Expenses implements OnInit {
   }
 
   async saveQuick(category: { id: string; label: string }): Promise<void> {
-    if (!this.quickOpen() || this.editing || this.loading() || this.saving()) return;
+    if (!this.quickOpen() || this.editing || this.saving()) return;
     this.notice.set('');
     const account = this.quickAccountId;
     const amount = normalizeAmount(this.quickAmount);
@@ -460,16 +461,17 @@ export class Expenses implements OnInit {
     if (offset === null) return;
     if(!more)this.similarExpense.set(null);
     if(!more){this.summaryRevision.update(n=>n+1); this.summaryChanged.emit();}
+    const version = ++this.historyVersion;
     this.loading.set(true); this.error.set('');
     try {
       const page = await this.auth.accountRequest<{items: Expense[]; next_offset: number|null}>('GET', `${this.path}?offset=${offset}${this.appliedFilters() ? '&' + this.appliedFilters() : ''}`);
-      if (!this.alive) return;
+      if (!this.alive || version !== this.historyVersion) return;
       if (!more && !this.appliedFilters()) this.recentPage.set(page.items);
       const rows = more ? [...this.items(), ...page.items] : page.items;
       this.items.set([...new Map(rows.map(row => [row.id, row])).values()]);
       this.next.set(page.next_offset);
-    } catch { if (this.alive) this.error.set('No pudimos cargar los gastos. Volvé a intentar.'); }
-    finally { if (this.alive) this.loading.set(false); }
+    } catch { if (this.alive && version === this.historyVersion && !this.saving()) this.error.set('No pudimos cargar los gastos. Volvé a intentar.'); }
+    finally { if (this.alive && version === this.historyVersion) this.loading.set(false); }
   }
   async save(): Promise<void> {
     if (this.saving() || this.loading()) return;
@@ -511,6 +513,7 @@ export class Expenses implements OnInit {
     this.clearSuggestion();
     this.saving.set(true);
     let saved = false;
+    let refreshHistory = false;
     try {
       const editing = this.editing;
       const row = original
@@ -520,6 +523,11 @@ export class Expenses implements OnInit {
         })
         : await confirmAnomaly(confirmation => this.auth.accountRequest<Expense>('POST', path, { ...payload, ...confirmation }));
       if (!this.alive) return;
+      if (quick && this.loading()) {
+        this.historyVersion++;
+        this.loading.set(false);
+        refreshHistory = true;
+      }
       this.items.update(items => [row, ...items.filter(item => item.id !== row.id)].sort((a,b) => b.fecha.localeCompare(a.fecha) || b.id.localeCompare(a.id)));
       this.recentPage.update(items => [row, ...items.filter(item => item.id !== row.id)]
         .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id.localeCompare(a.id)));
@@ -553,6 +561,8 @@ export class Expenses implements OnInit {
     if (saved && this.alive && this.reportOpen) void this.loadCategoryReport();
     if(saved && this.alive && this.appliedFilters()) {
       this.items.set([]); this.next.set(null); await this.load();
+    } else if (refreshHistory && this.alive) {
+      await this.load();
     }
   }
 

@@ -88,6 +88,25 @@ describe('Gastos', () => {
     expect(component.undoable()).toEqual({ id: payload.id, account: 'account' });
   });
 
+  it('guarda la carga rápida durante la consulta de historial y descarta la respuesta anterior', async () => {
+    const { fixture, request, component } = setup();
+    await fixture.whenStable();
+    let finishHistory!: (page: unknown) => void;
+    const saved = { id: 'new', espacio_id: 'space', cuenta_id: 'account', fecha: component.date,
+      descripcion: 'Alimentos', moneda: 'ARS', importe: '30.00', categoria: 'alimentos' };
+    request.mockImplementationOnce(() => new Promise(resolve => finishHistory = resolve))
+      .mockResolvedValueOnce(saved).mockResolvedValueOnce({ items: [saved], next_offset: null });
+    const history = component.load();
+    component.openQuickEntry();
+    component.quickAmount = '30';
+    await component.saveQuick({ id: 'alimentos', label: 'Alimentos' });
+    finishHistory({ items: [], next_offset: null });
+    await history;
+    expect(component.items().map(item => item.id)).toEqual(['new']);
+    expect(component.loading()).toBe(false);
+    expect(component.undoable()?.id).toBe('new');
+  });
+
   it('prioriza las últimas categorías de la cuenta sin quitar las demás opciones', async () => {
     const { fixture, request, component } = setup();
     await fixture.whenStable();

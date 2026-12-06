@@ -37,7 +37,7 @@
         <legend>Elegí una categoría para guardar</legend>
         <div class="quick-expense-categories">
           @for (choice of quickCategories; track choice.id) {
-            <button type="button" class="secondary" [disabled]="saving() || loading() || !quickAccountId || !validQuickAmount"
+            <button type="button" class="secondary" [disabled]="saving() || !quickAccountId || !validQuickAmount"
               (click)="saveQuick(choice)">{{ choice.label }}</button>
           }
         </div>
