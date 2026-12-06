@@ -64,6 +64,24 @@ describe('Gastos', () => {
     expect(input.hasAttribute('aria-invalid')).toBe(false);
   });
 
+  it('usa el día de Buenos Aires para un gasto rápido cerca del cambio de mes', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T02:30:00Z'));
+    try {
+      const { fixture, request, component } = setup();
+      await fixture.whenStable();
+      expect(component.date).toBe('2026-11-30');
+      component.openQuickEntry();
+      component.quickAmount = '30';
+      request.mockImplementationOnce(async (_method, _path, payload) =>
+        ({ ...payload, espacio_id: 'space', cuenta_id: 'account' }));
+      await component.saveQuick({ id: 'alimentos', label: 'Alimentos' });
+      expect(request.mock.calls.find(([method]) => method === 'POST')?.[2].fecha).toBe('2026-11-30');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('guarda la carga rápida y conserva el ID al reintentar', async () => {
     const { fixture, request, component } = setup();
     await fixture.whenStable();
