@@ -13,7 +13,7 @@ describe('AuthSession', () => {
   let auth: any;
   let recoveryAuth: any;
   let factory: ReturnType<typeof vi.fn>;
-  beforeEach(() => {
+  function setup() {
     auth = {
       onAuthStateChange: vi.fn((callback) => { event = callback; return { data: { subscription: { unsubscribe: vi.fn() } } }; }),
       getSession: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
@@ -37,7 +37,8 @@ describe('AuthSession', () => {
       { provide: AUTH_CLIENT_FACTORY, useValue: factory },
     ] });
     service = TestBed.inject(AuthSession); http = TestBed.inject(HttpTestingController);
-  });
+  }
+  beforeEach(setup);
   afterEach(() => { http.verify(); localStorage.clear(); });
   async function initialize() {
     const pending = service.initialize();
@@ -99,6 +100,43 @@ describe('AuthSession', () => {
     expect(await service.confirmRegistration('signed-token')).toBe(true);
     expect(auth.verifyOtp).toHaveBeenCalledWith({ type: 'email', token_hash: 'signed-token' });
     await assertOnboarding();
+  });
+
+  it('retoma la preparación del espacio al recargar después de un fallo temporal', async () => {
+    await initialize();
+    expect(await service.register('test@example.com', 'example-password', 'https://piggo.example/?registro=1')).toBe('signed-in');
+    http.expectOne('/api/me').flush({ usuario_id: 'user-1' });
+    await Promise.resolve();
+    http.expectOne('/api/personal-space').flush({}, { status: 503, statusText: 'Service Unavailable' });
+    await Promise.resolve();
+    expect(service.personalSpace()).toBe('');
+    expect(service.message()).toContain('No pudimos preparar tu espacio');
+    http.verify();
+
+    TestBed.resetTestingModule();
+    setup();
+    auth.getSession.mockResolvedValue({ data: { session }, error: null });
+    await initialize();
+    await assertOnboarding();
+    http.verify();
+
+    TestBed.resetTestingModule();
+    setup();
+    auth.getSession.mockResolvedValue({ data: { session }, error: null });
+    await initialize();
+    http.expectOne('/api/me').flush({ usuario_id: 'user-1' });
+    await Promise.resolve();
+    http.expectNone('/api/personal-space');
+  });
+
+  it('solo retoma el alta pendiente de la cuenta que se verificó', async () => {
+    localStorage.setItem('gastos-auth-cyxhyfbiacfayixbmotq-pending-space-otra-cuenta', '1');
+    auth.getSession.mockResolvedValue({ data: { session }, error: null });
+    await initialize();
+    http.expectOne('/api/me').flush({ usuario_id: 'user-1' });
+    await Promise.resolve();
+    expect(service.verified()).toBe(true);
+    http.expectNone('/api/personal-space');
   });
 
   it('solicita la recuperación sin exponer errores del proveedor', async () => {
