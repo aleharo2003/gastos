@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
+from generate_month import JobsRoleError
 from process_daily import DAILY_FUNCTIONS, DailyCheckError, check_permissions, main, run_tasks
 from refresh_usd_reference import MarketRefreshError
 
@@ -33,6 +34,14 @@ class DailyProcessTests(TestCase):
             summary = path.read_text(encoding='utf-8')
         self.assertIn(str(error), output.getvalue())
         self.assertIn(str(error), summary)
+
+    def test_reports_an_incorrect_jobs_role_in_the_summary(self):
+        error = JobsRoleError('La conexión debe usar el rol dedicado app_jobs sin permisos administrativos.')
+        with TemporaryDirectory() as tmp, redirect_stdout(StringIO()):
+            path = Path(tmp, 'summary.md')
+            task = Mock(side_effect=error)
+            self.assertEqual(run_tasks([('Permisos', task)], path), 1)
+            self.assertIn('rol dedicado app_jobs', path.read_text(encoding='utf-8'))
 
     def test_manual_quotes_only_does_not_run_database_maintenance(self):
         with patch('sys.argv', ['process_daily.py', 'cotizaciones']), patch('process_daily.generate') as generate, \
