@@ -228,11 +228,6 @@ export class Commitments implements OnChanges{
       if (this.alive && context === this.context) this.saving.set(false);
     }
     if (!this.alive || context !== this.context) return;
-    this.draftMonth.set(month);
-    this.drafts.set([]);
-    this.draftCount.set(0);
-    this.draftOffset = 0;
-    this.draftNext.set(null);
     if (result.creadas) {
       const breakdown = result.estimadas === undefined ? '' :
         ` ${result.creadas - result.estimadas} con importe definido y ${result.estimadas} por confirmar.`;
@@ -244,9 +239,33 @@ export class Commitments implements OnChanges{
     } else {
       this.notice.set('No se generaron cuotas nuevas para este mes.');
     }
-    this.focusSection('month-drafts-title');
-    await Promise.all([this.loadMonth(false, month), this.loadDrafts(0), this.load()]);
+    await Promise.all([this.loadMonth(false, month), this.showMonthDrafts(month), this.load()]);
     if (this.alive && context === this.context) this.changed.emit();
+  }
+
+  monthDraftCount(): number {
+    return this.monthTotals().reduce((count, total) => count + (total.borradores ?? 0), 0);
+  }
+
+  async reviewVisibleMonth(): Promise<void> {
+    const month = this.appliedMonth();
+    if (!month || this.hidden() || this.saving() || this.paying() || this.draftLoading() || !this.canLeave()) return;
+    if (this.draftDirty) {
+      this.monthError.set('Guardá o descartá los importes en edición antes de revisar otro mes.');
+      return;
+    }
+    this.monthError.set('');
+    await this.showMonthDrafts(month);
+  }
+
+  private async showMonthDrafts(month: string): Promise<void> {
+    this.draftMonth.set(month);
+    this.drafts.set([]);
+    this.draftCount.set(0);
+    this.draftOffset = 0;
+    this.draftNext.set(null);
+    this.focusSection('month-drafts-title');
+    await this.loadDrafts(0);
   }
 
   closeMonthReview(): void {
