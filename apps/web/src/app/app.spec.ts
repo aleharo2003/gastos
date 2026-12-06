@@ -90,6 +90,30 @@ describe('Login web', () => {
     expect(auth.resetPassword).toHaveBeenCalledWith('sample-hash', 'new-test-password');
     expect(fixture.nativeElement.textContent).toContain('Contraseña actualizada');
   });
+
+  it.each([
+    ['same-password', 'Elegí una contraseña distinta de la anterior.'],
+    ['weak-password', 'Elegí una contraseña más fuerte.'],
+  ])('muestra qué corregir si la recuperación devuelve %s', async (result, message) => {
+    window.history.replaceState(null, '', '/?recuperar=1#token_hash=sample-hash');
+    const { fixture, auth } = setup();
+    auth.resetPassword.mockResolvedValueOnce(result);
+    await fixture.whenStable();
+    const screen = fixture.nativeElement as HTMLElement;
+    for (const id of ['new-password', 'repeat-password']) {
+      const input = screen.querySelector<HTMLInputElement>('#' + id)!;
+      input.value = 'rejected-password';
+      input.dispatchEvent(new Event('input'));
+    }
+    await fixture.whenStable();
+    screen.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(screen.querySelector('[role=alert]')?.textContent).toContain(message);
+    expect(screen.querySelector('#new-password')).not.toBeNull();
+    expect(auth.endPasswordRecovery).not.toHaveBeenCalled();
+  });
+
   it('muestra la identidad verificada y permite salir', () => {
     const { fixture, auth } = setup();
     auth.signedIn.set(true); auth.verified.set(true); auth.email.set('test@example.com');
