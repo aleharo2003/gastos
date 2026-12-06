@@ -1,13 +1,29 @@
+from base64 import urlsafe_b64encode
 from contextlib import redirect_stdout, redirect_stderr
 from io import StringIO
 from unittest import TestCase
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from pywebpush import WebPushException
 from requests import Response
 
 from deliver_push import ESTIMATED_PAYLOAD, PAYLOAD, RESERVE, RESERVE_LEGACY, RESOLVE, PushHttpSession, deliver, main, send_push
+
+
+def vapid_settings():
+    key = ec.generate_private_key(ec.SECP256R1())
+    secret = key.private_numbers().private_value.to_bytes(32, 'big')
+    public = key.public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)
+    return {
+        'PIGGO_PUSH_MODE': 'check',
+        'JOBS_DATABASE_URL': 'private-dsn',
+        'PIGGO_VAPID_CONTACT': 'mailto:user@example.com',
+        'PIGGO_VAPID_PRIVATE_KEY': urlsafe_b64encode(secret).rstrip(b'=').decode('ascii'),
+        'PIGGO_VAPID_PUBLIC_KEY': urlsafe_b64encode(public).rstrip(b'=').decode('ascii'),
+    }
 
 
 class DeliverPushTests(TestCase):
@@ -68,15 +84,11 @@ class DeliverPushTests(TestCase):
             self.assertFalse(request.call_args.kwargs['allow_redirects'])
 
     def test_check_validates_role_and_permissions_without_delivering(self):
-        env = {
-            'PIGGO_PUSH_MODE': 'check', 'JOBS_DATABASE_URL': 'private-dsn',
-            'PIGGO_VAPID_PRIVATE_KEY': 'A' * 43, 'PIGGO_VAPID_CONTACT': 'mailto:user@example.com',
-        }
+        env = vapid_settings()
         for permission, expected in [(True, 0), (None, 1)]:
             with (
                 self.subTest(permission=permission),
                 patch.dict('os.environ', env, clear=True),
-                patch('deliver_push.Vapid.from_raw'),
                 patch('deliver_push.psycopg.connect') as connect,
                 patch('deliver_push.PushHttpSession') as http,
                 redirect_stdout(StringIO()),
@@ -91,3 +103,37 @@ class DeliverPushTests(TestCase):
                 self.assertEqual(cursor.execute.call_count, 2)
                 self.assertIn('has_function_privilege', cursor.execute.call_args.args[0])
                 http.assert_not_called()
+
+    def test_check_and_send_stop_before_reserving_when_the_key_pair_differs(self):
+        env = vapid_settings()
+        other = vapid_settings()['PIGGO_VAPID_PUBLIC_KEY']
+        for mode in ('check', 'send'):
+            with (
+                self.subTest(mode=mode),
+                patch.dict('os.environ', env | {'PIGGO_PUSH_MODE': mode, 'PIGGO_VAPID_PUBLIC_KEY': other}, clear=True),
+                patch('deliver_push.psycopg.connect') as connect,
+                patch('deliver_push.PushHttpSession') as http,
+                redirect_stderr(StringIO()) as errors,
+            ):
+                self.assertEqual(main(), 1)
+                self.assertIn('no pertenecen al mismo par', errors.getvalue())
+                self.assertNotIn(env['PIGGO_VAPID_PRIVATE_KEY'], errors.getvalue())
+                self.assertNotIn(other, errors.getvalue())
+                connect.assert_not_called()
+                http.assert_not_called()
+
+    def test_check_requires_the_public_key_and_rejects_an_invalid_value(self):
+        env = vapid_settings()
+        for key, message in (
+            ('', 'faltan variables'),
+            ('invalid-key', 'base64url sin relleno'),
+        ):
+            with (
+                self.subTest(key=key),
+                patch.dict('os.environ', env | {'PIGGO_VAPID_PUBLIC_KEY': key}, clear=True),
+                patch('deliver_push.psycopg.connect') as connect,
+                redirect_stderr(StringIO()) as errors,
+            ):
+                self.assertEqual(main(), 1)
+                self.assertIn(message, errors.getvalue())
+                connect.assert_not_called()

@@ -23,12 +23,14 @@ Agrupa los avisos por dispositivo y día. Para habilitarlo, configurá la variab
 de repositorio `PIGGO_PUSH_ENABLED=true`. En el entorno `test`, configurá
 `PIGGO_VAPID_PRIVATE_KEY` como secreto con la clave privada VAPID de 32 bytes
 codificada en base64url sin relleno, y `PIGGO_VAPID_CONTACT` como variable con
-un contacto `mailto:`. El ejecutor reutiliza `JOBS_DATABASE_URL`.
+un contacto `mailto:`. Configurá también `PIGGO_VAPID_PUBLIC_KEY` como variable
+con el mismo valor que en el BFF. El ejecutor reutiliza `JOBS_DATABASE_URL`.
 
-Para comprobar el formato de la clave privada y el contacto VAPID, la conexión
-y los permisos del rol, ejecutá el workflow manualmente en modo `check`.
+Para comprobar el par de claves VAPID, el contacto, la conexión y los permisos
+del rol, ejecutá el workflow manualmente en modo `check`.
 Este modo funciona antes de habilitar la programación y no reserva avisos ni
-contacta al proveedor push.
+contacta al proveedor push. Con la clave pública configurada, el modo `send`
+también detiene el envío antes de reservar avisos si el par no coincide.
 
 Desde **Avisos**, guardá el canal push, un horario que ya haya pasado y una
 anticipación que incluya alguna cuota pendiente. Activá el dispositivo y

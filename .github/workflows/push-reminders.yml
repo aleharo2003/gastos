@@ -40,5 +40,6 @@ jobs:
           PIGGO_PUSH_MODE: ${{ inputs.mode || 'send' }}
           JOBS_DATABASE_URL: ${{ secrets.JOBS_DATABASE_URL }}
           PIGGO_VAPID_PRIVATE_KEY: ${{ secrets.PIGGO_VAPID_PRIVATE_KEY }}
+          PIGGO_VAPID_PUBLIC_KEY: ${{ vars.PIGGO_VAPID_PUBLIC_KEY }}
           PIGGO_VAPID_CONTACT: ${{ vars.PIGGO_VAPID_CONTACT }}
         run: python infra/jobs/deliver_push.py
