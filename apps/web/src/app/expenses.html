@@ -14,8 +14,14 @@
     <section class="quick-expense" aria-labelledby="quick-expense-title">
       <h3 id="quick-expense-title">Carga rápida</h3>
       <label for="quick-expense-amount">Importe en {{ quickCurrency }}</label>
+      @let validQuickAmount = !!normalizeAmount(quickAmount);
       <input class="expense-amount" id="quick-expense-amount" type="text" inputmode="decimal"
-        [(ngModel)]="quickAmount" placeholder="0,00" [disabled]="saving()">
+        #quickAmountControl="ngModel" [(ngModel)]="quickAmount" placeholder="0,00" [disabled]="saving()"
+        [attr.aria-invalid]="quickAmountControl.touched && quickAmount.trim() && !validQuickAmount ? 'true' : null"
+        [attr.aria-describedby]="quickAmountControl.touched && quickAmount.trim() && !validQuickAmount ? 'quick-amount-error' : null">
+      @if (quickAmountControl.touched && quickAmount.trim() && !validQuickAmount) {
+        <small id="quick-amount-error" class="error">Usá un importe mayor que cero, sin separador de miles y con hasta dos decimales.</small>
+      }
       @if (!account.id) {
         <label for="quick-expense-account">Cuenta habitual</label>
         <select id="quick-expense-account" [value]="quickAccountId" (change)="setQuickAccount($event)" [disabled]="saving()">
@@ -31,7 +37,7 @@
         <legend>Elegí una categoría para guardar</legend>
         <div class="quick-expense-categories">
           @for (choice of quickCategories; track choice.id) {
-            <button type="button" class="secondary" [disabled]="saving() || loading() || !quickAccountId || !quickAmount"
+            <button type="button" class="secondary" [disabled]="saving() || loading() || !quickAccountId || !validQuickAmount"
               (click)="saveQuick(choice)">{{ choice.label }}</button>
           }
         </div>
