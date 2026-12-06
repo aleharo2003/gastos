@@ -135,9 +135,19 @@ export class AuthSession {
 
   private acceptRegisteredSession(session: Session): void {
     this.autoSpaceUser = session.user.id;
+    try { localStorage.setItem(this.pendingSpaceKey(session.user.id), '1'); } catch {}
     this.acceptSession(session);
     if (this.verified() && !this.personalSpace()) void this.createPersonalSpace();
     void this.client?.auth.startAutoRefresh().catch(() => {});
+  }
+
+  private pendingSpaceKey(userId: string): string {
+    return `${this.storageKey}-pending-space-${userId}`;
+  }
+
+  private hasPendingSpace(userId: string): boolean {
+    if (this.autoSpaceUser === userId) return true;
+    try { return localStorage.getItem(this.pendingSpaceKey(userId)) === '1'; } catch { return false; }
   }
 
   private acceptSession(session: Session | null): void {
@@ -190,7 +200,7 @@ export class AuthSession {
       if (revision !== this.generation) return;
       if (identity.usuario_id !== session.user.id) throw new Error();
       this.verified.set(true);
-      if (this.autoSpaceUser === session.user.id && !this.personalSpace()) void this.createPersonalSpace();
+      if (!this.personalSpace() && this.hasPendingSpace(session.user.id)) void this.createPersonalSpace();
     } catch (error) {
       if (revision !== this.generation) return;
       this.message.set(error instanceof HttpErrorResponse && error.status === 401
@@ -213,6 +223,8 @@ export class AuthSession {
       if (result.usuario_id !== session.user.id || result.espacio_id !== session.user.id || !result.nombre) throw new Error();
       this.personalSpaceId.set(result.espacio_id);
       this.personalSpace.set(result.nombre);
+      if (this.autoSpaceUser === session.user.id) this.autoSpaceUser = undefined;
+      try { localStorage.removeItem(this.pendingSpaceKey(session.user.id)); } catch {}
     } catch {
       if (this.session === session) this.message.set('No pudimos preparar tu espacio. Volvé a intentarlo.');
     } finally {
