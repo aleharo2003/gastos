@@ -35,6 +35,7 @@ BEGIN
                 to_regprocedure('public.guardar_cotizaciones_mercado(jsonb)'),
                 to_regprocedure('public.marcar_cuotas_vencidas()'),
                 to_regprocedure('public.reservar_aviso_push()'),
+                to_regprocedure('public.reservar_aviso_push_con_estimados()'),
                 to_regprocedure('public.resolver_aviso_push(uuid,text,text,text,text)')
             ]) AS permitida(funcion) WHERE permitida.funcion=pg_proc.oid)
             AND has_function_privilege('app_jobs',oid,'EXECUTE'))

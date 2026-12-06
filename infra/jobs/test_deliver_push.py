@@ -7,7 +7,7 @@ from uuid import uuid4
 from pywebpush import WebPushException
 from requests import Response
 
-from deliver_push import PAYLOAD, RESERVE, RESOLVE, PushHttpSession, deliver, main, send_push
+from deliver_push import ESTIMATED_PAYLOAD, PAYLOAD, RESERVE, RESERVE_LEGACY, RESOLVE, PushHttpSession, deliver, main, send_push
 
 
 class DeliverPushTests(TestCase):
@@ -31,11 +31,13 @@ class DeliverPushTests(TestCase):
         attempt = uuid4()
         cursor.fetchone.side_effect = [
             ('app_jobs','app_jobs',False,False,False,False,False,False,0),
-            (attempt, 'https://fcm.googleapis.com/send/a', 'key', 'auth'), (True,), None,
+            (True,),
+            (attempt, 'https://fcm.googleapis.com/send/a', 'key', 'auth', True), (True,), None,
         ]
         expired = MagicMock(return_value=MagicMock(status_code=410))
         stats = deliver(connection, None, 'private', 'mailto:user@example.com', send=expired)
         self.assertEqual(stats['vencido'], 1)
+        self.assertEqual(expired.call_args.kwargs['data'], ESTIMATED_PAYLOAD)
         self.assertEqual(cursor.execute.call_args_list[-2].args,
                          (RESOLVE, (attempt, 'vencido', 'https://fcm.googleapis.com/send/a', 'key', 'auth')))
         self.assertEqual(cursor.execute.call_args_list[-1].args, (RESERVE,))
@@ -45,7 +47,8 @@ class DeliverPushTests(TestCase):
         cursor = connection.cursor.return_value.__enter__.return_value
         cursor.fetchone.side_effect = [
             ('app_jobs', 'app_jobs', False, False, False, False, False, False, 0),
-            (uuid4(), 'https://fcm.googleapis.com/send/a', 'key', 'auth'),
+            (False,),
+            (uuid4(), 'https://fcm.googleapis.com/send/a', 'key', 'auth', False),
             (False,),
             None,
         ]
@@ -54,6 +57,7 @@ class DeliverPushTests(TestCase):
         self.assertEqual(stats['aceptado'], 0)
         self.assertEqual(stats['reserva_cambiada'], 1)
         provider.assert_called_once()
+        self.assertEqual(cursor.execute.call_args_list[-1].args, (RESERVE_LEGACY,))
 
     def test_outbound_request_uses_only_provider_hosts_and_never_follows_redirects(self):
         with PushHttpSession() as http, patch('requests.Session.request') as request:

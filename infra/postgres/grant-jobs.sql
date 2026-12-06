@@ -16,6 +16,9 @@ BEGIN
         GRANT EXECUTE ON FUNCTION public.reservar_aviso_push() TO app_jobs;
         GRANT EXECUTE ON FUNCTION public.resolver_aviso_push(uuid,text,text,text,text) TO app_jobs;
     END IF;
+    IF to_regprocedure('public.reservar_aviso_push_con_estimados()') IS NOT NULL THEN
+        GRANT EXECUTE ON FUNCTION public.reservar_aviso_push_con_estimados() TO app_jobs;
+    END IF;
     IF to_regprocedure('public.marcar_cuotas_vencidas()') IS NOT NULL THEN
         GRANT EXECUTE ON FUNCTION public.marcar_cuotas_vencidas() TO app_jobs;
     END IF;
