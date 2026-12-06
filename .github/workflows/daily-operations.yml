@@ -17,6 +17,7 @@ on:
           - vencimientos
           - cotizaciones
           - check
+          - probar-alerta
         default: todo
 
 permissions:
@@ -45,14 +46,18 @@ jobs:
         id: dependencies
         run: python -m pip install psycopg==3.3.6 psycopg-binary==3.3.6
       - name: Ejecutar tareas
+        if: inputs.mode != 'probar-alerta'
         env:
           PIGGO_DAILY_MODE: ${{ inputs.mode || 'todo' }}
           JOBS_DATABASE_URL: ${{ secrets.JOBS_DATABASE_URL }}
         run: python infra/jobs/process_daily.py "$PIGGO_DAILY_MODE"
       - name: Avisar al responsable
-        if: failure() && steps.dependencies.outcome == 'success' && inputs.mode != 'check'
+        if: >-
+          ${{ (success() && inputs.mode == 'probar-alerta') ||
+          (failure() && steps.dependencies.outcome == 'success' && inputs.mode != 'check') }}
         env:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           PIGGO_DAILY_ALERT_EMAIL: ${{ secrets.PIGGO_DAILY_ALERT_EMAIL }}
           PIGGO_DAILY_FROM_EMAIL: ${{ vars.PIGGO_DAILY_FROM_EMAIL }}
+          PIGGO_DAILY_ALERT_TEST: ${{ inputs.mode == 'probar-alerta' && 'true' || 'false' }}
         run: python infra/jobs/notify_daily_failure.py
