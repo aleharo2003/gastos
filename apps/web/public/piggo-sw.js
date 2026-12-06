@@ -31,7 +31,9 @@ self.addEventListener('push', (event) => {
   try { payload = event.data?.json(); } catch { return; }
   if (payload?.type !== 'due') return;
   event.waitUntil(self.registration.showNotification('Tenés vencimientos en Piggo', {
-    body: 'Abrí Hoy para revisar tus próximos pagos.',
+    body: payload.estimated === true
+      ? 'Hay importes estimados por confirmar. Revisalos en Piggo.'
+      : 'Abrí Hoy para revisar tus próximos pagos.',
     tag: 'piggo-due',
   }));
 });

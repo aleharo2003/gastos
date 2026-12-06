@@ -291,7 +291,7 @@ def check_reminder_candidates(runtime_url, migration_url, jobs_url, email_jobs_u
         else:
             raise AssertionError('El rol piloto pudo consultar otro espacio')
         today = datetime.now(ZoneInfo('America/Argentina/Buenos_Aires')).date()
-        make_quota(today.isoformat(), 'Prueba de entrega push')
+        push_quota = make_quota(today.isoformat(), 'Prueba de entrega push')
         preferences(owner, canal='push', hora_local='00:00')
         keys = {'p256dh': 'B' + 'A' * 86, 'auth': 'A' * 22}
         endpoint = 'https://fcm.googleapis.com/fcm/send/weekly-ci'
@@ -302,6 +302,7 @@ def check_reminder_candidates(runtime_url, migration_url, jobs_url, email_jobs_u
         device = uuid4()
         register(device)
         reserve_push = text('SELECT * FROM public.reservar_aviso_push()')
+        reserve_with_estimates = text('SELECT * FROM public.reservar_aviso_push_con_estimados()')
         resolve_push = text('SELECT public.resolver_aviso_push(:attempt,:result,:endpoint,:public_key,:auth)')
         with jobs.begin() as connection:
             attempt, dest, public_key, auth = connection.execute(reserve_push).one()
@@ -318,7 +319,8 @@ def check_reminder_candidates(runtime_url, migration_url, jobs_url, email_jobs_u
             assert connection.execute(reserve_push).one_or_none() is None
         preferences(owner, canal='push', hora_local='00:00')
         with jobs.begin() as connection:
-            attempt, dest, public_key, auth = connection.execute(reserve_push).one()
+            attempt, dest, public_key, auth, estimated = connection.execute(reserve_with_estimates).one()
+            assert estimated is False
             payload = {'attempt': attempt, 'endpoint': dest, 'public_key': public_key, 'auth': auth}
             assert connection.execute(resolve_push, payload | {'result': 'aceptado'}).scalar_one()
             assert connection.execute(reserve_push).one_or_none() is None
@@ -331,6 +333,7 @@ def check_reminder_candidates(runtime_url, migration_url, jobs_url, email_jobs_u
         # Dejamos la última entrega en el día argentino anterior, sin mover
         # el reloj del runner ni contactar al proveedor de notificaciones.
         with migrator.begin() as connection:
+            connection.execute(text('UPDATE public.cuotas SET estimado=true WHERE id=:id'), {'id': push_quota})
             connection.execute(text("""
                 UPDATE public.suscripciones_push
                 SET fecha_aviso=(statement_timestamp() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date - 1
@@ -342,12 +345,13 @@ def check_reminder_candidates(runtime_url, migration_url, jobs_url, email_jobs_u
         def reserve_concurrently():
             with jobs.begin() as connection:
                 start.wait()
-                return connection.execute(reserve_push).one_or_none()
+                return connection.execute(reserve_with_estimates).one_or_none()
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             attempts = [row for row in pool.map(lambda _: reserve_concurrently(), range(2)) if row is not None]
         assert len(attempts) == 1
-        attempt, dest, public_key, auth = attempts[0]
+        attempt, dest, public_key, auth, estimated = attempts[0]
+        assert estimated is True
         assert dest == renewed_endpoint
         with jobs.begin() as connection:
             payload = {'attempt': attempt, 'endpoint': dest, 'public_key': public_key, 'auth': auth}

@@ -10,9 +10,16 @@ from pywebpush import WebPushException, webpush
 
 from generate_month import verify_jobs_role
 
-RESERVE = 'SELECT * FROM public.reservar_aviso_push()'
+RESERVE = 'SELECT * FROM public.reservar_aviso_push_con_estimados()'
+RESERVE_LEGACY = 'SELECT *, false FROM public.reservar_aviso_push()'
+HAS_ESTIMATES = """
+    SELECT COALESCE(has_function_privilege(
+        to_regprocedure('public.reservar_aviso_push_con_estimados()'), 'EXECUTE'
+    ), false)
+"""
 RESOLVE = 'SELECT public.resolver_aviso_push(%s,%s,%s,%s,%s)'
 PAYLOAD = '{"type":"due"}'
+ESTIMATED_PAYLOAD = '{"type":"due","estimated":true}'
 
 
 class PushHttpSession(requests.Session):
@@ -28,11 +35,11 @@ class PushHttpSession(requests.Session):
         return super().request(method, url, **kwargs)
 
 
-def send_push(http, endpoint, public_key, secret, private_key, contact, send=webpush):
+def send_push(http, endpoint, public_key, secret, private_key, contact, send=webpush, *, estimated=False):
     try:
         response = send(
             subscription_info={'endpoint': endpoint, 'keys': {'p256dh': public_key, 'auth': secret}},
-            data=PAYLOAD, vapid_private_key=private_key, vapid_claims={'sub': contact},
+            data=ESTIMATED_PAYLOAD if estimated else PAYLOAD, vapid_private_key=private_key, vapid_claims={'sub': contact},
             ttl=900, timeout=6, requests_session=http,
         )
     except WebPushException as error:
@@ -54,13 +61,15 @@ def deliver(connection, http, private_key, contact, *, limit=30, send=webpush):
     with connection.cursor() as cursor:
         verify_jobs_role(cursor)
         cursor.execute("SET statement_timeout='20s'")
+        cursor.execute(HAS_ESTIMATES)
+        reserve = RESERVE if cursor.fetchone() == (True,) else RESERVE_LEGACY
         for _ in range(limit):
-            cursor.execute(RESERVE)
+            cursor.execute(reserve)
             row = cursor.fetchone()
             if row is None:
                 break
-            attempt, endpoint, public_key, secret = row
-            outcome = send_push(http, endpoint, public_key, secret, private_key, contact, send)
+            attempt, endpoint, public_key, secret, estimated = row
+            outcome = send_push(http, endpoint, public_key, secret, private_key, contact, send, estimated=estimated)
             cursor.execute(RESOLVE, (attempt, outcome, endpoint, public_key, secret))
             if cursor.fetchone() == (True,):
                 results[outcome] += 1
