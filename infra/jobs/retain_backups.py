@@ -1,5 +1,5 @@
 """Conservar ocho semanas de copias de este workflow."""
-from datetime import date
+from datetime import date, datetime
 import json
 import os
 import re
@@ -15,12 +15,15 @@ def deletion_ids(artifacts, current_id: int, keep: int = 8) -> list[int]:
         match = NAME.fullmatch(row['name'])
         if match and not row['expired']:
             monday = date.fromisocalendar(int(match[1]), int(match[2]), 1)
-            eligible.append((monday, row['id']))
-    if not any(identifier == current_id for _, identifier in eligible):
+            created = datetime.fromisoformat(row['created_at'])
+            if created.tzinfo is None:
+                raise ValueError('El respaldo no indica la zona horaria de creación.')
+            eligible.append((monday, created, row['id']))
+    if not any(identifier == current_id for _, _, identifier in eligible):
         raise ValueError('No se confirmó el nuevo archivo. Se conserva lo existente.')
     weeks = set()
     delete = []
-    for week, identifier in sorted(eligible, reverse=True):
+    for week, _, identifier in sorted(eligible, reverse=True):
         if week in weeks or len(weeks) >= keep:
             delete.append(identifier)
         else:
