@@ -25,5 +25,11 @@ Para recibir un correo de fallo en el entorno `test`, configurá los secretos
 enlace a la ejecución. GitHub también puede avisar de fallos según las
 [preferencias de notificación de Actions](https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs).
 
+Después de configurar el destinatario, elegí `probar-alerta` en **Run workflow**.
+Envía un correo identificado como prueba al mismo destinatario sin ejecutar
+cuotas, vencimientos ni cotizaciones. Si falta configurar el canal o el
+proveedor no acepta el mensaje, la ejecución falla. Para completar la
+verificación, comprobá la llegada del mensaje y abrí el enlace a la corrida.
+
 El [piloto de recordatorios por correo](piloto-correo.md) se sigue ejecutando
 manualmente con una sesión válida de la cuenta de prueba.
