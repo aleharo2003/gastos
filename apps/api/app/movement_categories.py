@@ -13,15 +13,15 @@ router = APIRouter()
 
 DEFAULT_CATEGORIES = {
     'gasto': (
-        ('alimentos', 'Alimentos'), ('transporte', 'Transporte'),
-        ('vivienda', 'Vivienda'), ('servicios', 'Servicios'),
-        ('salud', 'Salud'), ('educacion', 'Educación'), ('ocio', 'Ocio'),
-        ('impuestos', 'Impuestos'), ('auto', 'Auto'), ('bancario', 'Bancario'),
-        ('ropa', 'Ropa'), ('otros', 'Otros'),
+        ('alimentos', 'Alimentos', '#3e803d'), ('transporte', 'Transporte', '#287c9b'),
+        ('vivienda', 'Vivienda', '#946023'), ('servicios', 'Servicios', '#2374bc'),
+        ('salud', 'Salud', '#c2413a'), ('educacion', 'Educación', '#7952a3'), ('ocio', 'Ocio', '#9d4278'),
+        ('impuestos', 'Impuestos', '#71584b'), ('auto', 'Auto', '#476d8a'), ('bancario', 'Bancario', '#356b60'),
+        ('ropa', 'Ropa', '#875a93'), ('otros', 'Otros', '#64748b'),
     ),
     'ingreso': (
-        ('sueldo', 'Sueldo'), ('honorarios', 'Honorarios'), ('venta', 'Venta'),
-        ('regalo', 'Regalo'), ('reintegro', 'Reintegro'), ('otros_ingresos', 'Otros ingresos'),
+        ('sueldo', 'Sueldo', '#3e803d'), ('honorarios', 'Honorarios', '#287c9b'), ('venta', 'Venta', '#946023'),
+        ('regalo', 'Regalo', '#7952a3'), ('reintegro', 'Reintegro', '#356b60'), ('otros_ingresos', 'Otros ingresos', '#64748b'),
     ),
 }
 
@@ -38,7 +38,7 @@ ADDITIONAL_EXPENSE_DEFAULTS = (
 MAX_CATEGORIES = 100
 Kind = Literal['gasto', 'ingreso']
 CUSTOM_KEY = r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
-EXPENSE_OPTIONS = '|'.join(key for key, _ in DEFAULT_CATEGORIES['gasto']) + '|' + CUSTOM_KEY
+EXPENSE_OPTIONS = '|'.join(key for key, _, _ in DEFAULT_CATEGORIES['gasto']) + '|' + CUSTOM_KEY
 ExpenseKey = Annotated[str, StringConstraints(pattern=r'^(?:' + EXPENSE_OPTIONS + r')$')]
 ExpenseFilter = Annotated[str, StringConstraints(pattern=r'^(?:' + EXPENSE_OPTIONS + r'|sin_categoria)$')]
 
@@ -69,9 +69,9 @@ class CategoryUpdate(CategoryInput):
 
 def category_rows(session, space):
     categories = {
-        (kind, category): {'id': category, 'tipo': kind, 'nombre': name, 'activa': True, 'color': None}
+        (kind, category): {'id': category, 'tipo': kind, 'nombre': name, 'activa': True, 'color': color}
         for kind, entries in DEFAULT_CATEGORIES.items()
-        for category, name in entries
+        for category, name, color in entries
     }
     rows = session.execute(text('''
         SELECT id, tipo, nombre, activa, color FROM public.categorias_movimientos WHERE espacio_id=:space
