@@ -1,6 +1,7 @@
 import os
 
 from fastapi import FastAPI, Response
+from pydantic import BaseModel
 
 from app.push_subscriptions import router as push_subscriptions_router
 from app.reminder_preferences import router as reminder_preferences_router
@@ -50,9 +51,13 @@ app.include_router(usd_offers_router)
 app.include_router(personal_space_router)
 
 
+class ApiGreeting(BaseModel):
+    message: str
+
+
 @app.get("/")
-async def root() -> dict[str, str]:
-    return {"message": "Hola desde FastAPI"}
+async def root() -> ApiGreeting:
+    return ApiGreeting(message="Hola desde FastAPI")
 
 
 @app.get("/health")
