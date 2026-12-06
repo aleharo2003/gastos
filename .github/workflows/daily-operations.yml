@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   run-daily:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.mode != 'probar-alerta'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: test
@@ -43,21 +43,31 @@ jobs:
         with:
           python-version: '3.14.4'
       - name: Instalar el cliente PostgreSQL
-        id: dependencies
         run: python -m pip install psycopg==3.3.6 psycopg-binary==3.3.6
       - name: Ejecutar tareas
-        if: inputs.mode != 'probar-alerta'
         env:
           PIGGO_DAILY_MODE: ${{ inputs.mode || 'todo' }}
           JOBS_DATABASE_URL: ${{ secrets.JOBS_DATABASE_URL }}
         run: python infra/jobs/process_daily.py "$PIGGO_DAILY_MODE"
+
+  notify:
+    name: Alerta operativa
+    needs: run-daily
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
+      (inputs.mode == 'probar-alerta' || (needs.run-daily.result == 'failure' && inputs.mode != 'check')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: test
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Avisar al responsable
-        if: >-
-          ${{ (success() && inputs.mode == 'probar-alerta') ||
-          (failure() && steps.dependencies.outcome == 'success' && inputs.mode != 'check') }}
         env:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           PIGGO_DAILY_ALERT_EMAIL: ${{ secrets.PIGGO_DAILY_ALERT_EMAIL }}
           PIGGO_DAILY_FROM_EMAIL: ${{ vars.PIGGO_DAILY_FROM_EMAIL }}
           PIGGO_DAILY_ALERT_TEST: ${{ inputs.mode == 'probar-alerta' && 'true' || 'false' }}
-        run: python infra/jobs/notify_daily_failure.py
+        run: python3 infra/jobs/notify_daily_failure.py

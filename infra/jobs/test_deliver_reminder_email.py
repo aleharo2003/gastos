@@ -21,7 +21,7 @@ class DeliveryTests(unittest.TestCase):
         self.app_url = 'https://piggo.example.test/'
 
     def test_provider_request_uses_attempt_as_idempotency_key(self):
-        with patch('deliver_reminder_email.HTTPSConnection') as connect:
+        with patch('resend_sender.HTTPSConnection') as connect:
             https = connect.return_value
             response = https.getresponse.return_value
             response.status = 200
@@ -48,13 +48,13 @@ class DeliveryTests(unittest.TestCase):
             (200, b'{"id":""}', 'incierta'),
             (200, b'x' * 4097, 'incierta'),
         ):
-            with self.subTest(status=status, expected=expected), patch('deliver_reminder_email.HTTPSConnection') as connect:
+            with self.subTest(status=status, expected=expected), patch('resend_sender.HTTPSConnection') as connect:
                 response = connect.return_value.getresponse.return_value
                 response.status = status
                 response.read.return_value = raw
                 self.assertEqual(self.sender.send(self.attempt, self.recipient, self.message), DeliveryOutcome(expected))
 
-        with patch('deliver_reminder_email.HTTPSConnection') as connect:
+        with patch('resend_sender.HTTPSConnection') as connect:
             connect.return_value.getresponse.side_effect = TimeoutError
             self.assertEqual(self.sender.send(self.attempt, self.recipient, self.message), DeliveryOutcome('incierta'))
 

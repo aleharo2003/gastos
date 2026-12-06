@@ -1,11 +1,9 @@
 """Envía al responsable una alerta de fallo o un aviso de prueba."""
-from datetime import UTC, datetime
 import os
 import sys
-from uuid import NAMESPACE_URL, UUID, uuid5
+from uuid import NAMESPACE_URL, uuid5
 
-from deliver_reminder_email import ResendSender, mailbox
-from reminder_email import ReminderEmail
+from resend_sender import EmailContent, ResendSender, mailbox
 
 
 def main():
@@ -29,7 +27,7 @@ def main():
             subject = 'Falló el proceso diario de Piggo'
             body = 'Revisá las tareas que fallaron en GitHub Actions:'
             event = 'daily-failed'
-        message = ReminderEmail(UUID(int=0), UUID(int=0), datetime.now(UTC).date(), subject, f'{body}\n{link}')
+        message = EmailContent(subject, f'{body}\n{link}')
         attempt = uuid5(NAMESPACE_URL, f'{link}/{event}')
         if sender.send(attempt, mailbox(recipient), message).estado == 'aceptada':
             print('El proveedor aceptó la alerta de prueba.' if testing else 'El proveedor aceptó el aviso de fallo.')

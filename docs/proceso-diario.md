@@ -19,6 +19,10 @@ en rojo. El resumen identifica cada tarea fallida. Se puede reintentar la
 ejecución completa o la tarea afectada. Los reintentos conservan las cuotas
 ya generadas y la fecha de vencimiento registrada.
 
+El job **Alerta operativa** puede avisar también si el trabajo diario falla
+durante su preparación. El envío corre en un job separado con la biblioteca
+estándar de Python.
+
 Para recibir un correo de fallo en el entorno `test`, configurá los secretos
 `PIGGO_DAILY_ALERT_EMAIL` y `RESEND_API_KEY`, más la variable
 `PIGGO_DAILY_FROM_EMAIL` con un remitente verificado. El correo incluye el

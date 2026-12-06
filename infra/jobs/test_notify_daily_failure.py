@@ -1,10 +1,14 @@
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
+import os
+from pathlib import Path
+import subprocess
+import sys
 from unittest import TestCase
 from unittest.mock import patch
 
-from deliver_reminder_email import DeliveryOutcome
 from notify_daily_failure import main
+from resend_sender import DeliveryOutcome
 
 ENV = {
     'PIGGO_DAILY_ALERT_EMAIL': 'operator@example.com', 'RESEND_API_KEY': 'private-key',
@@ -14,6 +18,16 @@ ENV = {
 
 
 class DailyFailureNoticeTests(TestCase):
+    def test_starts_without_installed_postgres_dependencies(self):
+        script = Path(__file__).with_name('notify_daily_failure.py')
+        result = subprocess.run(
+            [sys.executable, '-S', str(script)],
+            env=os.environ | {'PIGGO_DAILY_ALERT_TEST': 'true', 'PIGGO_DAILY_ALERT_EMAIL': ''},
+            capture_output=True, text=True, timeout=10,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('falta configurar el destinatario', result.stderr)
+
     def test_without_a_recipient_uses_only_the_actions_result(self):
         with patch.dict('os.environ', {}, clear=True), patch('notify_daily_failure.ResendSender') as sender, \
                 redirect_stdout(StringIO()):
