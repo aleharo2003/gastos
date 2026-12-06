@@ -15,7 +15,7 @@ from backup_space import encrypt_archive, read_archive, restore, snapshot, valid
 
 
 def check_backup(migration_url, password, grant_path):
-    owner, other, account, expense = (uuid4() for _ in range(4))
+    owner, other, account, expense, commitment, installment = (uuid4() for _ in range(6))
     conninfo = dict(host=migration_url.host, port=migration_url.port, dbname=migration_url.database)
     migrator = conninfo | dict(user=migration_url.username, password=migration_url.password)
     reader = conninfo | dict(user='app_backup', password=password)
@@ -29,6 +29,17 @@ def check_backup(migration_url, password, grant_path):
             INSERT INTO public.gastos(id,espacio_id,cuenta_id,usuario_id,fecha,descripcion,moneda,importe,nota)
             VALUES (%s,%s,%s,%s,'2026-11-01','=1+1','ARS',98765.43,'Prueba de restauración')
         """, (expense, owner, account, owner))
+        connection.execute("""
+            INSERT INTO public.compromisos
+                (id, espacio_id, cuenta_id, usuario_id, nombre, moneda, importe, primer_vencimiento, total_cuotas)
+            VALUES (%s,%s,%s,%s,'Deuda de prueba','ARS',150000,'2026-11-10',1)
+        """, (commitment, owner, account, owner))
+        connection.execute("""
+            INSERT INTO public.cuotas (id, espacio_id, compromiso_id, numero, vencimiento, importe, version)
+            VALUES (%s,%s,%s,1,'2026-11-10',140000,2)
+        """, (installment, owner, commitment))
+        connection.execute('INSERT INTO public.pagos_cuota (id, espacio_id, cuota_id) VALUES (%s,%s,%s)',
+                           (expense, owner, installment))
         connection.execute('UPDATE public.cuentas SET activa=false WHERE id=%s', (account,))
         connection.execute("INSERT INTO public.cotizaciones_manuales VALUES (%s,'2026-11-01',1725.25)", (owner,))
         connection.execute("SELECT set_config('piggo.backup_space', %s, true)", (str(owner),))
@@ -67,6 +78,9 @@ def check_backup(migration_url, password, grant_path):
             raise AssertionError('El verificador aceptó una copia cifrada truncada')
     # Solo se vacían las filas sintéticas de esta prueba, en la fixture desechable.
     def remove_test_rows(connection):
+        connection.execute('DELETE FROM public.pagos_cuota WHERE id=%s', (expense,))
+        connection.execute('DELETE FROM public.cuotas WHERE id=%s', (installment,))
+        connection.execute('DELETE FROM public.compromisos WHERE id=%s', (commitment,))
         connection.execute('DELETE FROM public.gastos WHERE id=%s', (expense,))
         connection.execute('DELETE FROM public.cuentas WHERE id=%s', (account,))
         connection.execute('DELETE FROM public.miembros_espacio WHERE espacio_id IN (%s,%s)', (owner, other))
@@ -81,6 +95,15 @@ def check_backup(migration_url, password, grant_path):
         assert connection.execute('SELECT activa FROM public.cuentas WHERE id=%s', (account,)).fetchone() == (False,)
         assert connection.execute('SELECT tasa FROM public.cotizaciones_manuales WHERE espacio_id=%s',
                                   (owner,)).fetchone() == (Decimal('1725.2500'),)
+        assert connection.execute("""
+            SELECT c.importe, q.importe, q.version, g.importe, q.importe - g.importe
+            FROM public.compromisos c
+            JOIN public.cuotas q ON q.espacio_id=c.espacio_id AND q.compromiso_id=c.id
+            JOIN public.pagos_cuota p ON p.espacio_id=q.espacio_id AND p.cuota_id=q.id
+            JOIN public.gastos g ON g.espacio_id=p.espacio_id AND g.id=p.id
+            WHERE c.id=%s AND q.id=%s AND g.id=%s
+        """, (commitment, installment, expense)).fetchone() == (
+            Decimal('150000.00'), Decimal('140000.00'), 2, Decimal('98765.43'), Decimal('41234.57'))
         assert connection.execute('SELECT id FROM public.espacios').fetchall() == [(owner,)]
         remove_test_rows(connection)
     print('OK: una sola cuenta de respaldo, una sola área de datos, cifrado y restauración en PostgreSQL desechable.')
