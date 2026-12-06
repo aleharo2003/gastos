@@ -113,6 +113,18 @@ describe('Deudas fijas',()=>{
     expect(review.textContent).toContain('Las de importe fijo aparecen directamente en los vencimientos.');
     expect(review.textContent).toContain('seleccioná «Abrir mes»');
   });
+  it('abre el alta de un gasto mensual desde el estado sin estimados', async () => {
+    const { f, c, request } = await setup();
+    request.mockClear();
+    const button = Array.from<HTMLButtonElement>(f.nativeElement.querySelectorAll('.draft-review button'))
+      .find(element => element.textContent.includes('Agregar un gasto mensual'))!;
+    button.click();
+    f.detectChanges();
+    expect(c.indefinite).toBe(true);
+    expect(f.nativeElement.querySelector('#new-commitment-title')).toBeTruthy();
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it('abre el mes y confirma solo los importes completados', async () => {
     const {f, c, request, quota} = await setup();
     c.month = '2026-12';

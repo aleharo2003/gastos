@@ -282,6 +282,13 @@ export class Commitments implements OnChanges{
     this.focusSection('new-commitment-title');
   }
 
+  addMonthlyExpense(): void {
+    if (!this.createOpen() && !this.name && !this.amount && !this.account && !this.pending) {
+      this.indefinite = true;
+    }
+    this.showCreate();
+  }
+
   closeCreate(): void {
     this.createOpen.set(false);
     this.focusSection('new-commitment-action');
