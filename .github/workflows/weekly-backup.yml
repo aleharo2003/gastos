@@ -4,6 +4,14 @@ on:
   schedule:
     - cron: '23 5 * * 1'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Operación de resguardo
+        type: choice
+        options:
+          - publish
+          - verify
+        default: publish
 
 permissions:
   contents: read
@@ -45,6 +53,7 @@ jobs:
           PIGGO_BACKUP_KEY: ${{ secrets.PIGGO_BACKUP_KEY }}
         run: python infra/jobs/backup_space.py verify "$RUNNER_TEMP/piggo-backup.enc"
       - id: upload
+        if: inputs.mode != 'verify'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.archive_name }}
@@ -54,6 +63,7 @@ jobs:
 
   retention:
     needs: backup
+    if: inputs.mode != 'verify'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -71,7 +81,7 @@ jobs:
 
   alert:
     needs: [backup, retention]
-    if: ${{ always() && (needs.backup.result == 'failure' || needs.retention.result == 'failure') }}
+    if: ${{ always() && inputs.mode != 'verify' && (needs.backup.result == 'failure' || needs.retention.result == 'failure') }}
     environment: backup
     runs-on: ubuntu-24.04
     timeout-minutes: 5
