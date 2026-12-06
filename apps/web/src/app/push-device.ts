@@ -4,6 +4,13 @@ import { AuthSession } from './auth-session';
 const deviceKey = 'piggo.push.device';
 const permissionBlocked = 'El navegador bloqueó las notificaciones. Podés cambiar el permiso en la configuración del sitio.';
 
+function usesPreviousKey(subscription: PushSubscription | null, key?: Uint8Array): boolean {
+  const previous = subscription?.options?.applicationServerKey;
+  if (!previous || !key) return false;
+  const bytes = new Uint8Array(previous);
+  return bytes.length !== key.length || bytes.some((byte, index) => byte !== key[index]);
+}
+
 @Component({
   selector: 'app-push-device',
   template: `
@@ -91,11 +98,14 @@ export class PushDevice implements OnChanges {
         char => char.charCodeAt(0),
       ) : undefined;
       const denied = Notification.permission === 'denied';
-      this.canSubscribe.set(!denied && !!registration?.active && !!this.key && !(state.active && subscription));
+      const previousKey = usesPreviousKey(subscription, this.key);
+      const activeOnCurrentKey = state.active && !!subscription && !previousKey;
+      this.canSubscribe.set(!denied && !!registration?.active && !!this.key && !activeOnCurrentKey);
       if (denied) this.error.set(permissionBlocked);
-      else if (state.active && subscription) this.status.set('Dispositivo registrado para notificaciones push.');
       else if (!this.key) this.status.set('La activación push todavía no está disponible en este ambiente.');
+      else if (activeOnCurrentKey) this.status.set('Dispositivo registrado para notificaciones push.');
       else if (!registration?.active) this.error.set('Piggo todavía está preparando el dispositivo. Volvé a comprobar.');
+      else if (previousKey) this.status.set('Cambió la configuración push. Volvé a activar las notificaciones en este dispositivo.');
       else if (state.active) this.status.set('El navegador perdió la suscripción push. Reactivala para seguir recibiendo avisos.');
     } catch {
       if (this.current(generation)) this.error.set('No pudimos comprobar las notificaciones de este dispositivo.');
@@ -106,12 +116,22 @@ export class PushDevice implements OnChanges {
     if (this.busy() || !this.registration?.pushManager || !this.key) return;
     const generation = this.generation;
     const path = this.path;
+    const push = this.registration.pushManager;
+    const key = this.key;
     this.busy.set(true);
     this.error.set('');
     try {
+      if (this.subscription && usesPreviousKey(this.subscription, key)) {
+        const removed = await this.subscription.unsubscribe();
+        if (!this.current(generation)) return;
+        const currentSubscription = removed ? null : await push.getSubscription();
+        if (!this.current(generation)) return;
+        this.subscription = currentSubscription;
+        if (usesPreviousKey(this.subscription, key)) throw new Error();
+      }
       // La solicitud al navegador parte del clic, antes de consultar al servidor.
-      const subscription = this.subscription ?? await this.registration.pushManager.subscribe({
-        userVisibleOnly: true, applicationServerKey: this.key,
+      const subscription = this.subscription ?? await push.subscribe({
+        userVisibleOnly: true, applicationServerKey: key,
       });
       if (!this.current(generation)) return;
       this.subscription = subscription;
