@@ -47,7 +47,7 @@ export class ReminderPreferences implements OnChanges {
       this.error.set('');
       this.notice.set('');
     }
-    if (this.active && !this.draft) void this.load();
+    if (this.active && !this.hasChanges) void this.load();
   }
 
   private get path(): string {
@@ -59,13 +59,13 @@ export class ReminderPreferences implements OnChanges {
   }
 
   protected async load(): Promise<void> {
-    if (!this.space || this.loading() || this.saving()) return;
+    if (!this.space || this.loading() || this.saving() || this.hasChanges) return;
     const generation = this.generation;
     this.loading.set(true);
     this.error.set('');
     try {
       const data = await this.auth.accountRequest<Preferences>('GET', this.path);
-      if (this.current(generation)) {
+      if (this.current(generation) && !this.hasChanges) {
         this.draft = { ...data };
         this.saved.set(data);
       }
@@ -94,7 +94,7 @@ export class ReminderPreferences implements OnChanges {
   }
 
   protected async save(): Promise<void> {
-    if (!this.draft || this.saving()) return;
+    if (!this.draft || this.saving() || this.loading() || !this.hasChanges) return;
     const days = this.draft.dias_anticipacion;
     if (!Number.isInteger(days) || days < 0 || days > 30) {
       this.notice.set('');
