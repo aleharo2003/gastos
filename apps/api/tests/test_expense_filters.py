@@ -46,6 +46,17 @@ class ExpenseCatalogDefaults(unittest.TestCase):
                 )
                 self.assertEqual(expense.categoria, category['id'])
 
+    def test_income_and_expense_defaults_have_colors_and_keep_space_overrides(self):
+        session = Mock()
+        space = uuid4()
+        session.execute.return_value.mappings.return_value = []
+        rows = category_rows(session, space)
+        for row in rows.values():
+            self.assertRegex(row['color'], r'^#[0-9a-f]{6}$')
+        override = {**rows['ingreso', 'sueldo'], 'color': '#112233', 'nombre': 'Trabajo'}
+        session.execute.return_value.mappings.return_value = [override]
+        self.assertEqual(category_rows(session, space)['ingreso', 'sueldo'], override)
+
     def test_keeps_existing_equivalent_and_respects_catalog_overrides(self):
         session = Mock()
         space = uuid4()
