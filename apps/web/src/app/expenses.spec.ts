@@ -82,6 +82,58 @@ describe('Gastos', () => {
     }
   });
 
+  it('muestra la cuenta habitual seleccionada y registra el gasto rápido en esa cuenta', async () => {
+    const preferenceKey = 'piggo.quick-expense..space';
+    localStorage.setItem(preferenceKey, 'dollars');
+    try {
+      const { fixture, request, component } = setup({ id: '', nombre: 'Todas las cuentas' });
+      fixture.componentRef.setInput('accounts', [
+        { id: 'pesos', nombre: 'Pesos', moneda: 'ARS' },
+        { id: 'dollars', nombre: 'Dólares', moneda: 'USD' },
+      ]);
+      component.openQuickEntry();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const screen = fixture.nativeElement as HTMLElement;
+      const select = screen.querySelector<HTMLSelectElement>('#quick-expense-account')!;
+      expect(select.selectedOptions[0]?.textContent).toBe('Dólares');
+      expect(screen.querySelector('label[for="quick-expense-amount"]')?.textContent).toContain('USD');
+
+      select.value = 'pesos';
+      select.dispatchEvent(new Event('change'));
+      component.closeQuickEntry();
+      fixture.detectChanges();
+      component.openQuickEntry();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(screen.querySelector<HTMLSelectElement>('#quick-expense-account')?.selectedOptions[0]?.textContent).toBe('Pesos');
+
+      component.quickAmount = '30';
+      request.mockImplementationOnce(async (_method, _path, payload) =>
+        ({ ...payload, espacio_id: 'space', cuenta_id: 'pesos' }));
+      await component.saveQuick({ id: 'alimentos', label: 'Alimentos' });
+      expect(request).toHaveBeenCalledWith('POST', '/api/spaces/space/accounts/pesos/expenses',
+        expect.objectContaining({ moneda: 'ARS', importe: '30.00' }));
+    } finally {
+      localStorage.removeItem(preferenceKey);
+    }
+  });
+
+  it('muestra la única cuenta disponible sin ofrecer una selección vacía', async () => {
+    const { fixture, component } = setup({ id: '', nombre: 'Todas las cuentas' });
+    fixture.componentRef.setInput('accounts', [{ id: 'bank', nombre: 'Banco', moneda: 'ARS' }]);
+    component.openQuickEntry();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const select: HTMLSelectElement = fixture.nativeElement.querySelector('#quick-expense-account');
+    expect(select.value).toBe('bank');
+    expect(select.options[0].disabled).toBe(true);
+  });
+
   it('guarda la carga rápida y conserva el ID al reintentar', async () => {
     const { fixture, request, component } = setup();
     await fixture.whenStable();
