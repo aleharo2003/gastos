@@ -65,6 +65,13 @@
         <div class="balance">
           <h4>{{ row.moneda }}</h4>
           <p>Ingresos: {{ hidden() ? '••••' : showAmount(row.ingresos) }}</p>
+          @if (row.moneda === 'USD' && !hidden()) {
+            @if (estimatedPesos(row.ingresos); as estimate) {
+              <p>Total de ingresos en USD: ARS {{ estimate }} estimados
+                @if (referenceDate) { · Cotización del <time [attr.datetime]="referenceDate">{{ referenceDate.split('-').reverse().join('/') }}</time> }
+              </p>
+            }
+          }
           <p>Gastos: {{ hidden() ? '••••' : showAmount(row.gastos) }}</p>
           @if(row.transferencias_entrada !== undefined){<p>Transferencias recibidas: {{ hidden() ? '••••' : showAmount(row.transferencias_entrada!) }}</p>}
           @if(row.transferencias_salida !== undefined){<p>Transferencias enviadas: {{ hidden() ? '••••' : showAmount(row.transferencias_salida!) }}</p>}
