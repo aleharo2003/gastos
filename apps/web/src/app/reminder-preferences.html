@@ -50,7 +50,7 @@
         </fieldset>
         <label><input name="budget-alert" type="checkbox" [(ngModel)]="value.exceso_presupuesto"> Avisarme en Piggo si supero un presupuesto</label>
         <small>Este aviso aparece dentro de Piggo y funciona con cualquier canal.</small>
-        <button class="primary" type="submit" [disabled]="preferencesForm.invalid || saving() || !hasChanges">
+        <button class="primary" type="submit" [disabled]="preferencesForm.invalid || saving() || loading() || !hasChanges">
           {{ saving() ? 'Guardando…' : 'Guardar preferencias' }}
         </button>
         @if (hasChanges) {

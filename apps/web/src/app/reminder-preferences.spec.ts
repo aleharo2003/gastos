@@ -74,4 +74,35 @@ describe('Preferencias de recordatorios', () => {
     expect(screen.querySelector('button[type=submit]')?.hasAttribute('disabled')).toBe(true);
     expect(request).toHaveBeenCalledTimes(2);
   });
+  it('actualiza al volver a Avisos y conserva un formulario editado', async () => {
+    const base = { canal: 'ninguno', dias_anticipacion: 5, hora_local: '18:45',
+      vencimientos: true, vencidas: false, resumen_semanal: false };
+    const request = vi.fn().mockResolvedValueOnce(base)
+      .mockResolvedValueOnce({ ...base, dias_anticipacion: 8 });
+    TestBed.configureTestingModule({
+      imports: [ReminderPreferences],
+      providers: [{ provide: AuthSession, useValue: { accountRequest: request } }],
+    });
+    const fixture = TestBed.createComponent(ReminderPreferences);
+    fixture.componentRef.setInput('space', 'shared');
+    const activate = async (active: boolean) => {
+      fixture.componentRef.setInput('active', active);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    await activate(true);
+    await activate(false);
+    await activate(true);
+    const days = fixture.nativeElement.querySelector('#reminder-days') as HTMLInputElement;
+    expect(days.value).toBe('8');
+    days.value = '12';
+    days.dispatchEvent(new Event('input', { bubbles: true }));
+    await fixture.whenStable();
+    await activate(false);
+    await activate(true);
+    expect(days.value).toBe('12');
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
 });
