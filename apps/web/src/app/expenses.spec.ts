@@ -125,6 +125,40 @@ describe('Gastos', () => {
     expect(component.undoable()?.id).toBe('new');
   });
 
+  it('permite deshacer un gasto rápido mientras carga el historial y descarta la respuesta anterior', async () => {
+    const { fixture, request, component } = setup();
+    await fixture.whenStable();
+    const saved = {
+      id: 'quick', espacio_id: 'space', cuenta_id: 'account', fecha: component.date,
+      descripcion: 'Alimentos', moneda: 'ARS', importe: '30.00', categoria: 'alimentos',
+    };
+    request.mockResolvedValueOnce(saved);
+    component.openQuickEntry();
+    component.quickAmount = '30';
+    await component.saveQuick({ id: 'alimentos', label: 'Alimentos' });
+
+    let finishHistory!: (page: unknown) => void;
+    request.mockImplementationOnce(() => new Promise(resolve => finishHistory = resolve))
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce({ items: [], next_offset: null });
+    const history = component.load();
+    fixture.detectChanges();
+    const undo = Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button'))
+      .find(button => button.textContent.trim() === 'Deshacer registro')!;
+    expect(component.loading()).toBe(true);
+    expect(undo.disabled).toBe(false);
+    undo.click();
+    await fixture.whenStable();
+    finishHistory({ items: [saved], next_offset: null });
+    await history;
+
+    expect(request).toHaveBeenCalledWith('POST', '/api/spaces/space/accounts/account/expenses/quick/void');
+    expect(component.items()).toEqual([]);
+    expect(component.undoable()).toBeNull();
+    expect(component.notice()).toBe('Gasto anulado.');
+    expect(component.loading()).toBe(false);
+  });
+
   it('prioriza las últimas categorías de la cuenta sin quitar las demás opciones', async () => {
     const { fixture, request, component } = setup();
     await fixture.whenStable();

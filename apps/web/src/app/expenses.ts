@@ -384,7 +384,7 @@ export class Expenses implements OnInit {
 
   async undoSave(): Promise<void> {
     const target = this.undoable();
-    if (!target || this.saving() || this.loading() || this.editing) return;
+    if (!target || this.saving() || this.editing) return;
     await this.voidExpense(target.account, target.id);
   }
 
@@ -403,6 +403,9 @@ export class Expenses implements OnInit {
       await this.auth.accountRequest('POST', `${this.accountPath(accountId)}/${expenseId}/void`);
       if (!this.alive) return;
       canceled = true;
+      // A list requested before the cancellation may still include the expense.
+      this.historyVersion++;
+      this.loading.set(false);
       this.items.update(rows => rows.filter(row => row.id !== expenseId));
       this.recentPage.update(rows => rows.filter(row => row.id !== expenseId));
       if (this.undoable()?.id === expenseId) {
