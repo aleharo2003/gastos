@@ -4,8 +4,9 @@ El workflow **Resguardo semanal de Piggo** genera una copia cifrada de
 PostgreSQL para un espacio los lunes a las 05:23 UTC. Usa un rol de solo
 lectura limitado al espacio por políticas RLS, y conserva una copia por
 semana para las ocho semanas disponibles más recientes. La depuración
-empieza después de que el workflow comprueba que la copia nueva se puede
-descifrar, valida el formato y publica el archivo cifrado.
+empieza después de que el workflow descifra la copia nueva, verifica su
+formato, comprueba que se puede restaurar en un PostgreSQL temporal con
+la revisión de Alembic del archivo y publica la copia cifrada.
 
 El archivo preserva filas, relaciones, identificadores y valores exactos.
 Incluye los metadatos de comprobantes. Los binarios alojados en Supabase
@@ -41,7 +42,7 @@ complementa la descarga CSV desde Piggo.
    como un job fallido en GitHub Actions.
 
 En la ejecución manual, elegí `verify` para generar la copia cifrada y
-verificarla dentro del runner. Ese modo no publica un archivo, no aplica
+ensayar su restauración dentro del runner. Ese modo no publica un archivo, no aplica
 retención y deja el resultado en el resumen de Actions. Usá `publish`
 para descargar una copia y ensayar la restauración.
 
