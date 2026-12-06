@@ -179,6 +179,7 @@ export class Commitments implements OnChanges{
   async confirmDrafts(){
     if(this.saving()||this.paying()||this.draftLoading()||!this.canLeave())return;
     const month = this.draftMonth();
+    const summaryMonth = this.appliedMonth() || this.month;
     const selected = this.selectedDrafts();
     if(!selected.length){this.draftError.set(month?'Ingresá al menos un importe o elegí «Dejar para después».':'Seleccioná al menos una cuota.');return;}
     const items=[];
@@ -199,7 +200,7 @@ export class Commitments implements OnChanges{
         ?'El lote cambió en otra sesión. Tus importes se conservan. Descartá y actualizá para revisar el estado antes de confirmar.'
         :'No pudimos confirmar el lote. Podés reintentar con los mismos datos; no se duplicará la confirmación.');
     }finally{if(this.alive&&context===this.context)this.saving.set(false);}
-    if(saved&&this.alive&&context===this.context){await this.load();await this.loadMonth();await this.loadDrafts(0);await this.loadInstallments();this.changed.emit();}
+    if(saved&&this.alive&&context===this.context){await this.load();await this.loadMonth(false, summaryMonth);await this.loadDrafts(0);await this.loadInstallments();this.changed.emit();}
   }
 
   async openInstallmentMonth(): Promise<void> {
