@@ -85,8 +85,7 @@ export class Expenses implements OnInit {
     return this.fixedCurrency ?? this.currency;
   }
 
-  setQuickAccount(event: Event): void {
-    const id = (event.target as HTMLSelectElement).value;
+  setQuickAccount(id: string): void {
     this.quickPreferredId = id;
     this.updateQuickCategories();
     try { localStorage.setItem(this.quickPreferenceKey, id); } catch {}

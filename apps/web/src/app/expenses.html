@@ -24,8 +24,8 @@
       }
       @if (!account.id) {
         <label for="quick-expense-account">Cuenta habitual</label>
-        <select id="quick-expense-account" [value]="quickAccountId" (change)="setQuickAccount($event)" [disabled]="saving()">
-          <option value="">Elegí una cuenta</option>
+        <select id="quick-expense-account" [ngModel]="quickAccountId" (ngModelChange)="setQuickAccount($event)" [disabled]="saving()">
+          <option value="" [disabled]="accounts.length === 1">Elegí una cuenta</option>
           @for (item of accounts; track item.id) {
             <option [value]="item.id">{{ item.nombre }}</option>
           }
