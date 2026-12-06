@@ -197,15 +197,51 @@ def public_response(url, check, *, frontend_origin=None, timeout=180):
         time.sleep(5)
 
 
-class ModuleScripts(HTMLParser):
+class WebResources(HTMLParser):
     def __init__(self):
         super().__init__()
         self.sources = []
+        self.manifest = ""
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         if tag == "script" and attrs.get("type") == "module" and attrs.get("src"):
             self.sources.append(attrs["src"])
+        if tag == "link" and "manifest" in (attrs.get("rel") or "").lower().split() and not self.manifest:
+            self.manifest = attrs.get("href") or ""
+
+
+def site_asset(base, path):
+    if not isinstance(path, str) or not path:
+        return None
+    url = urljoin(base, path)
+    target = urlsplit(url)
+    return url if target.scheme == "https" and target.netloc == urlsplit(base).netloc else None
+
+
+def media_type(response):
+    return response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+
+
+def is_javascript(response):
+    return bool(response.body) and media_type(response) in ("application/javascript", "text/javascript")
+
+
+def verify_pwa(base, manifest_path):
+    url = site_asset(base + "/", manifest_path)
+    if not url:
+        raise DeployError("El HTML de Piggo no enlaza a un manifiesto del sitio.")
+    manifest = public_response(url, lambda r: (
+        media_type(r) in ("application/json", "application/manifest+json") and isinstance(r.json(), dict)
+    )).json()
+    if manifest.get("display") != "standalone" or not isinstance(manifest.get("icons"), list) or not manifest["icons"]:
+        raise DeployError("El manifiesto de Piggo debe declarar el modo independiente y sus iconos.")
+    for icon in manifest["icons"]:
+        icon_url = site_asset(url, icon.get("src")) if isinstance(icon, dict) else None
+        if not icon_url:
+            raise DeployError("El manifiesto de Piggo debe enlazar a iconos del sitio.")
+        public_response(icon_url, lambda r: media_type(r) == "image/png" and r.body.startswith(b"\x89PNG\r\n\x1a\n"))
+    public_response(base + "/piggo-sw.js", is_javascript)
 
 
 def verify_public(service, commit, frontend_origin):
@@ -224,15 +260,13 @@ def verify_public(service, commit, frontend_origin):
         page = public_response(base + "/", lambda r: (
             "text/html" in r.headers.get("content-type", "") and b"<app-root" in r.body
         ))
-        parser = ModuleScripts()
+        parser = WebResources()
         parser.feed(page.body.decode("utf8"))
-        scripts = [urljoin(base + "/", src) for src in parser.sources]
-        scripts = [src for src in scripts if urlsplit(src).netloc == urlsplit(base).netloc and urlsplit(src).scheme == "https"]
-        if not scripts:
+        script = next((url for src in parser.sources if (url := site_asset(base + "/", src))), None)
+        if not script:
             raise DeployError("El HTML de Angular no contiene un módulo JavaScript del sitio.")
-        public_response(scripts[0], lambda r: (
-            bool(r.body) and r.headers.get("content-type", "").split(";")[0] in ("application/javascript", "text/javascript")
-        ))
+        public_response(script, is_javascript)
+        verify_pwa(base, parser.manifest)
 
 
 def summary(text):
