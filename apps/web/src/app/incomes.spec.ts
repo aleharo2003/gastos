@@ -75,6 +75,23 @@ describe('Ingresos por cuenta',()=>{
     f.detectChanges();
     expect(f.nativeElement.textContent).not.toContain('125.062,50');
   });
+  it('estima el total de ingresos en USD desde el saldo completo y respeta privacidad', async () => {
+    const { f, c, request } = await setup();
+    request.mockResolvedValueOnce({ totales: [
+      { moneda: 'USD', ingresos: '1000.00', gastos: '100.00', saldo: '900.00' },
+    ] });
+    await c.loadBalance();
+    f.componentRef.setInput('referenceRate', '1250');
+    f.componentRef.setInput('referenceDate', '2026-12-04');
+    f.detectChanges();
+    const balance = f.nativeElement.querySelector('.income-balance');
+    expect(balance.textContent).toContain('ARS 1.250.000,00 estimados');
+    expect(balance.querySelector('time').dateTime).toBe('2026-12-04');
+    window.dispatchEvent(new CustomEvent('gastos-privacy', { detail: true }));
+    f.detectChanges();
+    expect(balance.textContent).not.toContain('1.250.000,00');
+  });
+
   it('permite elegir solo categorías activas y conserva la selección en el ingreso', async () => {
     const { f, c, request } = await setup();
     request.mockResolvedValueOnce({ items: [
