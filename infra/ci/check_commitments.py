@@ -262,9 +262,20 @@ def check_commitments(runtime_url,migration_url):
         )
         assert [row['importe'] for row in cuotas(fixed['id'])['items']] == ['75.00', '100.00', '100.00']
         denied(lambda: pay(to_correct['id'], payment(importe='100')), 409)
-        pay(to_correct['id'], payment(importe='75'))
-        denied(lambda: correct('80', version=changed_amount['version']), 409)
-        assert Decimal(before_correction) - Decimal(balance()) == Decimal('75.00')
+        pay(to_correct['id'], payment(importe='30'))
+        partial_balance = balance()
+        denied(lambda: correct('29.99', version=changed_amount['version']), 409)
+        revised = correct('65', version=changed_amount['version'])
+        partial = cuotas(fixed['id'])['items'][0]
+        assert (partial['importe'], partial['pagado'], partial['pendiente'], partial['estado']) == (
+            '65.00', '30.00', '35.00', 'parcial',
+        )
+        assert balance() == partial_balance
+        assert [row['importe'] for row in cuotas(fixed['id'])['items'][1:]] == ['100.00', '100.00']
+        denied(lambda: pay(to_correct['id'], payment(importe='35.01')), 409)
+        pay(to_correct['id'], payment(importe='35'))
+        denied(lambda: correct('80', version=revised['version']), 409)
+        assert Decimal(before_correction) - Decimal(balance()) == Decimal('65.00')
 
         invalid=body(importe='0.01', sistema_amortizacion='frances', tna='12')
         denied(lambda:create(invalid),422)

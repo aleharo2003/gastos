@@ -227,6 +227,9 @@
             <label for="corrected-quota-amount">Nuevo importe de la cuota {{ item.numero }} en {{ debt.moneda }}</label>
             <input id="corrected-quota-amount" name="correctedAmount" inputmode="decimal"
               [(ngModel)]="correctedAmount" [disabled]="saving()" required>
+            @if (item.pagado !== '0.00') {
+              <small>Ya pagaste {{ debt.moneda }} {{ showAmount(item.pagado) }}. Ese pago se conserva.</small>
+            }
             <button type="submit" [disabled]="saving()">Guardar importe</button>
           </form>
         }
