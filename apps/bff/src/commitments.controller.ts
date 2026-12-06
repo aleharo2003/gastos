@@ -513,10 +513,14 @@ export class CommitmentsController{
           moneda: row.moneda, cuenta_id: row.cuenta_id };
       }
       if (kind === 'open-month') {
-        const result = data as {mes: string; creadas: number; hay_recurrentes?: boolean} | null;
+        const result = data as {mes: string; creadas: number; estimadas?: number; hay_recurrentes?: boolean} | null;
         if (!result || result.mes !== month || !Number.isSafeInteger(result.creadas) || result.creadas < 0 ||
             (result.hay_recurrentes !== undefined && typeof result.hay_recurrentes !== 'boolean')) throw new Error();
-        return { mes: result.mes, creadas: result.creadas, hay_recurrentes: result.hay_recurrentes };
+        const { mes, creadas, estimadas, hay_recurrentes } = result;
+        if (estimadas !== undefined && (!Number.isSafeInteger(estimadas) || estimadas < 0 || estimadas > creadas)) {
+          throw new Error();
+        }
+        return { mes, creadas, estimadas, hay_recurrentes };
       }
       if(kind==='drafts'){
         const page=data as {borradores:number;borradores_total?:number;items:unknown[];next_offset:number|null};
