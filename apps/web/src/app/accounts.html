@@ -12,7 +12,7 @@
 </nav>
 <app-budget-alerts class="budget-notices" [space]="space" [revision]="planRevision()" [hiddenAmounts]="amountsHidden()" />
 @if (items().length) {
-  <button type="button" class="quick-expense-action" (click)="openQuickExpense()"
+  <button id="quick-expense-action" type="button" class="quick-expense-action" (click)="openQuickExpense()"
     [disabled]="expenses?.saving() || !!expenses?.editing">+ Gasto rápido</button>
 }
 @if (quickNotice() && tab() !== 'expenses') {
