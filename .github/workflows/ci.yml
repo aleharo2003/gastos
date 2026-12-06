@@ -178,6 +178,18 @@ jobs:
         run: python -m pip install -r requirements.txt -r requirements-test.txt
       - name: Verificar el contrato OpenAPI de FastAPI
         run: python -m scripts.check_openapi
+      - name: Preparar Node.js para generar el contrato del BFF
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: infra/openapi/package-lock.json
+      - name: Instalar el generador versionado del BFF
+        working-directory: infra/openapi
+        run: npm ci
+      - name: Comprobar el contrato TypeScript generado
+        working-directory: apps/bff
+        run: npm run contract:check
       - name: Instalar dependencias del ejecutor push
         run: python -m pip install -r ../../infra/jobs/requirements-push.txt
       - name: Probar los ejecutores independientes

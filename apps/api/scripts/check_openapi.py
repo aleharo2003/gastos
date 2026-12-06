@@ -13,9 +13,14 @@ CHECKSUM = Path(__file__).resolve().parents[1] / 'openapi.sha256'
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--update', action='store_true', help='Guardar la huella del contrato actual.')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--update', action='store_true', help='Guardar la huella del contrato actual.')
+    mode.add_argument('--export', type=Path, help='Exportar el contrato actual como JSON.')
     args = parser.parse_args()
     schema = json.dumps(app.openapi(), sort_keys=True, separators=(',', ':'), ensure_ascii=False)
+    if args.export:
+        args.export.write_text(schema + '\n', encoding='utf-8')
+        return 0
     digest = sha256(schema.encode('utf-8')).hexdigest()
     if args.update:
         CHECKSUM.write_text(digest + '\n', encoding='ascii')

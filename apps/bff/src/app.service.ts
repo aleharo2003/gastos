@@ -1,4 +1,7 @@
 import { BadGatewayException, Injectable } from '@nestjs/common';
+import type { paths } from './generated/fastapi.js';
+
+type ApiGreeting = paths['/']['get']['responses'][200]['content']['application/json'];
 
 function readApiTimeout(value: string): number {
   const timeout = Number(value);
@@ -17,7 +20,7 @@ export class AppService {
     return 'Hello World!';
   }
 
-  async getApiMessage(): Promise<{ message: string }> {
+  async getApiMessage(): Promise<ApiGreeting> {
     try {
       const response = await fetch(this.apiUrl, {
         headers: { Accept: 'application/json' },
