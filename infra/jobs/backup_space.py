@@ -5,6 +5,7 @@ import gzip
 from io import BytesIO
 import json
 import os
+import re
 from pathlib import Path
 import sys
 from uuid import UUID
@@ -85,14 +86,25 @@ def decrypt_archive(token: bytes, key: str) -> bytes:
 
 def validate_archive(data: bytes) -> dict:
     archive = json.loads(data, parse_float=Decimal)
-    expected_tables = tables_for(archive['revisions'])
-    if archive['format'] != FORMAT or set(archive['tables']) != set(expected_tables):
+    if not isinstance(archive, dict) or archive.get('format') != FORMAT:
         raise ValueError('Formato de respaldo incompatible')
+    revisions = archive.get('revisions')
+    if (not isinstance(revisions, list) or not revisions
+            or any(not isinstance(revision, str) or not re.fullmatch(r'[0-9]{4}', revision)
+                   for revision in revisions)
+            or revisions != sorted(set(revisions))):
+        raise ValueError('Revisiones de esquema inválidas')
+    expected_tables = tables_for(revisions)
+    tables = archive.get('tables')
+    if not isinstance(tables, dict) or set(tables) != set(expected_tables):
+        raise ValueError('Formato de respaldo incompatible')
+    if any(not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows)
+           for rows in tables.values()):
+        raise ValueError('Las tablas del respaldo deben contener listas de filas')
     space = str(UUID(archive['space']))
-    tables = archive['tables']
-    if len(tables['espacios']) != 1 or tables['espacios'][0]['id'] != space:
+    if len(tables['espacios']) != 1 or tables['espacios'][0].get('id') != space:
         raise ValueError('El archivo debe contener un solo espacio')
-    if any(row['espacio_id'] != space for table in expected_tables if table not in ('espacios', 'perfiles')
+    if any(row.get('espacio_id') != space for table in expected_tables if table not in ('espacios', 'perfiles')
            for row in tables[table]):
         raise ValueError('El archivo mezcla datos de espacios distintos')
     return archive
