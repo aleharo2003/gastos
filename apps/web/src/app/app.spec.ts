@@ -12,6 +12,7 @@ describe('Login web', () => {
       email: signal(''), message: signal(''), personalSpace: signal(''), creatingSpace: signal(false), createPersonalSpace: vi.fn(),
       register: vi.fn().mockResolvedValue('check-email'), confirmRegistration: vi.fn().mockResolvedValue(true),
       resetPassword: vi.fn().mockResolvedValue('updated'), endPasswordRecovery: vi.fn(),
+      requestPasswordReset: vi.fn().mockResolvedValue(undefined),
       initialize: vi.fn().mockResolvedValue(undefined),
       login: vi.fn().mockResolvedValue(undefined), logout: vi.fn(), verify: vi.fn(),
     };
@@ -71,6 +72,40 @@ describe('Login web', () => {
     await fixture.whenStable();
     expect(auth.confirmRegistration).toHaveBeenCalledWith('sample-signup');
   });
+  it('muestra la misma confirmación de recuperación para cualquier dirección', async () => {
+    const { fixture, auth } = setup();
+    await fixture.whenStable();
+    const screen = fixture.nativeElement as HTMLElement;
+    async function requestLink(address: string) {
+      const forgot = [...screen.querySelectorAll('button')].find(
+        button => button.textContent?.trim() === 'Olvidé mi contraseña',
+      )!;
+      forgot.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const email = screen.querySelector<HTMLInputElement>('#recovery-email')!;
+      email.value = address;
+      email.dispatchEvent(new Event('input'));
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const submit = screen.querySelector<HTMLButtonElement>('button[type=submit]')!;
+      expect(submit.disabled).toBe(false);
+      submit.form!.dispatchEvent(new Event('submit', { cancelable: true }));
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(screen.querySelector('[role=alert]')).toBeNull();
+      return screen.querySelector('[role=status]')?.textContent?.trim();
+    }
+    const knownNotice = await requestLink('registered@example.test');
+    const unknownNotice = await requestLink('unknown@example.test');
+    expect(knownNotice).toBe('Si el email tiene una cuenta, vas a recibir un enlace para cambiar la contraseña.');
+    expect(unknownNotice).toBe(knownNotice);
+    const redirect = new URL('/?recuperar=1', window.location.origin).href;
+    expect(auth.requestPasswordReset).toHaveBeenNthCalledWith(1, 'registered@example.test', redirect);
+    expect(auth.requestPasswordReset).toHaveBeenNthCalledWith(2, 'unknown@example.test', redirect);
+  });
+
   it('abre un enlace de recuperación, limpia la URL y permite elegir contraseña', async () => {
     window.history.replaceState(null, '', '/?recuperar=1#token_hash=sample-hash');
     const { fixture, auth } = setup();

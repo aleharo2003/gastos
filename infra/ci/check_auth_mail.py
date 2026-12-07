@@ -72,7 +72,28 @@ def token_from_email(port, email, subject, redirect):
     raise RuntimeError(f'Mailpit no capturó el correo: {subject}')
 
 
-def validate(api_port, mail_port, key):
+def set_fixture_recovery_age(project, email, elapsed_seconds):
+    """Move only the synthetic user's recovery timestamp, never the Docker clock."""
+    require(re.fullmatch(r'piggo-auth-ci-[0-9a-f]{16}', project), 'El proyecto no es desechable')
+    require(re.fullmatch(r'piggo-[0-9a-f]{10}@example\.test', email), 'El usuario no es sintético')
+    result = subprocess.run(
+        ['docker', 'exec', '-i', 'supabase_db_' + project,
+         'psql', '-XqAt', '--no-password', '--username=postgres', '--dbname=postgres',
+         '--set=ON_ERROR_STOP=1', '--set=fixture_email=' + email,
+         '--set=elapsed_seconds=' + str(elapsed_seconds)],
+        input="""
+            UPDATE auth.users
+            SET recovery_sent_at = clock_timestamp() - make_interval(secs => :'elapsed_seconds'::integer)
+            WHERE email = :'fixture_email' AND COALESCE(recovery_token, '') <> ''
+            RETURNING 1;
+        """,
+        capture_output=True, text=True, timeout=20,
+    )
+    require(result.returncode == 0 and result.stdout.strip() == '1',
+            'No se pudo ajustar exactamente un enlace sintético de recuperación')
+
+
+def validate(api_port, mail_port, key, project, recovery_ttl):
     email = 'piggo-' + secrets.token_hex(5) + '@example.test'
     old = 'Test-a1-' + secrets.token_hex(8)
     new = 'Test-b2-' + secrets.token_hex(8)
@@ -94,9 +115,25 @@ def validate(api_port, mail_port, key):
     result = auth('verify', {200}, {'type': 'email', 'token_hash': confirmation})
     require(result.get('access_token') and result['user']['email'] == email,
             'Confirmar correo no devolvió la sesión de la cuenta nueva')
-    auth('recover?' + urlencode({'redirect_to': RECOVERY}), {200}, {'email': email})
+    unknown = 'unknown-' + secrets.token_hex(5) + '@example.test'
+    path = 'recover?' + urlencode({'redirect_to': RECOVERY})
+    unknown_result = auth(path, {200}, {'email': unknown})
+    known_result = auth(path, {200}, {'email': email})
+    require(known_result == unknown_result, 'Recuperación distingue correos registrados y desconocidos')
     recovery = token_from_email(mail_port, email, 'Piggo CI recuperación', RECOVERY)
+    status, inbox = request(mail_port, '/api/v1/messages')
+    require(status == 200 and not any(
+        address['Address'] == unknown for message in inbox['messages'] for address in message['To']
+    ), 'Mailpit recibió correo de recuperación para una dirección desconocida')
     payload = {'type': 'recovery', 'token_hash': recovery}
+
+    # Keep the real 3600 s configuration. The exact same unconsumed link must
+    # fail after that limit and work when timestamped safely inside it.
+    set_fixture_recovery_age(project, email, recovery_ttl + 1)
+    expired = auth('verify', {403}, payload)
+    require(expired.get('error_code') == 'otp_expired' and not expired.get('access_token'),
+            'Auth no rechazó el enlace vencido con otp_expired')
+    set_fixture_recovery_age(project, email, recovery_ttl - 60)
     result = auth('verify', {200}, payload)
     require(result.get('access_token') and result['user']['email'] == email,
             'El enlace de recuperación no devolvió la sesión esperada')
@@ -165,7 +202,8 @@ def run():
             require(api.scheme == 'http' and api.hostname == '127.0.0.1'
                     and api.port == config['api']['port'], 'La API no pertenece a la fixture local')
             validate(config['api']['port'], config['local_smtp']['port'],
-                     state.get('PUBLISHABLE_KEY') or state['ANON_KEY'])
+                     state.get('PUBLISHABLE_KEY') or state['ANON_KEY'], project,
+                     config['auth']['email']['otp_expiry'])
         except Exception:
             try:
                 command('Retirar fixture temporal', 'stop', '--no-backup', timeout=180)
@@ -174,7 +212,7 @@ def run():
             raise
         else:
             command('Retirar fixture temporal', 'stop', '--no-backup', timeout=180)
-    print('OK: alta, confirmación, recuperación, enlace de un solo uso e ingreso con nueva contraseña.')
+    print('OK: alta, confirmación, recuperación indistinguible, expiración e ingreso con enlace de un solo uso.')
 
 
 if __name__ == '__main__':
