@@ -37,20 +37,39 @@ button {
   cursor: pointer;
 }
 
-ol {
+.ios-steps {
+  margin-block: 0.75rem;
   padding-inline-start: 1.5rem;
 }
 
-li {
+.ios-steps li {
   margin-block: 0.5rem;
 }
 
-li span {
-  display: inline-grid;
-  place-items: center;
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
-  margin-inline-end: 0.25rem;
+.ios-step {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.625rem;
   border: 1px solid currentColor;
-  border-radius: 0.3rem;
+  border-radius: 0.5rem;
+}
+
+.ios-step svg, .ios-step img {
+  display: block;
+  inline-size: 2rem;
+  block-size: 2rem;
+}
+
+.ios-step svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ios-step img {
+  border-radius: 0.45rem;
 }
