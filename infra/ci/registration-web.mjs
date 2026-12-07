@@ -77,6 +77,7 @@ async function run() {
   let stage = 'preparación';
   let bff, webServer, browser, context, mobileContext;
   let closing = false;
+  let createdSpace;
   let routingFailed = false;
   try {
     const { NestFactory } = await import(join(appPath, 'node_modules/@nestjs/core/index.js'));
@@ -130,6 +131,10 @@ async function run() {
         if (url.origin !== web) return await route.abort();
         if (url.pathname.startsWith('/api/')) {
           const response = await route.fetch({ url: local(bffPort) + url.pathname + url.search, maxRedirects: 0 });
+          if (url.pathname === '/api/personal-space' && route.request().method() === 'POST' && response.ok()) {
+            // Leer la respuesta real del BFF antes de entregarla al navegador.
+            createdSpace = await response.json();
+          }
           return await route.fulfill({ response });
         }
         return await route.continue();
@@ -165,7 +170,8 @@ async function run() {
     await confirm.getByRole('button', { name: 'Confirmar email e ingresar' }).click();
     const result = await create;
     assert(result.ok());
-    const space = await result.json();
+    const space = createdSpace;
+    assert(space, 'El BFF no devolvió el espacio personal');
     assert(space.usuario_id && space.usuario_id === space.espacio_id && space.nombre === 'Mi espacio');
     await confirm.getByRole('heading', { name: 'Mi espacio', exact: true }).waitFor();
     console.log('OK: el formulario y el correo reales abren automáticamente Mi espacio, sin un segundo login.');
