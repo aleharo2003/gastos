@@ -80,7 +80,7 @@ describe('InstallPiggo', () => {
     expect(fixture.nativeElement.querySelector('button')).toBeNull();
   });
 
-  it('shows the steps for adding Piggo to the home screen in Safari on iOS', () => {
+  it('expands and collapses illustrated, text-equivalent Safari installation steps', () => {
     vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone) Version/17.0 Safari/604.1');
     const fixture = TestBed.createComponent(InstallPiggo);
     fixture.detectChanges();
@@ -91,6 +91,19 @@ describe('InstallPiggo', () => {
     fixture.detectChanges();
     expect(button.getAttribute('aria-expanded')).toBe('true');
     expect(help.hidden).toBe(false);
-    expect(help.textContent).toContain('Agregar a inicio');
+    const steps = Array.from(help.querySelectorAll('ol li')) as HTMLLIElement[];
+    expect(steps).toHaveLength(3);
+    expect(steps[0].querySelector('svg[aria-hidden="true"] path')).not.toBeNull();
+    expect(steps[0].textContent).toContain('Compartir');
+    expect(steps[0].textContent).toContain('menú de página');
+    expect(steps[1].querySelector('svg[aria-hidden="true"] rect')).not.toBeNull();
+    expect(steps[1].textContent).toContain('Agregar a Inicio');
+    expect(steps[1].textContent).toContain('Abrir como app web');
+    expect(steps[2].querySelector('img[alt=""]')?.getAttribute('src')).toBe('brand/piggo/icon-192.png');
+    expect(help.textContent).toContain('notificaciones push');
+    button.click();
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(help.hidden).toBe(true);
   });
 });
