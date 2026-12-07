@@ -75,7 +75,7 @@ async function waitForMail() {
 
 async function run() {
   let stage = 'preparación';
-  let bff, webServer, browser, context;
+  let bff, webServer, browser, context, mobileContext;
   let closing = false;
   let routingFailed = false;
   try {
@@ -117,9 +117,9 @@ async function run() {
     const requisites = createRequire(join(process.env.PIGGO_PLAYWRIGHT_PREFIX, 'package.json'));
     const { chromium, devices } = requisites('playwright');
     browser = await chromium.launch({ args: ['--no-sandbox'] });
-    context = await browser.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block' });
+    context = await browser.newContext({ serviceWorkers: 'block' });
     // Toda solicitud queda en loopback; se conserva la respuesta real del servicio.
-    await context.route('**/*', async route => {
+    const routeToFixture = async route => {
       try {
         if (closing) return await route.abort();
         const url = new URL(route.request().url());
@@ -138,7 +138,8 @@ async function run() {
         if (!closing) routingFailed = true;
         await route.abort().catch(() => {});
       }
-    });
+    };
+    await context.route('**/*', routeToFixture);
     const page = await context.newPage();
     page.setDefaultTimeout(15000);
     stage = 'formulario de registro';
@@ -168,7 +169,15 @@ async function run() {
     assert(space.usuario_id && space.usuario_id === space.espacio_id && space.nombre === 'Mi espacio');
     await confirm.getByRole('heading', { name: 'Mi espacio', exact: true }).waitFor();
     console.log('OK: el formulario y el correo reales abren automáticamente Mi espacio, sin un segundo login.');
-    await checkQuickExpense(confirm, space.espacio_id, label => { stage = label; });
+    stage = 'CTAS-28: abrir el espacio en Chromium táctil';
+    mobileContext = await browser.newContext({ ...devices['Pixel 7'],
+      storageState: await context.storageState(), serviceWorkers: 'block' });
+    await mobileContext.route('**/*', routeToFixture);
+    const mobilePage = await mobileContext.newPage();
+    mobilePage.setDefaultTimeout(15000);
+    await mobilePage.goto(web);
+    await mobilePage.getByRole('heading', { name: 'Mi espacio', exact: true }).waitFor();
+    await checkQuickExpense(mobilePage, space.espacio_id, label => { stage = label; });
     assert(!routingFailed, 'Falló una ruta del navegador aislado');
   } catch (error) {
     // Playwright puede incluir URL/token o un valor de formulario en sus excepciones.
@@ -177,6 +186,7 @@ async function run() {
   } finally {
     // Mantener la intercepción hasta cerrar el navegador, incluso al desmontar la vista.
     closing = true;
+    await mobileContext?.close();
     await context?.close();
     await browser?.close();
     if (webServer) await new Promise(resolve => webServer.close(resolve));
