@@ -6,7 +6,9 @@ lectura limitado al espacio por políticas RLS, y conserva una copia por
 semana para las ocho semanas disponibles más recientes. La depuración
 empieza después de que el workflow descifra la copia nueva, verifica su
 formato, comprueba que se puede restaurar en un PostgreSQL temporal con
-la revisión de Alembic del archivo y publica la copia cifrada.
+la revisión de Alembic del archivo, publica la copia cifrada y vuelve a
+descargarla por ID para comparar sus bytes con el original. Si no puede
+descargarla o no coincide, falla el job y no se eliminan copias anteriores.
 
 El archivo preserva filas, relaciones, identificadores y valores exactos.
 Incluye los metadatos de comprobantes. Los binarios alojados en Supabase
