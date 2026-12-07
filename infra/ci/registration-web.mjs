@@ -176,7 +176,12 @@ async function run() {
     const mobilePage = await mobileContext.newPage();
     mobilePage.setDefaultTimeout(15000);
     await mobilePage.goto(web);
-    await mobilePage.getByRole('heading', { name: 'Mi espacio', exact: true }).waitFor();
+    const spaceHeading = mobilePage.getByRole('heading', { name: 'Mi espacio', exact: true });
+    const openSpace = mobilePage.getByRole('button', { name: 'Abrir mi espacio', exact: true });
+    await spaceHeading.or(openSpace).first().waitFor();
+    // Una sesión ya confirmada puede mostrar el acceso en vez de abrirlo automáticamente.
+    if (await openSpace.isVisible()) await openSpace.tap();
+    await spaceHeading.waitFor();
     await checkQuickExpense(mobilePage, space.espacio_id, label => { stage = label; });
     assert(!routingFailed, 'Falló una ruta del navegador aislado');
   } catch (error) {
