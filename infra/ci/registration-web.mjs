@@ -75,6 +75,8 @@ async function waitForMail() {
 async function run() {
   let stage = 'preparación';
   let bff, webServer, browser, context;
+  let closing = false;
+  let routingFailed = false;
   try {
     const { NestFactory } = await import(join(appPath, 'node_modules/@nestjs/core/index.js'));
     const { UnauthorizedException, ServiceUnavailableException } = await import(join(appPath, 'node_modules/@nestjs/common/index.js'));
@@ -117,17 +119,24 @@ async function run() {
     context = await browser.newContext({ serviceWorkers: 'block' });
     // Toda solicitud queda en loopback; se conserva la respuesta real del servicio.
     await context.route('**/*', async route => {
-      const url = new URL(route.request().url());
-      if (url.origin === simulatedIssuer && url.pathname.startsWith('/auth/v1/')) {
-        const response = await route.fetch({ url: authUrl + url.pathname + url.search, maxRedirects: 0 });
-        return route.fulfill({ response, headers: { ...response.headers(), 'access-control-allow-origin': web } });
+      try {
+        if (closing) return await route.abort();
+        const url = new URL(route.request().url());
+        if (url.origin === simulatedIssuer && url.pathname.startsWith('/auth/v1/')) {
+          const response = await route.fetch({ url: authUrl + url.pathname + url.search, maxRedirects: 0 });
+          return await route.fulfill({ response, headers: { ...response.headers(), 'access-control-allow-origin': web } });
+        }
+        if (url.origin !== web) return await route.abort();
+        if (url.pathname.startsWith('/api/')) {
+          const response = await route.fetch({ url: local(bffPort) + url.pathname + url.search, maxRedirects: 0 });
+          return await route.fulfill({ response });
+        }
+        return await route.continue();
+      } catch {
+        // Los rechazos de Playwright pueden incluir encabezados del request.
+        if (!closing) routingFailed = true;
+        await route.abort().catch(() => {});
       }
-      if (url.origin !== web) return route.abort();
-      if (url.pathname.startsWith('/api/')) {
-        const response = await route.fetch({ url: local(bffPort) + url.pathname + url.search, maxRedirects: 0 });
-        return route.fulfill({ response });
-      }
-      return route.continue();
     });
     const page = await context.newPage();
     page.setDefaultTimeout(15000);
@@ -157,14 +166,16 @@ async function run() {
     const space = await result.json();
     assert(space.usuario_id && space.usuario_id === space.espacio_id && space.nombre === 'Mi espacio');
     await confirm.getByRole('heading', { name: 'Mi espacio', exact: true }).waitFor();
+    assert(!routingFailed, 'Falló una ruta del navegador aislado');
     console.log('OK: el formulario y el correo reales abren automáticamente Mi espacio, sin un segundo login.');
   } catch (error) {
     // Playwright puede incluir URL/token o un valor de formulario en sus excepciones.
     console.error('Falló el alta en etapa: ' + stage + ' (' + error?.name + ').');
     process.exitCode = 1;
   } finally {
-    // La vista dispara lecturas al montar Mi espacio; esperar sus rutas antes de cerrar.
-    await context?.unrouteAll({ behavior: 'wait' });
+    // Mantener la intercepción hasta cerrar el navegador, incluso al desmontar la vista.
+    closing = true;
+    await context?.close();
     await browser?.close();
     if (webServer) await new Promise(resolve => webServer.close(resolve));
     await bff?.close();
