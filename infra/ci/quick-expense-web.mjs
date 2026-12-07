@@ -12,6 +12,7 @@ function argentinaDate() {
 }
 
 async function addAccount(page, space, name, stage) {
+  stage('CTAS-28: abrir formulario para ' + name);
   const panel = page.locator('details.account-create');
   if (!(await panel.evaluate(node => node.open))) await panel.locator('summary').tap();
   await panel.getByLabel('Nombre de la nueva cuenta').fill(name);
@@ -22,10 +23,12 @@ async function addAccount(page, space, name, stage) {
   ]);
   stage('CTAS-28: alta de ' + name + ' (HTTP ' + response.status() + ')');
   assert(response.ok(), 'No se pudo crear la cuenta de prueba');
+  stage('CTAS-28: leer respuesta de ' + name);
   const data = await response.json();
   assert.equal(data.nombre, name);
   assert.match(data.id, /^[a-f0-9-]{36}$/);
-  await page.getByRole('heading', { name, exact: true }).waitFor();
+  stage('CTAS-28: mostrar tarjeta de ' + name);
+  await page.locator('ul.account-grid > li.account-card').getByRole('heading', { name, exact: true }).first().waitFor();
   return data.id;
 }
 
