@@ -1,6 +1,10 @@
 name: Resguardo semanal de Piggo
 
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/weekly-backup.yml'
+      - '.github/actions/verificar-copia-publicada/**'
   schedule:
     - cron: '23 5 * * 1'
   workflow_dispatch:
@@ -18,12 +22,34 @@ permissions:
   contents: read
 
 concurrency:
-  group: piggo-backup
+  group: piggo-backup-${{ github.event.pull_request.number || 'operativo' }}
   cancel-in-progress: false
 
 jobs:
+  prueba-publicacion:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Preparar una copia sintética sin datos ni secretos
+        run: printf '%s\n' 'Fixture de publicación de Piggo' > "$RUNNER_TEMP/piggo-backup.enc"
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: prueba-publicacion-resguardo
+          path: ${{ runner.temp }}/piggo-backup.enc
+          if-no-files-found: error
+          retention-days: 1
+      - uses: ./.github/actions/verificar-copia-publicada
+        with:
+          artifact-id: ${{ steps.upload.outputs.artifact-id }}
+          original: ${{ runner.temp }}/piggo-backup.enc
+
   backup:
-    if: github.ref == 'refs/heads/main' && inputs.mode != 'preview-retention' && (github.event_name == 'workflow_dispatch' || vars.PIGGO_BACKUP_ENABLED == 'true')
+    if: github.ref == 'refs/heads/main' && inputs.mode != 'preview-retention' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.PIGGO_BACKUP_ENABLED == 'true'))
     environment: backup
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -65,6 +91,12 @@ jobs:
           path: ${{ runner.temp }}/piggo-backup.enc
           if-no-files-found: error
           retention-days: 90
+      - name: Confirmar que la copia publicada se puede descargar
+        if: inputs.mode != 'verify'
+        uses: ./.github/actions/verificar-copia-publicada
+        with:
+          artifact-id: ${{ steps.upload.outputs.artifact-id }}
+          original: ${{ runner.temp }}/piggo-backup.enc
 
   retention:
     needs: backup

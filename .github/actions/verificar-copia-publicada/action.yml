@@ -1,0 +1,30 @@
+name: Verificar copia publicada
+description: Descarga el artefacto de esta ejecución y coteja el archivo cifrado con el que se verificó localmente.
+inputs:
+  artifact-id:
+    description: ID devuelto por la publicación
+    required: true
+  original:
+    description: Ruta al archivo cifrado antes de publicarlo
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Descargar por ID
+      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      with:
+        artifact-ids: ${{ inputs.artifact-id }}
+        path: ${{ runner.temp }}/piggo-copia-publicada-${{ inputs.artifact-id }}
+        merge-multiple: true
+        digest-mismatch: error
+    - name: Comparar el archivo cifrado sin imprimir su contenido
+      shell: bash
+      env:
+        ARTIFACT_ID: ${{ inputs.artifact-id }}
+        ORIGINAL: ${{ inputs.original }}
+      run: |
+        if ! cmp -s -- "$ORIGINAL" "$RUNNER_TEMP/piggo-copia-publicada-$ARTIFACT_ID/piggo-backup.enc"; then
+          echo "::error::La copia descargada no coincide con el archivo verificado. No aplicar retención."
+          exit 1
+        fi
+        printf '%s\n' 'Copia publicada y descargada: coincide con el archivo verificado.' >> "$GITHUB_STEP_SUMMARY"
