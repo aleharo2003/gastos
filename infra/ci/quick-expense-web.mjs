@@ -11,7 +11,7 @@ function argentinaDate() {
     year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
 
-async function addAccount(page, space, name) {
+async function addAccount(page, space, name, stage) {
   const panel = page.locator('details.account-create');
   if (!(await panel.evaluate(node => node.open))) await panel.locator('summary').tap();
   await panel.getByLabel('Nombre de la nueva cuenta').fill(name);
@@ -20,6 +20,7 @@ async function addAccount(page, space, name) {
     page.waitForResponse(row => postTo(row, '/api/spaces/' + space + '/accounts')),
     panel.getByRole('button', { name: 'Agregar cuenta', exact: true }).tap(),
   ]);
+  stage('CTAS-28: alta de ' + name + ' (HTTP ' + response.status() + ')');
   assert(response.ok(), 'No se pudo crear la cuenta de prueba');
   const data = await response.json();
   assert.equal(data.nombre, name);
@@ -32,8 +33,9 @@ export async function checkQuickExpense(page, space, stage) {
   stage('CTAS-28: preparar dos cuentas sintéticas');
   const accounts = page.getByRole('button', { name: 'Cuentas', exact: true });
   await accounts.tap();
-  const preferred = await addAccount(page, space, preferredName);
-  await addAccount(page, space, 'Efectivo alternativo CI');
+  const preferred = await addAccount(page, space, preferredName, stage);
+  await addAccount(page, space, 'Efectivo alternativo CI', stage);
+  stage('CTAS-28: guardar y recuperar la preferencia');
   const quick = page.getByRole('button', { name: '+ Gasto rápido', exact: true });
   const picker = page.getByLabel('Cuenta habitual');
   await quick.tap();
