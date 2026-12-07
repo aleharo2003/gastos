@@ -74,7 +74,7 @@ async function waitForMail() {
 
 async function run() {
   let stage = 'preparación';
-  let bff, webServer, browser;
+  let bff, webServer, browser, context;
   try {
     const { NestFactory } = await import(join(appPath, 'node_modules/@nestjs/core/index.js'));
     const { UnauthorizedException, ServiceUnavailableException } = await import(join(appPath, 'node_modules/@nestjs/common/index.js'));
@@ -114,7 +114,7 @@ async function run() {
     const requisites = createRequire(join(process.env.PIGGO_PLAYWRIGHT_PREFIX, 'package.json'));
     const { chromium } = requisites('playwright');
     browser = await chromium.launch({ args: ['--no-sandbox'] });
-    const context = await browser.newContext({ serviceWorkers: 'block' });
+    context = await browser.newContext({ serviceWorkers: 'block' });
     // Toda solicitud queda en loopback; se conserva la respuesta real del servicio.
     await context.route('**/*', async route => {
       const url = new URL(route.request().url());
@@ -163,6 +163,8 @@ async function run() {
     console.error('Falló el alta en etapa: ' + stage + ' (' + error?.name + ').');
     process.exitCode = 1;
   } finally {
+    // La vista dispara lecturas al montar Mi espacio; esperar sus rutas antes de cerrar.
+    await context?.unrouteAll({ behavior: 'wait' });
     await browser?.close();
     if (webServer) await new Promise(resolve => webServer.close(resolve));
     await bff?.close();
