@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+
+const preferredName = 'Efectivo habitual CI';
+const amount = '125.50';
+
+const postTo = (response, path) =>
+  response.request().method() === 'POST' && new URL(response.url()).pathname === path;
+
+function argentinaDate() {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires',
+    year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+
+async function addAccount(page, space, name, stage) {
+  stage('CTAS-28: abrir formulario para ' + name);
+  const panel = page.locator('details.account-create');
+  if (!(await panel.evaluate(node => node.open))) await panel.locator('summary').tap();
+  await panel.getByLabel('Nombre de la nueva cuenta').fill(name);
+  await panel.getByLabel('Saldo inicial').fill('1000');
+  const [response] = await Promise.all([
+    page.waitForResponse(row => postTo(row, '/api/spaces/' + space + '/accounts')),
+    panel.getByRole('button', { name: 'Agregar cuenta', exact: true }).tap(),
+  ]);
+  stage('CTAS-28: alta de ' + name + ' (HTTP ' + response.status() + ')');
+  assert(response.ok(), 'No se pudo crear la cuenta de prueba');
+  stage('CTAS-28: comprobar solicitud de ' + name);
+  const data = response.request().postDataJSON();
+  assert.equal(data.nombre, name);
+  assert.match(data.id, /^[a-f0-9-]{36}$/);
+  stage('CTAS-28: mostrar tarjeta de ' + name);
+  await page.locator('ul.account-grid > li.account-card').getByRole('heading', { name, exact: true }).first().waitFor();
+  return data.id;
+}
+
+export async function checkQuickExpense(page, space, stage) {
+  stage('CTAS-28: preparar dos cuentas sintéticas');
+  const accounts = page.getByRole('button', { name: 'Cuentas', exact: true });
+  const accountsActive = accounts.and(page.locator('[aria-current="page"]'));
+  await accounts.tap();
+  await accountsActive.waitFor();
+  const preferred = await addAccount(page, space, preferredName, stage);
+  await addAccount(page, space, 'Efectivo alternativo CI', stage);
+  stage('CTAS-28: guardar y recuperar la preferencia');
+  const quick = page.getByRole('button', { name: '+ Gasto rápido', exact: true });
+  const picker = page.getByLabel('Cuenta habitual');
+  await quick.tap();
+  await picker.selectOption(preferred);
+  await page.getByRole('button', { name: 'Cerrar carga rápida' }).tap();
+  await accountsActive.waitFor();
+
+  stage('CTAS-28: medir y guardar con cuenta habitual');
+  const beforeDate = argentinaDate();
+  const start = performance.now();
+  await quick.tap();
+  const quickInput = page.locator('#quick-expense-amount');
+  assert.equal(await quickInput.getAttribute('inputmode'), 'decimal');
+  assert.equal(await quickInput.evaluate(node => node === document.activeElement), true);
+  assert.equal(await picker.inputValue(), preferred);
+  await quickInput.fill(amount.replace('.', ','));
+  const path = '/api/spaces/' + space + '/accounts/' + preferred + '/expenses';
+  const [created] = await Promise.all([
+    page.waitForResponse(response => postTo(response, path)),
+    page.getByRole('group', { name: 'Elegí una categoría para guardar' })
+      .getByRole('button', { name: 'Alimentos', exact: true }).tap(),
+  ]);
+  assert(created.ok(), 'El API no confirmó el guardado');
+  const notice = page.getByRole('status').filter({ hasText: 'Gasto guardado.' });
+  await notice.waitFor();
+  const elapsed = Math.round(performance.now() - start);
+  await accountsActive.waitFor();
+  const row = created.request().postDataJSON();
+  assert.match(row.id, /^[a-f0-9-]{36}$/);
+  assert.equal(row.moneda, 'ARS');
+  assert.equal(row.importe, amount);
+  assert.equal(row.categoria, 'alimentos');
+  assert([beforeDate, argentinaDate()].includes(row.fecha), 'No se usó el día de Buenos Aires');
+  console.log('CTAS-28: ' + elapsed + ' ms (Chromium táctil emulado, stack local; no certifica <5 s en un celular).');
+
+  stage('CTAS-28: anular el movimiento guardado');
+  const [undone] = await Promise.all([
+    page.waitForResponse(response => postTo(response, path + '/' + row.id + '/void')),
+    notice.getByRole('button', { name: 'Deshacer registro', exact: true }).tap(),
+  ]);
+  assert(undone.ok(), 'El API no confirmó la anulación');
+  await page.getByRole('status').filter({ hasText: 'Gasto anulado.' }).waitFor();
+  console.log('OK CTAS-28: dos toques más el importe, cuenta habitual, regreso y Deshacer.');
+}

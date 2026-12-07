@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { checkQuickExpense } from './quick-expense-web.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -74,8 +75,9 @@ async function waitForMail() {
 
 async function run() {
   let stage = 'preparación';
-  let bff, webServer, browser, context;
+  let bff, webServer, browser, context, mobileContext;
   let closing = false;
+  let createdSpace;
   let routingFailed = false;
   try {
     const { NestFactory } = await import(join(appPath, 'node_modules/@nestjs/core/index.js'));
@@ -114,11 +116,11 @@ async function run() {
       webServer.listen(webPort, '127.0.0.1', ready);
     });
     const requisites = createRequire(join(process.env.PIGGO_PLAYWRIGHT_PREFIX, 'package.json'));
-    const { chromium } = requisites('playwright');
+    const { chromium, devices } = requisites('playwright');
     browser = await chromium.launch({ args: ['--no-sandbox'] });
     context = await browser.newContext({ serviceWorkers: 'block' });
     // Toda solicitud queda en loopback; se conserva la respuesta real del servicio.
-    await context.route('**/*', async route => {
+    const routeToFixture = async route => {
       try {
         if (closing) return await route.abort();
         const url = new URL(route.request().url());
@@ -129,6 +131,10 @@ async function run() {
         if (url.origin !== web) return await route.abort();
         if (url.pathname.startsWith('/api/')) {
           const response = await route.fetch({ url: local(bffPort) + url.pathname + url.search, maxRedirects: 0 });
+          if (url.pathname === '/api/personal-space' && route.request().method() === 'POST' && response.ok()) {
+            // Leer la respuesta real del BFF antes de entregarla al navegador.
+            createdSpace = await response.json();
+          }
           return await route.fulfill({ response });
         }
         return await route.continue();
@@ -137,7 +143,8 @@ async function run() {
         if (!closing) routingFailed = true;
         await route.abort().catch(() => {});
       }
-    });
+    };
+    await context.route('**/*', routeToFixture);
     const page = await context.newPage();
     page.setDefaultTimeout(15000);
     stage = 'formulario de registro';
@@ -163,18 +170,34 @@ async function run() {
     await confirm.getByRole('button', { name: 'Confirmar email e ingresar' }).click();
     const result = await create;
     assert(result.ok());
-    const space = await result.json();
+    const space = createdSpace;
+    assert(space, 'El BFF no devolvió el espacio personal');
     assert(space.usuario_id && space.usuario_id === space.espacio_id && space.nombre === 'Mi espacio');
     await confirm.getByRole('heading', { name: 'Mi espacio', exact: true }).waitFor();
-    assert(!routingFailed, 'Falló una ruta del navegador aislado');
     console.log('OK: el formulario y el correo reales abren automáticamente Mi espacio, sin un segundo login.');
+    stage = 'CTAS-28: abrir el espacio en Chromium táctil';
+    mobileContext = await browser.newContext({ ...devices['Pixel 7'],
+      storageState: await context.storageState(), serviceWorkers: 'block' });
+    await mobileContext.route('**/*', routeToFixture);
+    const mobilePage = await mobileContext.newPage();
+    mobilePage.setDefaultTimeout(15000);
+    await mobilePage.goto(web);
+    const spaceHeading = mobilePage.getByRole('heading', { name: 'Mi espacio', exact: true });
+    const openSpace = mobilePage.getByRole('button', { name: 'Abrir mi espacio', exact: true });
+    await spaceHeading.or(openSpace).first().waitFor();
+    // Una sesión ya confirmada puede mostrar el acceso en vez de abrirlo automáticamente.
+    if (await openSpace.isVisible()) await openSpace.tap();
+    await spaceHeading.waitFor();
+    await checkQuickExpense(mobilePage, space.espacio_id, label => { stage = label; });
+    assert(!routingFailed, 'Falló una ruta del navegador aislado');
   } catch (error) {
     // Playwright puede incluir URL/token o un valor de formulario en sus excepciones.
-    console.error('Falló el alta en etapa: ' + stage + ' (' + error?.name + ').');
+    console.error('Falló la prueba web en etapa: ' + stage + ' (' + error?.name + ').');
     process.exitCode = 1;
   } finally {
     // Mantener la intercepción hasta cerrar el navegador, incluso al desmontar la vista.
     closing = true;
+    await mobileContext?.close();
     await context?.close();
     await browser?.close();
     if (webServer) await new Promise(resolve => webServer.close(resolve));
