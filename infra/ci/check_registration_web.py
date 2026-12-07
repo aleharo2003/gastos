@@ -1,4 +1,4 @@
-"""Isolated CTAS-14: real signup email, Angular, Nest, FastAPI, PostgreSQL."""
+"""CTAS-14/28: signup and quick expense with a disposable local stack."""
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -138,13 +138,13 @@ def run():
                 'PIGGO_FIXTURE_EMAIL': 'alta-' + secrets.token_hex(5) + '@example.test',
                 'PIGGO_FIXTURE_PASSWORD': 'Test-a1-' + secrets.token_hex(8),
             })
-            print('Migraciones aplicadas. Comprobar el alta desde Chromium', flush=True)
+            print('Migraciones aplicadas. Comprobar alta y Gasto rápido desde Chromium', flush=True)
             process = subprocess.Popen([sys.executable, __file__, '--api-fixture'], env=env,
                                        cwd=ROOT, start_new_session=True)
             try:
                 child = subprocess.run(['node', str(ROOT / 'infra/ci/registration-web.mjs')],
-                                       cwd=ROOT, env=env, check=False, timeout=150)
-                require(child.returncode == 0, 'Falló el recorrido de alta y confirmación')
+                                       cwd=ROOT, env=env, check=False, timeout=210)
+                require(child.returncode == 0, 'Falló la prueba web de alta o Gasto rápido')
             finally:
                 process.terminate()
                 process.wait(timeout=15)
@@ -159,7 +159,20 @@ def run():
                     ).one()
                     require((space, profile, membership) == (1, 1, 1),
                             'El espacio, perfil y membresía no se persistieron una vez')
-                print('OK: espacio, perfil y membresía persistieron en PostgreSQL.', flush=True)
+                    expenses = connection.exec_driver_sql(
+                        """SELECT c.nombre, g.moneda, g.importe = 125.50, g.categoria,
+                                  g.anulado_en IS NOT NULL
+                           FROM public.gastos AS g
+                           JOIN public.cuentas AS c
+                             ON c.id = g.cuenta_id AND c.espacio_id = g.espacio_id"""
+                    ).all()
+                    require(expenses == [('Efectivo habitual CI', 'ARS', True, 'alimentos', True)],
+                            'El gasto pagado no quedó registrado y anulado una sola vez')
+                    pending = connection.exec_driver_sql(
+                        'SELECT count(*) FROM public.gastos_pendientes'
+                    ).scalar_one()
+                    require(pending == 0, 'Gasto rápido no debe crear una deuda pendiente')
+                print('OK: alta, gasto pagado y anulación persistieron en PostgreSQL.', flush=True)
             finally:
                 engine.dispose()
         finally:

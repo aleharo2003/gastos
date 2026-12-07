@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { checkQuickExpense } from './quick-expense-web.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -114,9 +115,9 @@ async function run() {
       webServer.listen(webPort, '127.0.0.1', ready);
     });
     const requisites = createRequire(join(process.env.PIGGO_PLAYWRIGHT_PREFIX, 'package.json'));
-    const { chromium } = requisites('playwright');
+    const { chromium, devices } = requisites('playwright');
     browser = await chromium.launch({ args: ['--no-sandbox'] });
-    context = await browser.newContext({ serviceWorkers: 'block' });
+    context = await browser.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block' });
     // Toda solicitud queda en loopback; se conserva la respuesta real del servicio.
     await context.route('**/*', async route => {
       try {
@@ -166,11 +167,12 @@ async function run() {
     const space = await result.json();
     assert(space.usuario_id && space.usuario_id === space.espacio_id && space.nombre === 'Mi espacio');
     await confirm.getByRole('heading', { name: 'Mi espacio', exact: true }).waitFor();
-    assert(!routingFailed, 'Falló una ruta del navegador aislado');
     console.log('OK: el formulario y el correo reales abren automáticamente Mi espacio, sin un segundo login.');
+    await checkQuickExpense(confirm, space.espacio_id, label => { stage = label; });
+    assert(!routingFailed, 'Falló una ruta del navegador aislado');
   } catch (error) {
     // Playwright puede incluir URL/token o un valor de formulario en sus excepciones.
-    console.error('Falló el alta en etapa: ' + stage + ' (' + error?.name + ').');
+    console.error('Falló la prueba web en etapa: ' + stage + ' (' + error?.name + ').');
     process.exitCode = 1;
   } finally {
     // Mantener la intercepción hasta cerrar el navegador, incluso al desmontar la vista.

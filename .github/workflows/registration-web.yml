@@ -7,6 +7,7 @@ on:
       - '.github/workflows/registration-web.yml'
       - 'infra/ci/check_registration_web.py'
       - 'infra/ci/registration-web.mjs'
+      - 'infra/ci/quick-expense-web.mjs'
       - 'apps/web/**'
       - 'apps/bff/**'
       - 'apps/api/**'
@@ -43,7 +44,7 @@ jobs:
           npm --prefix apps/bff run build
           npm install --prefix "$RUNNER_TEMP/piggo-registration" --no-save --ignore-scripts playwright@1.58.2
           "$RUNNER_TEMP/piggo-registration/node_modules/.bin/playwright" install --with-deps chromium
-      - name: Confirmar alta y espacio personal desde Chromium
+      - name: Confirmar alta, espacio y Gasto rápido desde Chromium
         env:
           PIGGO_PLAYWRIGHT_PREFIX: ${{ runner.temp }}/piggo-registration
         run: python infra/ci/check_registration_web.py
