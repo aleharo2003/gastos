@@ -22,10 +22,30 @@
     }
     @if (iosSafari()) {
       <div id="install-piggo-ios" [hidden]="!showInstructions()">
-        <ol>
-          <li><span aria-hidden="true">↑</span> En Safari, tocá <strong>Compartir</strong>.</li>
-          <li><span aria-hidden="true">+</span> Elegí <strong>Agregar a inicio</strong>. Si aparece <strong>Abrir como app web</strong>, activalo. Tocá <strong>Agregar</strong>.</li>
-          <li>Abrí Piggo desde el ícono nuevo.</li>
+        <ol class="ios-steps">
+          <li>
+            <div class="ios-step">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M8 7l4-4 4 4m-4-4v12m-4-5H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2"/>
+              </svg>
+              <p>En Safari, tocá <strong>Compartir</strong>. Si no lo ves, abrí primero el menú de página.</p>
+            </div>
+          </li>
+          <li>
+            <div class="ios-step">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <rect x="4" y="4" width="16" height="16" rx="4"/>
+                <path d="M12 8v8m-4-4h8"/>
+              </svg>
+              <p>Desplazate por las opciones y elegí <strong>Agregar a Inicio</strong>. Si aparece <strong>Abrir como app web</strong>, activalo. Tocá <strong>Agregar</strong>.</p>
+            </div>
+          </li>
+          <li>
+            <div class="ios-step">
+              <img src="brand/piggo/icon-192.png" width="32" height="32" alt="" aria-hidden="true">
+              <p>Abrí Piggo desde su ícono nuevo en la pantalla de inicio.</p>
+            </div>
+          </li>
         </ol>
         <p>En iOS 16.4 o posterior, instalá Piggo para poder activar las notificaciones push.</p>
       </div>
