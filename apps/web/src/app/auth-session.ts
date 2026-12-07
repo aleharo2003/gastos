@@ -1,4 +1,5 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import type { paths } from './generated/bff-public';
 import { DestroyRef, inject, Injectable, InjectionToken, signal } from '@angular/core';
 import { firstValueFrom, fromEvent, takeUntil } from 'rxjs';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
@@ -14,6 +15,9 @@ export const AUTH_CLIENT_FACTORY = new InjectionToken<(url: string, key: string,
     } });
   },
 });
+
+type VerifiedIdentity = paths['/api/me']['get']['responses'][200]['content']['application/json'];
+type CreatedPersonalSpace = paths['/api/personal-space']['post']['responses'][201]['content']['application/json'];
 
 @Injectable({ providedIn: 'root' })
 export class AuthSession {
@@ -199,7 +203,7 @@ export class AuthSession {
     this.verified.set(false);
     this.message.set('');
     try {
-      const identity = await firstValueFrom(this.http.get<{ usuario_id: string }>(`${environment.bffBaseUrl}/api/me`, {
+      const identity = await firstValueFrom(this.http.get<VerifiedIdentity>(`${environment.bffBaseUrl}/api/me`, {
         headers: { Authorization: `Bearer ${session.access_token}` }, timeout: environment.requestTimeoutMs,
       }));
       if (revision !== this.generation) return;
@@ -220,7 +224,7 @@ export class AuthSession {
     this.creatingSpace.set(true);
     this.message.set('');
     try {
-      const result = await firstValueFrom(this.http.post<{ usuario_id: string; espacio_id: string; nombre: string }>(
+      const result = await firstValueFrom(this.http.post<CreatedPersonalSpace>(
         `${environment.bffBaseUrl}/api/personal-space`, {}, {
           headers: { Authorization: `Bearer ${session.access_token}` }, timeout: environment.requestTimeoutMs,
         }));

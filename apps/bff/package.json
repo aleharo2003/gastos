@@ -21,12 +21,15 @@
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "contract:generate": "bash scripts/fastapi-contract.sh generate",
-    "contract:check": "bash scripts/fastapi-contract.sh check"
+    "contract:check": "bash scripts/fastapi-contract.sh check",
+    "contract:public:generate": "bash scripts/public-contract.sh generate",
+    "contract:public:check": "bash scripts/public-contract.sh check"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
     "@nestjs/core": "^12.0.1",
     "@nestjs/platform-express": "^12.0.1",
+    "@nestjs/swagger": "12.1.3",
     "jose": "6.2.15",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1"
