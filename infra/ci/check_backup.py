@@ -13,7 +13,7 @@ from psycopg import connect
 from psycopg.errors import InsufficientPrivilege
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'jobs'))
-from backup_space import encrypt_archive, read_archive, restore, snapshot, validate_archive
+from backup_space import BackupConfigError, check_access, encrypt_archive, tables_for, read_archive, restore, snapshot, validate_archive
 
 
 def check_backup(migration_url, password, grant_path):
@@ -49,6 +49,15 @@ def check_backup(migration_url, password, grant_path):
         connection.execute('DO $grant$' + body)
 
     with connect(**reader) as connection:
+        with connection.transaction():
+            revisions = [row[0] for row in connection.execute('SELECT version_num FROM public.alembic_version')]
+        assert check_access(connection, owner) == len(tables_for(revisions))
+        try:
+            check_access(connection, other)
+        except BackupConfigError:
+            pass
+        else:
+            raise AssertionError('El diagnóstico aceptó un espacio distinto')
         payload = snapshot(connection, owner)
         assert [row['usuario_id'] for row in json.loads(payload)['tables']['perfiles']] == [str(owner)]
         with connection.transaction():
