@@ -82,6 +82,8 @@ describe('Login web', () => {
       )!;
       forgot.click();
       fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
       const email = screen.querySelector<HTMLInputElement>('#recovery-email')!;
       email.value = address;
       email.dispatchEvent(new Event('input'));
@@ -89,7 +91,7 @@ describe('Login web', () => {
       fixture.detectChanges();
       const submit = screen.querySelector<HTMLButtonElement>('button[type=submit]')!;
       expect(submit.disabled).toBe(false);
-      submit.click();
+      submit.form!.dispatchEvent(new Event('submit', { cancelable: true }));
       await fixture.whenStable();
       fixture.detectChanges();
       expect(screen.querySelector('[role=alert]')).toBeNull();
