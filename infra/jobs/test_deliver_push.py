@@ -122,18 +122,43 @@ class DeliverPushTests(TestCase):
                 connect.assert_not_called()
                 http.assert_not_called()
 
-    def test_check_requires_the_public_key_and_rejects_an_invalid_value(self):
+    def test_check_and_send_require_a_valid_public_key_before_connecting(self):
         env = vapid_settings()
-        for key, message in (
-            ('', 'faltan variables'),
-            ('invalid-key', 'base64url sin relleno'),
-        ):
-            with (
-                self.subTest(key=key),
-                patch.dict('os.environ', env | {'PIGGO_VAPID_PUBLIC_KEY': key}, clear=True),
-                patch('deliver_push.psycopg.connect') as connect,
-                redirect_stderr(StringIO()) as errors,
+        for mode in ('check', 'send'):
+            for key, message in (
+                (None, 'faltan variables'),
+                ('', 'faltan variables'),
+                ('invalid-key', 'base64url sin relleno'),
             ):
-                self.assertEqual(main(), 1)
-                self.assertIn(message, errors.getvalue())
-                connect.assert_not_called()
+                settings = env | {'PIGGO_PUSH_MODE': mode}
+                if key is None:
+                    del settings['PIGGO_VAPID_PUBLIC_KEY']
+                else:
+                    settings['PIGGO_VAPID_PUBLIC_KEY'] = key
+                with (
+                    self.subTest(mode=mode, key=key),
+                    patch.dict('os.environ', settings, clear=True),
+                    patch('deliver_push.psycopg.connect') as connect,
+                    patch('deliver_push.PushHttpSession') as http,
+                    redirect_stderr(StringIO()) as errors,
+                ):
+                    self.assertEqual(main(), 1)
+                    self.assertIn(message, errors.getvalue())
+                    connect.assert_not_called()
+                    http.assert_not_called()
+
+    def test_send_accepts_the_configured_pair_and_runs_delivery(self):
+        env = vapid_settings() | {'PIGGO_PUSH_MODE': 'send'}
+        with (
+            patch.dict('os.environ', env, clear=True),
+            patch('deliver_push.psycopg.connect') as connect,
+            patch('deliver_push.PushHttpSession') as http,
+            patch('deliver_push.deliver', return_value={'incierto': 0, 'reintento': 0}) as delivery,
+            redirect_stdout(StringIO()),
+        ):
+            self.assertEqual(main(), 0)
+            delivery.assert_called_once()
+            connection, session, _, contact = delivery.call_args.args
+            self.assertIs(connection, connect.return_value.__enter__.return_value)
+            self.assertIs(session, http.return_value.__enter__.return_value)
+            self.assertEqual(contact, env['PIGGO_VAPID_CONTACT'])
