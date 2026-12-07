@@ -98,9 +98,7 @@ def main():
     if mode not in ('check', 'send'):
         print('ERROR: modo de Web Push inválido.', file=sys.stderr)
         return 1
-    required = ['PIGGO_VAPID_CONTACT', 'PIGGO_VAPID_PRIVATE_KEY', 'JOBS_DATABASE_URL']
-    if mode == 'check':
-        required.append('PIGGO_VAPID_PUBLIC_KEY')
+    required = ('PIGGO_VAPID_CONTACT', 'PIGGO_VAPID_PRIVATE_KEY', 'PIGGO_VAPID_PUBLIC_KEY', 'JOBS_DATABASE_URL')
     missing = [key for key in required if not os.environ.get(key, '').strip()]
     if missing:
         print('ERROR: faltan variables o secretos de Web Push: ' + ', '.join(missing), file=sys.stderr)
@@ -113,16 +111,15 @@ def main():
         if len(private_key) != 43 or not private_key.isascii() or not all(c.isalnum() or c in '-_' for c in private_key):
             raise ValueError('Clave VAPID inválida')
         vapid = Vapid.from_raw(private_key.encode('ascii'))
-        expected_public_key = os.environ.get('PIGGO_VAPID_PUBLIC_KEY', '')
-        if expected_public_key:
-            if not re.fullmatch(r'B[A-Za-z0-9_-]{86}', expected_public_key):
-                print('ERROR: PIGGO_VAPID_PUBLIC_KEY debe estar en base64url sin relleno.', file=sys.stderr)
-                return 1
-            public_bytes = vapid.public_key.public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)
-            derived_key = urlsafe_b64encode(public_bytes).rstrip(b'=').decode('ascii')
-            if expected_public_key != derived_key:
-                print('ERROR: las claves VAPID pública y privada no pertenecen al mismo par.', file=sys.stderr)
-                return 1
+        expected_public_key = os.environ['PIGGO_VAPID_PUBLIC_KEY']
+        if not re.fullmatch(r'B[A-Za-z0-9_-]{86}', expected_public_key):
+            print('ERROR: PIGGO_VAPID_PUBLIC_KEY debe estar en base64url sin relleno.', file=sys.stderr)
+            return 1
+        public_bytes = vapid.public_key.public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)
+        derived_key = urlsafe_b64encode(public_bytes).rstrip(b'=').decode('ascii')
+        if expected_public_key != derived_key:
+            print('ERROR: las claves VAPID pública y privada no pertenecen al mismo par.', file=sys.stderr)
+            return 1
         with psycopg.connect(os.environ['JOBS_DATABASE_URL'], autocommit=True, connect_timeout=10) as connection:
             if mode == 'check':
                 if not check_delivery(connection):
