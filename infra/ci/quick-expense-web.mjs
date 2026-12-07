@@ -23,7 +23,7 @@ async function addAccount(page, space, name, stage) {
   ]);
   stage('CTAS-28: alta de ' + name + ' (HTTP ' + response.status() + ')');
   assert(response.ok(), 'No se pudo crear la cuenta de prueba');
-  stage('CTAS-28: leer respuesta de ' + name);
+  stage('CTAS-28: comprobar solicitud de ' + name);
   const data = response.request().postDataJSON();
   assert.equal(data.nombre, name);
   assert.match(data.id, /^[a-f0-9-]{36}$/);
@@ -35,7 +35,9 @@ async function addAccount(page, space, name, stage) {
 export async function checkQuickExpense(page, space, stage) {
   stage('CTAS-28: preparar dos cuentas sintéticas');
   const accounts = page.getByRole('button', { name: 'Cuentas', exact: true });
+  const accountsActive = accounts.and(page.locator('[aria-current="page"]'));
   await accounts.tap();
+  await accountsActive.waitFor();
   const preferred = await addAccount(page, space, preferredName, stage);
   await addAccount(page, space, 'Efectivo alternativo CI', stage);
   stage('CTAS-28: guardar y recuperar la preferencia');
@@ -44,7 +46,7 @@ export async function checkQuickExpense(page, space, stage) {
   await quick.tap();
   await picker.selectOption(preferred);
   await page.getByRole('button', { name: 'Cerrar carga rápida' }).tap();
-  assert.equal(await accounts.getAttribute('aria-current'), 'page');
+  await accountsActive.waitFor();
 
   stage('CTAS-28: medir y guardar con cuenta habitual');
   const beforeDate = argentinaDate();
@@ -65,7 +67,7 @@ export async function checkQuickExpense(page, space, stage) {
   const notice = page.getByRole('status').filter({ hasText: 'Gasto guardado.' });
   await notice.waitFor();
   const elapsed = Math.round(performance.now() - start);
-  assert.equal(await accounts.getAttribute('aria-current'), 'page');
+  await accountsActive.waitFor();
   const row = created.request().postDataJSON();
   assert.match(row.id, /^[a-f0-9-]{36}$/);
   assert.equal(row.moneda, 'ARS');
