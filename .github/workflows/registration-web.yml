@@ -1,0 +1,49 @@
+name: Alta web y espacio personal
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/registration-web.yml'
+      - 'infra/ci/check_registration_web.py'
+      - 'infra/ci/registration-web.mjs'
+      - 'apps/web/**'
+      - 'apps/bff/**'
+      - 'apps/api/**'
+      - 'supabase/config.toml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  signup:
+    name: Alta desde Angular y espacio en PostgreSQL desechable
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Preparar Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Preparar Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.14.4'
+      - name: Preparar servicios y navegador
+        run: |
+          python -m pip install -r apps/api/requirements.txt
+          npm --prefix apps/web ci
+          npm --prefix apps/web exec -- ng build --configuration development
+          npm --prefix apps/bff ci
+          npm --prefix apps/bff run build
+          npm install --prefix "$RUNNER_TEMP/piggo-registration" --no-save --ignore-scripts playwright@1.58.2
+          "$RUNNER_TEMP/piggo-registration/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Confirmar alta y espacio personal desde Chromium
+        env:
+          PIGGO_PLAYWRIGHT_PREFIX: ${{ runner.temp }}/piggo-registration
+        run: python infra/ci/check_registration_web.py
