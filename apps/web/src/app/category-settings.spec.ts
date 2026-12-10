@@ -18,8 +18,9 @@ describe('Administración de categorías', () => {
     });
     const fixture = TestBed.createComponent(CategorySettings);
     fixture.componentRef.setInput('space', 'shared');
+    const initialLoad = vi.spyOn(fixture.componentInstance, 'load');
     fixture.detectChanges();
-    await fixture.whenStable();
+    await initialLoad.mock.results[0].value;
     fixture.detectChanges();
 
     const search: HTMLInputElement = fixture.nativeElement.querySelector('input[type="search"]');
