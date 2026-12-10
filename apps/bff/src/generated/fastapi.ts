@@ -1836,6 +1836,7 @@ export interface operations {
         parameters: {
             query?: {
                 account?: string | null;
+                por_cuenta?: boolean;
             };
             header?: never;
             path: {

@@ -266,7 +266,12 @@ def check_expenses_api(runtime_url, migration_url):
         def balance():
             with runtime_transaction(runtime, usuario_id=owner, espacio_id=owner) as session:
                 rows = account_balance(session, owner, owner, account)['totales']
-                return next(row['saldo'] for row in rows if row['moneda'] == 'ARS')
+                expected = next(row['saldo'] for row in rows if row['moneda'] == 'ARS')
+                grouped = account_balance(session, owner, owner, by_account=True)
+                assert [row['saldo'] for row in grouped['saldos_por_cuenta']
+                        if row['cuenta_id'] == str(account) and row['moneda'] == 'ARS'] == [expected]
+                assert all(row['cuenta_id'] != str(foreign) for row in grouped['saldos_por_cuenta'])
+                return expected
 
         before = balance()
         matches = history()['items']

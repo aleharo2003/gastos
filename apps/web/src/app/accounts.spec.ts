@@ -5,7 +5,7 @@ import { Accounts } from './accounts';
 import { AuthSession } from './auth-session';
 
 describe('Cuentas', () => {
-  function setup(balance = vi.fn().mockResolvedValue({ totales: [] })) {
+  function setup(balance = vi.fn().mockResolvedValue({ totales: [], saldos_por_cuenta: [] })) {
     const request = vi.fn().mockResolvedValue({ items: [], next_offset: null });
     TestBed.configureTestingModule({ imports:[Accounts], providers:[{provide:AuthSession,useValue:{accountRequest:(...args:unknown[]) => String(args[1]).endsWith('/due-overview') ? Promise.resolve({fecha:'2026-11-17',fin_semana:'2026-11-22',grupos:{hoy:{cantidad:0,totales:[],items:[]},semana:{cantidad:0,totales:[],items:[]},vencidas:{cantidad:0,totales:[],items:[]}},resumen_mes:[],saldos:[],presupuesto:{limites:{diario:null,semanal:null},gastos:[]}}) : String(args[1]).includes('/installment-drafts?') ? Promise.resolve({borradores:0,items:[],next_offset:null}) : String(args[1]).includes('/installments?month=') ? Promise.resolve({mes:new URL('https://local'+String(args[1])).searchParams.get('month'),totales:[],items:[],next_offset:null}) : String(args[1]).includes('account-balance') ? balance(...args) : (String(args[1]).includes('/incomes') || String(args[1]).includes('/transfers') || String(args[1]).includes('/savings-goals') || String(args[1]).includes('/commitments')) ? Promise.resolve({items:[],next_offset:null}) : String(args[1]).includes('spending-plan') ? Promise.resolve({version:0,datos:{limites:{diario:null,semanal:null},conceptos:[]}}) : String(args[1]).includes('expense-summary') ? Promise.resolve({fecha:'2026-11-11',mes:'2026-11',totales:[]}) : String(args[1]).includes('/expenses') ? Promise.resolve({items:[],next_offset:null}) : request(...args)}}] });
     const fixture = TestBed.createComponent(Accounts);
@@ -25,13 +25,13 @@ describe('Cuentas', () => {
       { moneda: 'ARS', ingresos: '0.00', gastos: '50.00', saldo: '-50.00' },
       { moneda: 'USD', ingresos: '1.00', gastos: '0.00', saldo: '1.00' },
       { moneda: 'EUR', ingresos: '0.00', gastos: '0.00', saldo: '0.00' },
-    ] });
+    ], saldos_por_cuenta: [] });
     const { fixture, component } = setup(balance);
     await fixture.whenStable();
     component.tab.set('accounts');
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(balance).toHaveBeenCalledWith('GET', '/api/spaces/space-1/account-balance');
+    expect(balance).toHaveBeenCalledWith('GET', '/api/spaces/space-1/account-balance?por_cuenta=true');
     expect(component.consolidatedBalance()?.value).toBeNull();
 
     window.dispatchEvent(new CustomEvent('gastos-reference', {
@@ -46,6 +46,32 @@ describe('Cuentas', () => {
     component.amountsHidden.set(true);
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('#account-total-currency')).toBeNull();
+  });
+
+  it('muestra los saldos junto a cada cuenta sin abrir el detalle', async () => {
+    const balance = vi.fn().mockResolvedValue({ totales: [], saldos_por_cuenta: [
+      { cuenta_id: 'one', moneda: 'ARS', saldo: '-50.00' },
+      { cuenta_id: 'two', moneda: 'USD', saldo: '0.00' },
+      { cuenta_id: 'three', moneda: 'EUR', saldo: '15.00' },
+    ] });
+    const { fixture, component } = setup(balance);
+    await fixture.whenStable();
+    component.items.set([
+      { id: 'one', espacio_id: 'space-1', nombre: 'Banco', moneda: 'ARS' },
+      { id: 'two', espacio_id: 'space-1', nombre: 'Dólares', moneda: 'USD' },
+      { id: 'three', espacio_id: 'space-1', nombre: 'Euros', moneda: 'EUR' },
+      { id: 'four', espacio_id: 'space-1', nombre: 'Sin saldo disponible' },
+    ]);
+    component.tab.set('accounts');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const cards = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.account-grid .account-card'));
+    expect(cards[0].textContent).toMatch(/Saldo ARS\s*[-−]50,00/);
+    expect(cards[1].textContent).toMatch(/Saldo USD\s*0,00/);
+    expect(cards[2].textContent).toMatch(/Saldo EUR\s*15,00/);
+    expect(cards[3].textContent).toContain('Saldo no disponible');
+    expect(component.expandedBalance()).toBeNull();
   });
 
   it('consulta solo el saldo de la cuenta abierta y respeta la privacidad', async () => {
@@ -67,7 +93,7 @@ describe('Cuentas', () => {
     await fixture.whenStable();
     balance.mockClear();
 
-    fixture.nativeElement.querySelector('button[aria-label="Ver saldo de Banco"]').click();
+    fixture.nativeElement.querySelector('button[aria-label="Ver detalle del saldo de Banco"]').click();
     await fixture.whenStable();
     fixture.detectChanges();
     expect(balance.mock.calls).toEqual([['GET', '/api/spaces/space-1/account-balance?account=one']]);
@@ -83,7 +109,7 @@ describe('Cuentas', () => {
     window.dispatchEvent(new CustomEvent('gastos-privacy', { detail: false }));
   });
   it('actualiza el consolidado y el saldo de la cuenta abierta desde el mismo botón', async () => {
-    const balance = vi.fn().mockResolvedValue({ totales: [] });
+    const balance = vi.fn().mockResolvedValue({ totales: [], saldos_por_cuenta: [] });
     const { fixture, component, request } = setup(balance);
     await fixture.whenStable();
     request.mockResolvedValue({ items: [{ id: 'one', nombre: 'Banco' }], next_offset: null });
@@ -101,7 +127,7 @@ describe('Cuentas', () => {
     refresh.click();
     await fixture.whenStable();
     expect(balance.mock.calls).toEqual([
-      ['GET', '/api/spaces/space-1/account-balance'],
+      ['GET', '/api/spaces/space-1/account-balance?por_cuenta=true'],
       ['GET', '/api/spaces/space-1/account-balance?account=one'],
     ]);
     expect(component.expandedBalance()).toBe('one');

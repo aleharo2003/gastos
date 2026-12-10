@@ -180,11 +180,27 @@
             <p>Vence el {{ account.fecha_vencimiento.split('-').reverse().join('/') }} · Tasa anual {{ account.tasa_anual }} %</p>
           }
         }
+        <div class="account-balance">
+          @if (amountsHidden()) {
+            <p>Saldo oculto</p>
+          } @else if (balancesError()) {
+            <p>Saldo no disponible</p>
+          } @else if (balances()) {
+            @let rows = visibleAccountBalances(account);
+            @if (rows.length) {
+              <dl>
+                @for (row of rows; track row.moneda) {
+                  <div><dt>Saldo {{ row.moneda }}</dt><dd>{{ balanceAmount(row.saldo) }}</dd></div>
+                }
+              </dl>
+            } @else { <p>Saldo no disponible</p> }
+          } @else { <p>Cargando saldo…</p> }
+        </div>
         <div class="account-actions">
           <button type="button" class="secondary" (click)="toggleBalance(account.id)"
-            [attr.aria-label]="(expandedBalance() === account.id ? 'Ocultar saldo de ' : 'Ver saldo de ') + account.nombre"
+            [attr.aria-label]="(expandedBalance() === account.id ? 'Ocultar detalle del saldo de ' : 'Ver detalle del saldo de ') + account.nombre"
             [attr.aria-expanded]="expandedBalance() === account.id" [attr.aria-controls]="'account-balance-' + account.id">
-            {{ expandedBalance() === account.id ? 'Ocultar saldo' : 'Ver saldo' }}
+            {{ expandedBalance() === account.id ? 'Ocultar detalle' : 'Ver detalle' }}
           </button>
           <button type="button" class="secondary" (click)="choose(account.id)"
             [attr.aria-label]="'Ver gastos de ' + account.nombre">Ver gastos</button>
