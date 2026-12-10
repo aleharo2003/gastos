@@ -421,7 +421,8 @@ def check_expenses_api(runtime_url, migration_url):
                                    {'id': manual.id}).scalar_one() is None
 
         pending = PendingExpenseInput(id=uuid4(), descripcion='Luz pendiente', moneda='ARS', importe='42.10',
-                                      fecha_vencimiento='2026-11-17', fecha_devengamiento='2026-11-01', nota='Factura')
+                                      fecha_vencimiento='2026-11-17', fecha_devengamiento='2026-11-01', nota='Factura',
+                                      categoria='servicios', categorias_adicionales=['vivienda'])
         upcoming = pending.model_copy(update={'id': uuid4(), 'fecha_vencimiento': date(2026, 12, 15)})
 
         def register_pending(value, who=owner):
@@ -452,6 +453,7 @@ def check_expenses_api(runtime_url, migration_url):
             first, retry = pool.map(lambda _: pay_pending(editor), range(2))
         assert first == retry and first['fecha'] == '2026-11-18' and first['fecha_vencimiento'] == '2026-11-17'
         assert first['fecha_devengamiento'] == '2026-11-01' and first['nota'] == 'Factura'
+        assert first['categoria'] == 'servicios' and first['categorias_adicionales'] == ['vivienda']
         assert Decimal(before_pending) - Decimal(balance()) == Decimal('42.10')
         assert not today_report()['grupos']['hoy']['items']
         assert len(filtered(texto='Luz pendiente')['items']) == 1
