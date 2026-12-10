@@ -35,6 +35,27 @@ describe('Navegación del espacio', () => {
     await fixture.whenStable(); fixture.detectChanges();
     return {fixture, component:fixture.componentInstance};
   }
+  it('abre el menú de secciones y lo cierra al navegar o pulsar Escape', async () => {
+    const { fixture, component } = await setup();
+    const trigger: HTMLButtonElement = fixture.nativeElement.querySelector('.section-menu-button');
+    const nav: HTMLElement = fixture.nativeElement.querySelector('#workspace-sections');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    trigger.click();
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(nav.classList.contains('is-open')).toBe(true);
+    const expenses = [...nav.querySelectorAll('button')].find(button => button.textContent === 'Gastos')!;
+    expenses.click();
+    fixture.detectChanges();
+    expect(component.tab()).toBe('expenses');
+    expect(expenses.getAttribute('aria-current')).toBe('page');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    trigger.click();
+    fixture.detectChanges();
+    expenses.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(nav.classList.contains('is-open')).toBe(false);
+  });
   it('abre Hoy y muestra el resumen mensual cuando no hay pendientes', async () => {
     const {fixture,component}=await setup();
     expect(component.tab()).toBe('today');

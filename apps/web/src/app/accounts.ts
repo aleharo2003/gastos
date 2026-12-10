@@ -73,6 +73,15 @@ export class Accounts implements OnInit {
   readonly tab = signal<'today' | 'expenses' | 'incomes' | 'movements' | 'accounts' | 'plan' | 'savings' | 'debts' | 'reminders' | 'usd'>(
     inject(DOCUMENT).defaultView?.matchMedia?.('(max-width: 767px)').matches ? 'expenses' : 'today',
   );
+  readonly sectionMenuOpen = signal(false);
+  readonly toggleMenu = (open: boolean) => !open;
+
+  closeSectionMenu(trigger: HTMLButtonElement): void {
+    if (!this.sectionMenuOpen()) return;
+    this.sectionMenuOpen.set(false);
+    trigger.focus();
+  }
+
   readonly showInactive = signal(false);
   readonly inactiveAccounts = signal<Account[]>([]);
   readonly inactiveOffset = signal<number | null>(0);
