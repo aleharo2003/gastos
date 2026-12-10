@@ -46,6 +46,13 @@ export async function checkQuickExpense(page, space, stage) {
   await accountsActive.waitFor({ state: 'attached' });
   const preferred = await addAccount(page, space, preferredName, stage);
   await addAccount(page, space, 'Efectivo alternativo CI', stage);
+  const balance = page.locator('.account-card').filter({
+    has: page.getByRole('heading', { name: preferredName, exact: true }),
+  }).locator('.account-balance').first();
+  const opening = balance.getByText('1.000,00', { exact: true });
+  stage('CTAS-75: ver moneda y saldo inicial en la tarjeta');
+  await balance.getByText('Saldo ARS', { exact: true }).waitFor();
+  await opening.waitFor();
   stage('CTAS-28: guardar y recuperar la preferencia');
   const quick = page.getByRole('button', { name: '+ Gasto rápido', exact: true });
   const picker = page.getByLabel('Cuenta habitual');
@@ -82,6 +89,9 @@ export async function checkQuickExpense(page, space, stage) {
   assert([beforeDate, argentinaDate()].includes(row.fecha), 'No se usó el día de Buenos Aires');
   console.log('CTAS-28: ' + elapsed + ' ms (Chromium táctil emulado, stack local; no certifica <5 s en un celular).');
 
+  stage('CTAS-75: ver el saldo actualizado tras guardar');
+  await balance.getByText('874,50', { exact: true }).waitFor();
+
   stage('CTAS-28: anular el movimiento guardado');
   const [undone] = await Promise.all([
     page.waitForResponse(response => postTo(response, path + '/' + row.id + '/void')),
@@ -89,5 +99,8 @@ export async function checkQuickExpense(page, space, stage) {
   ]);
   assert(undone.ok(), 'El API no confirmó la anulación');
   await page.getByRole('status').filter({ hasText: 'Gasto anulado.' }).waitFor();
+  stage('CTAS-75: verificar que Deshacer restaure el saldo inicial');
+  await opening.waitFor();
+  console.log('OK CTAS-75: saldo visible en ARS, 1.000,00 → 874,50 → 1.000,00.');
   console.log('OK CTAS-28: dos toques más el importe, cuenta habitual, regreso y Deshacer.');
 }
