@@ -13,17 +13,22 @@ const TREND_MONTHS = 12;
 const MAX_TREND_ROWS = TREND_MONTHS * MAX_CATEGORY_SUMMARY_ROWS;
 const MAX_TREND_BYTES = 512 * 1024;
 type ExpenseInput = { id: string; fecha: string; descripcion: string; moneda: string; importe: string;
-  cotizacion_pago?: PaymentQuote; confirmar_atipico?: boolean; categoria?: string | null; nota?: string | null; fecha_devengamiento?: string | null; fecha_vencimiento?: string | null };
-const expenseFields = ['id', 'fecha', 'descripcion', 'moneda', 'importe', 'categoria', 'nota',
+  cotizacion_pago?: PaymentQuote; confirmar_atipico?: boolean; categoria?: string | null; categorias_adicionales?: string[]; nota?: string | null; fecha_devengamiento?: string | null; fecha_vencimiento?: string | null };
+const expenseFields = ['id', 'fecha', 'descripcion', 'moneda', 'importe', 'categoria', 'categorias_adicionales', 'nota',
   'fecha_devengamiento', 'fecha_vencimiento'];
 const isoDate = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
 type Expense = ExpenseInput & SavedQuote & { espacio_id: string; cuenta_id: string; coincidencia_aproximada?: boolean; cuenta_nombre?: string; pago_cuota?: boolean };
 type ExpenseEdit = { original: ExpenseInput; nuevo: ExpenseInput };
 type PendingExpense = Omit<ExpenseInput, 'fecha'>;
 type PendingPayment = Pick<ExpenseInput, 'fecha' | 'cotizacion_pago'>;
+function validAdditionalCategories(row: ExpenseInput): boolean {
+  const categories = row.categorias_adicionales;
+  return categories === undefined || (Array.isArray(categories) && categories.length <= 10 &&
+    categories.every(isExpenseCategory) && new Set(categories).size === categories.length);
+}
 function valid(value: unknown): value is ExpenseInput {
   const row = value as ExpenseInput;
-  return !!row && validConfirmation(row) && validPaymentQuote(row.cotizacion_pago) && (row.nota == null || (typeof row.nota === 'string' && [...row.nota.trim()].length <= 500 && !/[\x00-\x1f\x7f]/.test(row.nota.trim()))) && (row.categoria == null || isExpenseCategory(row.categoria)) && typeof row.id === 'string' && UUID.test(row.id) && !/^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(row.id) &&
+  return !!row && validAdditionalCategories(row) && validConfirmation(row) && validPaymentQuote(row.cotizacion_pago) && (row.nota == null || (typeof row.nota === 'string' && [...row.nota.trim()].length <= 500 && !/[\x00-\x1f\x7f]/.test(row.nota.trim()))) && (row.categoria == null || isExpenseCategory(row.categoria)) && typeof row.id === 'string' && UUID.test(row.id) && !/^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(row.id) &&
     isoDate(row.fecha) && (row.fecha_devengamiento == null || isoDate(row.fecha_devengamiento)) &&
     (row.fecha_vencimiento == null || isoDate(row.fecha_vencimiento)) &&
     typeof row.descripcion === 'string' && [...row.descripcion.trim()].length >= 1 && [...row.descripcion.trim()].length <= 160 &&
@@ -37,6 +42,7 @@ function expense(value: unknown, space: string, account: string | undefined): Ex
   if (row?.cuenta_nombre !== undefined && (typeof row.cuenta_nombre !== 'string' || row.cuenta_nombre.length < 1 || row.cuenta_nombre.length > 160)) throw new Error();
   if (!valid(row) || row.espacio_id !== space || (account !== undefined ? row.cuenta_id !== account : typeof row.cuenta_id !== 'string' || !UUID.test(row.cuenta_id))) throw new Error();
   return { ...savedQuote(row), id: row.id, espacio_id: space, cuenta_id: row.cuenta_id, fecha: row.fecha, descripcion: row.descripcion, moneda: row.moneda, importe: row.importe, ...(row.cuenta_nombre !== undefined ? {cuenta_nombre:row.cuenta_nombre} : {}), ...(row.nota != null ? { nota: row.nota } : {}), ...(row.categoria !== undefined ? {categoria:row.categoria} : {}), ...(row.coincidencia_aproximada !== undefined ? {coincidencia_aproximada:row.coincidencia_aproximada} : {}), ...(row.pago_cuota ? { pago_cuota: true } : {}),
+    ...(row.categorias_adicionales?.length ? { categorias_adicionales: row.categorias_adicionales } : {}),
     ...(row.fecha_devengamiento != null ? { fecha_devengamiento: row.fecha_devengamiento } : {}),
     ...(row.fecha_vencimiento != null ? { fecha_vencimiento: row.fecha_vencimiento } : {}) };
 }
@@ -95,14 +101,14 @@ export class ExpensesController {
     if (offset !== undefined && (typeof offset !== 'string' || !/^\d{1,6}$/.test(offset) || Number(offset) > 100000)) throw new BadRequestException('Pagina invalida');
     const filters = new URLSearchParams();
     for (const key of Object.keys(query)) {
-      if (!['offset','desde','hasta','categoria','moneda','texto','aproximada'].includes(key)) throw new BadRequestException('Filtro invalido');
+      if (!['offset','desde','hasta','categoria','moneda','texto','aproximada','solo_principal'].includes(key)) throw new BadRequestException('Filtro invalido');
       if (key === 'offset') continue;
       const value = query[key];
       if (typeof value !== 'string' || value.length > 160 || /[\x00-\x1f\x7f]/.test(value)) throw new BadRequestException('Filtro invalido');
       if (['desde','hasta'].includes(key) && !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new BadRequestException('Fecha invalida');
       if (key === 'categoria' && value !== 'sin_categoria' && !isExpenseCategory(value)) throw new BadRequestException('Categoria invalida');
       if (key === 'moneda' && !['ARS','USD','EUR'].includes(value)) throw new BadRequestException('Moneda invalida');
-      if (key === 'aproximada' && !['true','false'].includes(value)) throw new BadRequestException('Modo de busqueda invalido');
+      if (['aproximada', 'solo_principal'].includes(key) && !['true','false'].includes(value)) throw new BadRequestException('Modo de busqueda invalido');
       filters.set(key,value);
     }
     return this.forward(token, space, account, undefined, Number(offset ?? 0), undefined, filters);

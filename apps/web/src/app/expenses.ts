@@ -15,11 +15,11 @@ import { cents } from './money-reference';
 import { progress } from './planning-math';
 
 type ExpenseDetails = { nota?: string | null; fecha_devengamiento?: string | null; fecha_vencimiento?: string | null };
-type Expense = ExpenseDetails & SavedQuote & { id: string; espacio_id: string; cuenta_id: string; fecha: string; descripcion: string; moneda: string; importe: string; categoria?: string | null; coincidencia_aproximada?: boolean; cuenta_nombre?: string; pago_cuota?: boolean };
+type Expense = ExpenseDetails & SavedQuote & { id: string; espacio_id: string; cuenta_id: string; fecha: string; descripcion: string; moneda: string; importe: string; categoria?: string | null; categorias_adicionales?: string[]; coincidencia_aproximada?: boolean; cuenta_nombre?: string; pago_cuota?: boolean };
 type CategoryTotal = { moneda: string; categoria: string | null; total: string };
 type CategoryReport = { desde: string; hasta: string; items: CategoryTotal[] };
 type CategorySuggestion = {categoria:string|null;coincidencias:number;total:number};
-type Payload = Pick<Expense, 'id' | 'fecha' | 'descripcion' | 'moneda' | 'importe' | 'categoria'> & ExpenseDetails;
+type Payload = Pick<Expense, 'id' | 'fecha' | 'descripcion' | 'moneda' | 'importe' | 'categoria' | 'categorias_adicionales'> & ExpenseDetails;
 type PendingPayload = Omit<Payload, 'fecha'>;
 const expenseDetailFields = ['nota', 'fecha_devengamiento', 'fecha_vencimiento'] as const;
 export function normalizeAmount(value: string): string | null {
@@ -152,12 +152,37 @@ export class Expenses implements OnInit {
     return this.catalog.expenseOptions(this.space, true, this.editing?.categoria ?? '');
   }
   category = '';
+  additionalCategories: string[] = [];
+
+  get additionalCategoryOptions() {
+    return this.catalog.expenseOptions(this.space, true).filter(
+      item => item.id !== this.category && !this.additionalCategories.includes(item.id),
+    );
+  }
+
+  selectPrimaryCategory(category: string): void {
+    this.category = category;
+    if (this.additionalCategories.includes(category)) this.removeAdditionalCategory(category);
+    this.clearSuggestion();
+  }
+
+  addAdditionalCategory(select: HTMLSelectElement): void {
+    const category = select.value;
+    select.value = '';
+    if (this.additionalCategories.length >= 10 || !this.additionalCategoryOptions.some(item => item.id === category)) return;
+    this.additionalCategories = [...this.additionalCategories, category];
+  }
+
+  removeAdditionalCategory(category: string): void {
+    this.additionalCategories = this.additionalCategories.filter(item => item !== category);
+  }
   note = '';
   incurredDate = '';
   dueDate = '';
   unpaid = false;
   private pendingExpense?: { path: string; body: PendingPayload };
   private clearDetails(): void {
+    this.additionalCategories = [];
     this.note = '';
     this.incurredDate = '';
     this.dueDate = '';
@@ -266,23 +291,26 @@ export class Expenses implements OnInit {
     this.filterCategory = filters.categoria;
     this.filterCurrency = filters.moneda;
     this.filterText = '';
+    this.filterPrimaryOnly = true;
     await this.applyFilters();
     if (this.alive) document.getElementById('expense-results')?.focus();
   }
 
   filterApproximate = true;
+  filterPrimaryOnly = false;
   filterFrom = ''; filterTo = ''; filterCategory = ''; filterCurrency = ''; filterText = '';
   readonly appliedFilters = signal('');
   categoryName(id?:string|null) { return this.catalog.label(this.space, 'gasto', id); }
   receiptOutsideList() { return !!this.receiptExpense() && !this.items().some(r=>r.id===this.receiptExpense()); }
   async applyFilters(clear = false) {
     if(this.loading() || this.saving())return;
-    if(clear){this.filterApproximate=true;this.filterFrom='';this.filterTo='';this.filterCategory='';this.filterCurrency='';this.filterText='';}
+    if(clear){this.filterPrimaryOnly=false;this.filterApproximate=true;this.filterFrom='';this.filterTo='';this.filterCategory='';this.filterCurrency='';this.filterText='';}
     if(this.filterFrom && this.filterTo && this.filterFrom>this.filterTo){this.error.set('La fecha Desde no puede ser posterior a Hasta.');return;}
     const params=new URLSearchParams();
     for(const [key,value] of Object.entries({desde:this.filterFrom,hasta:this.filterTo,categoria:this.filterCategory,moneda:this.filterCurrency,texto:this.filterText.trim()})) {
       if(value)params.set(key,value);
     }
+    if (this.filterCategory && this.filterCategory !== 'sin_categoria' && this.filterPrimaryOnly) params.set('solo_principal', 'true');
     if(this.filterText.trim())params.set('aproximada',String(this.filterApproximate));
     this.appliedFilters.set(params.toString()); this.next.set(null); this.items.set([]);
     await this.load();
@@ -317,7 +345,7 @@ export class Expenses implements OnInit {
     });
   }
   hasPendingWork(): boolean {
-    return this.saving() || !!(this.quickAmount || this.editing || this.description || this.amount || this.category ||
+    return this.saving() || !!(this.quickAmount || this.editing || this.description || this.amount || this.category || this.additionalCategories.length ||
       this.note || this.incurredDate || this.dueDate || this.unpaid)
       || !!this.receiptPanels?.some(panel => panel.busy() || !!panel.selected());
   }
@@ -346,7 +374,7 @@ export class Expenses implements OnInit {
 
   edit(item: Expense): void {
     if (this.saving() || this.loading()) return;
-    if ((this.editing || this.description || this.amount || this.note || this.incurredDate || this.dueDate || this.unpaid) &&
+    if ((this.editing || this.description || this.amount || this.additionalCategories.length || this.note || this.incurredDate || this.dueDate || this.unpaid) &&
         !window.confirm('¿Descartar el formulario actual y editar este gasto?')) return;
     this.clearSuggestion();
     this.clearDetails();
@@ -354,7 +382,8 @@ export class Expenses implements OnInit {
     this.similarExpense.set(null);
     this.editAccount = item.cuenta_id;
     this.editingQuote = item.tasa_pago ? item.moneda : null;
-    this.editing = {id:item.id,fecha:item.fecha,descripcion:item.descripcion,moneda:item.moneda,importe:item.importe,categoria:item.categoria ?? null};
+    this.editing = {id:item.id,fecha:item.fecha,descripcion:item.descripcion,moneda:item.moneda,importe:item.importe,categoria:item.categoria ?? null, ...(item.categorias_adicionales?.length ? { categorias_adicionales: item.categorias_adicionales } : {})};
+    this.additionalCategories = item.categorias_adicionales ?? [];
     this.note = item.nota ?? '';
     this.incurredDate = item.fecha_devengamiento ?? '';
     this.dueDate = item.fecha_vencimiento ?? '';
@@ -480,6 +509,12 @@ export class Expenses implements OnInit {
     if (!description || [...description].length > 160 || !['ARS','USD','EUR'].includes(this.movementCurrency)) return;
     const note = this.note.trim() || null;
     if (note && [...note].length > 500) { this.error.set('La nota admite hasta 500 caracteres.'); return; }
+    if (this.additionalCategories.length && !this.category) {
+      this.error.set('Elegí la categoría principal del gasto.');
+      return;
+    }
+    const categories = this.additionalCategories.length
+      ? { categorias_adicionales: this.additionalCategories } : {};
     const details = { nota: note, fecha_devengamiento: this.incurredDate || null, fecha_vencimiento: this.dueDate || null };
     if (this.unpaid && !this.editing) {
       if (!this.dueDate) {
@@ -487,12 +522,19 @@ export class Expenses implements OnInit {
         return;
       }
       await this.savePending({ descripcion: description, moneda: this.movementCurrency, importe: amount,
-        categoria: this.category || null, ...details });
+        categoria: this.category || null, ...categories, ...details });
       return;
     }
     if (!this.date) return;
-    const values: Omit<Payload, 'id'> = {fecha: this.date, descripcion: description, moneda: this.movementCurrency, importe: amount, categoria: this.category || null};
+    const values: Omit<Payload, 'id'> = {fecha: this.date, descripcion: description, moneda: this.movementCurrency, importe: amount, categoria: this.category || null, ...categories};
     const original = this.editing ? { ...this.editing } : null;
+    if (original) {
+      const previous = original.categorias_adicionales ?? [];
+      if (previous.length || this.additionalCategories.length) {
+        original.categorias_adicionales = previous;
+        values.categorias_adicionales = this.additionalCategories;
+      }
+    }
     for (const key of expenseDetailFields) {
       if (original) {
         if ((original[key] ?? null) !== details[key]) {
@@ -502,6 +544,9 @@ export class Expenses implements OnInit {
       } else if (details[key] || this.pending?.[key]) {
         values[key] = details[key];
       }
+    }
+    if (this.pending?.categorias_adicionales && !values.categorias_adicionales) {
+      values.categorias_adicionales = this.additionalCategories;
     }
     if (!this.pending || Object.entries(values).some(([key,value]) => this.pending![key as keyof Payload] !== value)) this.pending = { id: crypto.randomUUID(), ...values };
     await this.savePaid(this.writePath, this.pending, original);
@@ -567,6 +612,9 @@ export class Expenses implements OnInit {
   private async savePending(values: Omit<PendingPayload, 'id'>): Promise<void> {
     const path = this.writePath + '/pending';
     const previous = this.pendingExpense;
+    if (previous?.body.categorias_adicionales && !values.categorias_adicionales) {
+      values.categorias_adicionales = this.additionalCategories;
+    }
     if (previous?.path !== path || Object.entries(values).some(([key, value]) => previous.body[key as keyof PendingPayload] !== value)) {
       this.pendingExpense = { path, body: { id: crypto.randomUUID(), ...values } };
     }

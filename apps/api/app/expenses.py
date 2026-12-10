@@ -23,7 +23,7 @@ AMOUNT = re.compile(r'(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,2})?')
 Category = Literal['alimentos','transporte','vivienda','servicios','salud','educacion','ocio','impuestos','auto','bancario','ropa','otros']
 CATEGORIES = ['alimentos', 'transporte', 'vivienda', 'servicios', 'salud', 'educacion', 'ocio', 'impuestos', 'auto', 'bancario', 'ropa', 'otros']
 DETAIL_DATES = ('fecha_devengamiento', 'fecha_vencimiento')
-OPTIONAL_EXPENSE_FIELDS = ('categoria', 'nota', *DETAIL_DATES)
+OPTIONAL_EXPENSE_FIELDS = ('categoria', 'categorias_adicionales', 'nota', *DETAIL_DATES)
 
 
 class ExpenseDetailsInput(BaseModel):
@@ -33,10 +33,18 @@ class ExpenseDetailsInput(BaseModel):
     moneda: Literal['ARS','USD','EUR']
     importe: Decimal
     categoria: ExpenseKey | None = None
+    categorias_adicionales: list[ExpenseKey] = Field(default_factory=list, max_length=10)
     nota: str | None = None
     fecha_devengamiento: date | None = None
     fecha_vencimiento: date | None = None
     confirmar_atipico: StrictBool = False
+
+    @field_validator('categorias_adicionales')
+    @classmethod
+    def unique_categories(cls, value):
+        if len(value) != len(set(value)):
+            raise ValueError('Las categorías adicionales deben ser únicas')
+        return value
 
     @field_validator('nota')
     @classmethod
@@ -121,6 +129,14 @@ class ExpenseEdit(BaseModel):
     nuevo: ExpenseInput
 
 
+def require_additional_categories(session, space, primary, categories, previous=()):
+    if categories and (primary is None or primary in categories):
+        raise HTTPException(422, 'Elegí una categoría principal distinta de las adicionales', headers=NO_STORE)
+    for category in categories:
+        if category not in previous:
+            require_active_category(session, space, 'gasto', category)
+
+
 def edit_expense(session, user, space, account, expense_id, body):
     require_account(session, user, space, account, write=True)
     if session.execute(text('SELECT id FROM public.pagos_cuota WHERE espacio_id=:s AND id=:id'),{'s':space,'id':expense_id}).scalar_one_or_none() is not None:
@@ -128,7 +144,7 @@ def edit_expense(session, user, space, account, expense_id, body):
     if body.original.id != expense_id or body.nuevo.id != expense_id:
         raise HTTPException(422, 'Identificador inconsistente', headers=NO_STORE)
     params = {'id':expense_id, 's':space, 'a':account}
-    if body.nuevo.categoria is not None:
+    if body.nuevo.categoria is not None or body.nuevo.categorias_adicionales:
         lock_catalog(session, space)
     row = session.execute(text('''SELECT * FROM public.gastos
         WHERE id=:id AND espacio_id=:s AND cuenta_id=:a FOR UPDATE'''), params).mappings().one_or_none()
@@ -142,7 +158,7 @@ def edit_expense(session, user, space, account, expense_id, body):
 
     def matches(value):
         return (all(row[key] == getattr(value, key) for key in ('fecha','descripcion','moneda','importe'))
-                and all(key not in value.model_fields_set or row[key] == getattr(value, key)
+                and all(key not in value.model_fields_set or row.get(key, [] if key == 'categorias_adicionales' else None) == getattr(value, key)
                         for key in OPTIONAL_EXPENSE_FIELDS))
     # A retry after a lost response returns the already saved state.
     if matches(body.nuevo):
@@ -152,10 +168,13 @@ def edit_expense(session, user, space, account, expense_id, body):
     if 'categoria' in body.nuevo.model_fields_set and body.nuevo.categoria != row['categoria']:
         require_active_category(session, space, 'gasto', body.nuevo.categoria)
     params.update(f=body.nuevo.fecha, d=body.nuevo.descripcion, m=body.nuevo.moneda, i=body.nuevo.importe,
-                  **{key: getattr(body.nuevo, key) if key in body.nuevo.model_fields_set else row[key]
+                  **{key: getattr(body.nuevo, key) if key in body.nuevo.model_fields_set else row.get(key, [] if key == 'categorias_adicionales' else None)
                      for key in OPTIONAL_EXPENSE_FIELDS})
+    require_additional_categories(session, space, params['categoria'], params['categorias_adicionales'],
+                                  row.get('categorias_adicionales', []))
     updated = session.execute(text('''UPDATE public.gastos SET fecha=:f, descripcion=:d, moneda=:m, importe=:i,
-        categoria=:categoria, nota=:nota, fecha_devengamiento=:fecha_devengamiento, fecha_vencimiento=:fecha_vencimiento
+        categoria=:categoria, categorias_adicionales=CAST(:categorias_adicionales AS text[]),
+        nota=:nota, fecha_devengamiento=:fecha_devengamiento, fecha_vencimiento=:fecha_vencimiento
         WHERE id=:id AND espacio_id=:s AND cuenta_id=:a RETURNING *'''),params).mappings().one_or_none()
     if updated is None:
         raise HTTPException(403, 'Sin permiso para editar', headers=NO_STORE)
@@ -200,6 +219,8 @@ def public_expense(row):
     result = {'id':str(row['id']), 'espacio_id':str(row['espacio_id']), 'cuenta_id':str(row['cuenta_id']),
             'fecha':row['fecha'].isoformat(), 'descripcion':row['descripcion'], 'moneda':row['moneda'],
             'importe':format(row['importe'], '.2f'), 'categoria':row['categoria']} | ({'cuenta_nombre':row['cuenta_nombre']} if 'cuenta_nombre' in row else {})
+    if row.get('categorias_adicionales'):
+        result['categorias_adicionales'] = row['categorias_adicionales']
     if row.get('nota') is not None:
         result['nota'] = row['nota']
     for key in DETAIL_DATES:
@@ -218,6 +239,7 @@ class ExpenseFilters(BaseModel):
     moneda: Literal['ARS','USD','EUR'] | None = None
     texto: str = ''
     aproximada: bool = True
+    solo_principal: bool = False
 
     @field_validator('texto')
     @classmethod
@@ -245,7 +267,9 @@ def list_expenses(session, user, space, account, offset=0, filters=None):
     if filters.categoria == 'sin_categoria':
         conditions.append('categoria IS NULL')
     elif filters.categoria:
-        conditions.append('categoria=:categoria'); params['categoria'] = filters.categoria
+        conditions.append('categoria=:categoria' if filters.solo_principal
+                          else '(categoria=:categoria OR :categoria = ANY(categorias_adicionales))')
+        params['categoria'] = filters.categoria
     if filters.moneda:
         conditions.append('moneda=:moneda'); params['moneda'] = filters.moneda
     statement = '''SELECT *,
@@ -296,11 +320,13 @@ def create_expense(session, user, space, account, body, *, from_pending=False):
     params = {'id':body.id,'s':space,'a':account,'u':user,'f':body.fecha,
               'd':body.descripcion,'m':body.moneda,'i':body.importe,
               **{key: getattr(body, key) for key in OPTIONAL_EXPENSE_FIELDS}}
-    if body.categoria is not None and not from_pending:
+    if (body.categoria is not None or body.categorias_adicionales) and not from_pending:
         lock_catalog(session, space)
     existing = session.execute(text('SELECT * FROM public.gastos WHERE id=:id AND espacio_id=:s AND cuenta_id=:a'),
                                params).mappings().one_or_none()
     if existing is None:
+        if not from_pending:
+            require_additional_categories(session, space, body.categoria, body.categorias_adicionales)
         if body.categoria is not None and not from_pending:
             require_active_category(session, space, 'gasto', body.categoria)
             check_expense_anomaly(session, space, body, body.fecha)
@@ -308,15 +334,15 @@ def create_expense(session, user, space, account, body, *, from_pending=False):
     else:
         params.update(tasa_pago=existing['tasa_pago'], fuente_tasa_pago=existing['fuente_tasa_pago'])
     inserted = session.execute(text('''INSERT INTO public.gastos(id,espacio_id,cuenta_id,usuario_id,fecha,descripcion,moneda,importe,
-                              categoria,nota,fecha_devengamiento,fecha_vencimiento,tasa_pago,fuente_tasa_pago)
-                            VALUES (:id,:s,:a,:u,:f,:d,:m,:i,:categoria,:nota,:fecha_devengamiento,:fecha_vencimiento,:tasa_pago,:fuente_tasa_pago)
+                              categoria,categorias_adicionales,nota,fecha_devengamiento,fecha_vencimiento,tasa_pago,fuente_tasa_pago)
+                            VALUES (:id,:s,:a,:u,:f,:d,:m,:i,:categoria,CAST(:categorias_adicionales AS text[]),:nota,:fecha_devengamiento,:fecha_vencimiento,:tasa_pago,:fuente_tasa_pago)
                             ON CONFLICT (id) DO NOTHING'''),params)
     if from_pending and inserted.rowcount != 1:
         raise HTTPException(409, 'Identificador usado para otro gasto', headers=NO_STORE)
     row = session.execute(text('SELECT * FROM public.gastos WHERE id=:id AND espacio_id=:s AND cuenta_id=:a'),
                           params).mappings().one_or_none()
     if (row is None or str(row['usuario_id']) != str(user) or not matches_payment_quote(row, body.cotizacion_pago) or
-            any(row[key] != getattr(body, key) for key in ('fecha','descripcion','moneda','importe',*OPTIONAL_EXPENSE_FIELDS))):
+            any(row.get(key, [] if key == 'categorias_adicionales' else None) != getattr(body, key) for key in ('fecha','descripcion','moneda','importe',*OPTIONAL_EXPENSE_FIELDS))):
         raise HTTPException(409, 'Identificador usado para otro gasto', headers=NO_STORE)
     if inserted.rowcount == 1:
         record_budget_alerts(session, user, space, body.id, body.fecha, body.categoria)
@@ -328,7 +354,7 @@ def create_pending_expense(session, user, space, account, body):
     fields = ('descripcion', 'moneda', 'importe', *OPTIONAL_EXPENSE_FIELDS)
     params = {'id': body.id, 'space': space, 'account': account, 'user': user,
               **{field: getattr(body, field) for field in fields}}
-    if body.categoria is not None:
+    if body.categoria is not None or body.categorias_adicionales:
         lock_catalog(session, space)
     active = session.execute(text('SELECT activa FROM public.cuentas WHERE espacio_id=:space AND id=:account'),
                              params).scalar_one()
@@ -338,17 +364,18 @@ def create_pending_expense(session, user, space, account, body):
         if not active:
             raise HTTPException(409, 'La cuenta está archivada', headers=NO_STORE)
         require_active_category(session, space, 'gasto', body.categoria)
+        require_additional_categories(session, space, body.categoria, body.categorias_adicionales)
         check_expense_anomaly(session, space, body, body.fecha_devengamiento or local_today())
     session.execute(text("""
         INSERT INTO public.gastos_pendientes (id, espacio_id, cuenta_id, usuario_id, descripcion, moneda, importe,
-            categoria, nota, fecha_devengamiento, fecha_vencimiento)
-        VALUES (:id,:space,:account,:user,:descripcion,:moneda,:importe,:categoria,:nota,:fecha_devengamiento,:fecha_vencimiento)
+            categoria, categorias_adicionales, nota, fecha_devengamiento, fecha_vencimiento)
+        VALUES (:id,:space,:account,:user,:descripcion,:moneda,:importe,:categoria,CAST(:categorias_adicionales AS text[]),:nota,:fecha_devengamiento,:fecha_vencimiento)
         ON CONFLICT (id) DO NOTHING
     """), params)
     row = session.execute(text("""
         SELECT * FROM public.gastos_pendientes WHERE id=:id AND espacio_id=:space AND cuenta_id=:account
     """), params).mappings().one_or_none()
-    if row is None or str(row['usuario_id']) != str(user) or any(row[key] != params[key] for key in fields):
+    if row is None or str(row['usuario_id']) != str(user) or any(row.get(key, [] if key == 'categorias_adicionales' else None) != params[key] for key in fields):
         raise HTTPException(409, 'Identificador usado para otro gasto pendiente', headers=NO_STORE)
     return {'id': str(body.id), 'pendiente': row['gasto_id'] is None}
 
@@ -374,6 +401,7 @@ def pay_pending_expense(session, user, space, account, expense_id, payment):
     body = ExpenseInput(
         id=expense_id, fecha=payment.fecha.isoformat(), descripcion=row['descripcion'],
         moneda=row['moneda'], importe=format(row['importe'], '.2f'), categoria=row['categoria'], nota=row['nota'],
+        categorias_adicionales=row.get('categorias_adicionales', []),
         fecha_devengamiento=row['fecha_devengamiento'].isoformat() if row['fecha_devengamiento'] else None,
         fecha_vencimiento=row['fecha_vencimiento'].isoformat(),
         cotizacion_pago=payment.cotizacion_pago,
@@ -406,9 +434,9 @@ def get_expenses(space: UUID, account: UUID, request: Request, response: Respons
                  categoria: ExpenseFilter | None = None,
                  moneda: Literal['ARS','USD','EUR'] | None = None,
                  texto: str = Query(default='', max_length=160, pattern=r'^[^\x00-\x1f\x7f]*$'),
-                 aproximada: bool = True):
+                 aproximada: bool = True, solo_principal: bool = False):
     return execute(request,response,space,lambda session,user: list_expenses(session,user,space,account,offset,
-        ExpenseFilters(desde=desde,hasta=hasta,categoria=categoria,moneda=moneda,texto=texto,aproximada=aproximada)))
+        ExpenseFilters(desde=desde,hasta=hasta,categoria=categoria,moneda=moneda,texto=texto,aproximada=aproximada,solo_principal=solo_principal)))
 
 
 @router.post('/spaces/{space}/accounts/{account}/expenses')
@@ -464,9 +492,9 @@ def get_all_expenses(space: UUID, request: Request, response: Response,
                      categoria: ExpenseFilter | None = None,
                  moneda: Literal['ARS','USD','EUR'] | None = None,
                  texto: str = Query(default='', max_length=160, pattern=r'^[^\x00-\x1f\x7f]*$'),
-                 aproximada: bool = True):
+                 aproximada: bool = True, solo_principal: bool = False):
     return execute(request,response,space,lambda session,user: list_expenses(session,user,space,None,offset,
-        ExpenseFilters(desde=desde,hasta=hasta,categoria=categoria,moneda=moneda,texto=texto,aproximada=aproximada)))
+        ExpenseFilters(desde=desde,hasta=hasta,categoria=categoria,moneda=moneda,texto=texto,aproximada=aproximada,solo_principal=solo_principal)))
 
 
 

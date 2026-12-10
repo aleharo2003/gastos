@@ -116,6 +116,21 @@ def check_expenses_api(runtime_url, migration_url):
         denied(lambda:filtered(desde='2026-12-01',hasta='2026-11-01'),422)
         denied(lambda:filtered(who=other),403)
         denied(lambda:filtered(acct=foreign),404)
+        # Las categorías adicionales clasifican el gasto sin alterar la atribución del importe.
+        primary = body(id=payload.id, fecha='2026-11-02', importe='0.25', categoria='alimentos',
+                       categorias_adicionales=[])
+        multi = primary.model_copy(update={'categorias_adicionales': ['salud', 'transporte']})
+        saved_categories = edit(editor, owner, account, primary, multi)
+        assert saved_categories['categorias_adicionales'] == ['salud', 'transporte']
+        assert edit(editor, owner, account, primary, multi) == saved_categories
+        assert [row['id'] for row in filtered(categoria='salud')['items']] == [str(payload.id)]
+        assert not filtered(categoria='salud', solo_principal=True)['items']
+        denied(lambda: edit(editor, owner, account, multi,
+                            multi.model_copy(update={'categorias_adicionales': ['alimentos']})), 422)
+        denied(lambda: edit(editor, owner, account, multi,
+                            multi.model_copy(update={'categorias_adicionales': [str(uuid4())]})), 422)
+        assert 'categorias_adicionales' not in edit(editor, owner, account, multi, primary)
+        assert not filtered(categoria='salud')['items']
         # Mas de una pagina de coincidencias: filtros antes de LIMIT/OFFSET.
         with migrator.begin() as c:
             c.execute(text("INSERT INTO public.gastos(id,espacio_id,cuenta_id,usuario_id,fecha,descripcion,moneda,importe,categoria) VALUES (:id,:s,:a,:u,'2026-10-01','Cerveza 10%_oferta','ARS',1,'ocio')"),[params|{'id':uuid4(),'u':owner} for _ in range(102)])
