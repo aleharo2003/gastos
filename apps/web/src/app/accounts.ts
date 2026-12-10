@@ -35,7 +35,9 @@ type AccountProfile = {
 type Account = { id: string; espacio_id: string; nombre: string } & Partial<AccountProfile>;
 type NewAccount = { id: string; nombre: string } & AccountProfile;
 type Page = { items: Account[]; next_offset: number | null };
-type AccountBalance = { totales: { moneda: string; saldo: string }[] };
+type BalanceAmount = { moneda: string; saldo: string };
+type AccountBalance = { totales: BalanceAmount[] };
+type AccountBalances = AccountBalance & { saldos_por_cuenta: (BalanceAmount & { cuenta_id: string })[] };
 
 @Component({
   selector: 'app-accounts', imports: [FormsModule, CategorySettings, SpaceExport, ExpenseImport, TodayCategoryReport, Movements, Expenses, Planning, Incomes, Transfers, SavingsGoals, SavingsSummary, Commitments, DueOverview, ReminderPreferences, BudgetAlerts, UsdSales, UsdHolding],
@@ -83,7 +85,22 @@ export class Accounts implements OnInit {
   readonly balance = signal<AccountBalance | null>(null);
   readonly balanceError = signal(false);
   readonly amountsHidden = signal(false);
-  readonly balances = signal<AccountBalance | null>(null);
+  readonly balances = signal<AccountBalances | null>(null);
+  private readonly balancesByAccount = computed(() => {
+    const balances = new Map<string, BalanceAmount[]>();
+    for (const row of this.balances()?.saldos_por_cuenta ?? []) {
+      const entries = balances.get(row.cuenta_id);
+      if (entries) entries.push(row);
+      else balances.set(row.cuenta_id, [row]);
+    }
+    return balances;
+  });
+
+  visibleAccountBalances(account: Account): BalanceAmount[] {
+    return (this.balancesByAccount().get(account.id) ?? []).filter(
+      row => !account.moneda || row.moneda === account.moneda || row.saldo !== '0.00',
+    );
+  }
   readonly balancesError = signal(false);
   readonly balanceCurrency = signal<'ARS' | 'USD'>('ARS');
   readonly referenceRate = signal('');
@@ -272,10 +289,10 @@ export class Accounts implements OnInit {
     this.balances.set(null);
     this.balancesError.set(false);
     try {
-      const result = await this.auth.accountRequest<AccountBalance>(
-        'GET', `/api/spaces/${encodeURIComponent(this.space)}/account-balance`,
+      const result = await this.auth.accountRequest<AccountBalances>(
+        'GET', `/api/spaces/${encodeURIComponent(this.space)}/account-balance?por_cuenta=true`,
       );
-      if (!Array.isArray(result?.totales)) throw new Error('Saldos inválidos');
+      if (!Array.isArray(result?.totales) || !Array.isArray(result.saldos_por_cuenta)) throw new Error('Saldos inválidos');
       if (this.alive && request === this.balancesRequest) this.balances.set(result);
     } catch {
       if (this.alive && request === this.balancesRequest) this.balancesError.set(true);
@@ -484,7 +501,6 @@ export class Accounts implements OnInit {
       this.notice.set('Cuenta guardada.');
       this.planRevision.update(this.incrementPlan);
       if (this.tab() === 'accounts') {
-        this.toggleBalance(row.id);
         void this.loadBalances();
       }
     } catch (error) {
