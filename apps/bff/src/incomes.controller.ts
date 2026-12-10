@@ -29,8 +29,8 @@ function income(value:unknown, space:string, account?:string):Income {
     ...(row.categoria == null ? {} : { categoria: row.categoria }),
     ...(row.cuenta_nombre === undefined ? {} : { cuenta_nombre: row.cuenta_nombre })};
 }
-export function validateBalance(value:unknown) {
-  const data=value as {totales:{moneda:string;ingresos:string;gastos:string;saldo:string;saldo_inicial?:string;transferencias_entrada?:string;transferencias_salida?:string}[]};
+export function validateBalance(value:unknown, byAccount = false) {
+  const data=value as {saldos_por_cuenta?: {cuenta_id: string; moneda: string; saldo: string}[]; totales:{moneda:string;ingresos:string;gastos:string;saldo:string;saldo_inicial?:string;transferencias_entrada?:string;transferencias_salida?:string}[]};
   if(!data || !Array.isArray(data.totales) || data.totales.length!==3)throw new Error();
   const seen=new Set<string>();
   const totales=data.totales.map(row=>{
@@ -50,7 +50,19 @@ export function validateBalance(value:unknown) {
     if(cents(initial)+cents(row.ingresos)-cents(row.gastos)+cents(incoming)-cents(outgoing)!==cents(row.saldo))throw new Error();
     return {moneda:row.moneda,ingresos:row.ingresos,gastos:row.gastos,saldo:row.saldo,...(row.saldo_inicial === undefined ? {} : {saldo_inicial:initial}),...(row.transferencias_entrada!==undefined?{transferencias_entrada:incoming}:{}),...(row.transferencias_salida!==undefined?{transferencias_salida:outgoing}:{})};
   });
-  return {totales};
+  if (!byAccount) return { totales };
+  if (!Array.isArray(data.saldos_por_cuenta)) throw new Error();
+  const entries = new Set<string>();
+  const saldos_por_cuenta = data.saldos_por_cuenta.map(row => {
+    if (!row || typeof row.cuenta_id !== 'string' || !UUID.test(row.cuenta_id) ||
+        !seen.has(row.moneda) || typeof row.saldo !== 'string' ||
+        !/^-?(?:0|[1-9][0-9]{0,76})\.\d{2}$/.test(row.saldo)) throw new Error();
+    const key = row.cuenta_id + ':' + row.moneda;
+    if (entries.has(key)) throw new Error();
+    entries.add(key);
+    return { cuenta_id: row.cuenta_id, moneda: row.moneda, saldo: row.saldo };
+  });
+  return { totales, saldos_por_cuenta };
 }
 
 type SummaryAmount = { moneda: string; total: string };
@@ -128,8 +140,11 @@ export class IncomesController {
   async summary(@Param('space') space:string, @Query() query:Record<string,unknown>, @Req() request:Request, @Res({passthrough:true}) response:Response) {
     response.setHeader('Cache-Control','no-store');
     const token=await this.token(request,response);
-    if(Object.keys(query).some(k=>k!=='account') || (query.account!==undefined && typeof query.account!=='string'))throw new BadRequestException('Cuenta invalida');
-    return this.forward(token,space,query.account as string|undefined,'balance');
+    const byAccount = query.por_cuenta === 'true';
+    if (Object.keys(query).some(key => !['account', 'por_cuenta'].includes(key)) ||
+        (query.account !== undefined && (typeof query.account !== 'string' || byAccount)) ||
+        (query.por_cuenta !== undefined && !byAccount)) throw new BadRequestException('Cuenta invalida');
+    return this.forward(token, space, query.account as string | undefined, byAccount ? 'balances-by-account' : 'balance');
   }
 
   @Get('savings-summary')
@@ -158,7 +173,7 @@ export class IncomesController {
   }
 
 
-  private async forward(token:string, rawSpace:string, rawAccount:string|undefined, operation:'list'|'create'|'balance'|'savings', body?:IncomeInput, offset=0, month='') {
+  private async forward(token:string, rawSpace:string, rawAccount:string|undefined, operation:'list'|'create'|'balance'|'balances-by-account'|'savings', body?:IncomeInput, offset=0, month='') {
     if(!UUID.test(rawSpace) || (rawAccount!==undefined && !UUID.test(rawAccount)))throw new BadRequestException('Espacio o cuenta invalida');
     const space=rawSpace.toLowerCase(), account=rawAccount?.toLowerCase();
     try {
@@ -168,7 +183,7 @@ export class IncomesController {
           (base.protocol!=='https:' && !(base.protocol==='http:' && local)))throw new Error();
       const rawTimeout=process.env.API_TIMEOUT_MS??'5000',timeout=Number(rawTimeout);
       if(!/^\d+$/.test(rawTimeout) || !Number.isSafeInteger(timeout) || timeout<1 || timeout>2147483647)throw new Error();
-      const path=operation==='savings' ? `/spaces/${space}/savings-summary?month=${month}&offset=${offset}` : operation==='balance'
+      const path = operation === 'balances-by-account' ? `/spaces/${space}/account-balance?por_cuenta=true` : operation==='savings' ? `/spaces/${space}/savings-summary?month=${month}&offset=${offset}` : operation==='balance'
         ? `/spaces/${space}/account-balance${account?'?account='+account:''}`
         : `/spaces/${space}${account?'/accounts/'+account:''}/incomes?offset=${offset}`;
       const result=await fetch(new URL(path,base),{
@@ -180,7 +195,9 @@ export class IncomesController {
       if(!result.ok)throw new Error();
       const data=await boundedJson(result,131072);
       if (operation === 'savings') return savingsSummary(data, month, offset);
-      if(operation==='balance')return validateBalance(data);
+      if (operation === 'balance' || operation === 'balances-by-account') {
+        return validateBalance(data, operation === 'balances-by-account');
+      }
       if(body)return income(data,space,account);
       const page=data as {items:unknown[];next_offset:number|null};
       if(!page || !Array.isArray(page.items) || page.items.length>100 ||

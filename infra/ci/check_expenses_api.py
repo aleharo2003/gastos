@@ -1,6 +1,7 @@
 """Gastos: dinero exacto, aislamiento y reintento contra la base desechable."""
 import csv
 import io
+import json
 from datetime import date
 from decimal import Decimal
 from concurrent.futures import ThreadPoolExecutor
@@ -125,6 +126,18 @@ def check_expenses_api(runtime_url, migration_url):
         assert edit(editor, owner, account, primary, multi) == saved_categories
         assert [row['id'] for row in filtered(categoria='salud')['items']] == [str(payload.id)]
         assert not filtered(categoria='salud', solo_principal=True)['items']
+        def categorized_history(category, primary_only=False):
+            params = dict(desde='2026-11-02', hasta='2026-11-02', tipo='gasto', moneda='ARS',
+                          cuenta=account, texto='Comida', categoria=category, solo_principal=primary_only)
+            with runtime_transaction(runtime, usuario_id=owner, espacio_id=owner) as session:
+                return list_movements(session, owner, owner, params, None)
+        for category in ('alimentos', 'salud'):
+            history_page = categorized_history(category)
+            assert [item['id'] for item in history_page['items']] == [str(payload.id)]
+            assert history_page['items'][0]['categorias_adicionales'] == ['salud', 'transporte']
+            assert history_page['totales'][0]['gastos'] == '0.25'
+        assert not categorized_history('salud', primary_only=True)['items']
+        assert len(categorized_history('alimentos', primary_only=True)['items']) == 1
         denied(lambda: edit(editor, owner, account, multi,
                             multi.model_copy(update={'categorias_adicionales': ['alimentos']})), 422)
         denied(lambda: edit(editor, owner, account, multi,
@@ -281,7 +294,12 @@ def check_expenses_api(runtime_url, migration_url):
         def balance():
             with runtime_transaction(runtime, usuario_id=owner, espacio_id=owner) as session:
                 rows = account_balance(session, owner, owner, account)['totales']
-                return next(row['saldo'] for row in rows if row['moneda'] == 'ARS')
+                expected = next(row['saldo'] for row in rows if row['moneda'] == 'ARS')
+                grouped = account_balance(session, owner, owner, by_account=True)
+                assert [row['saldo'] for row in grouped['saldos_por_cuenta']
+                        if row['cuenta_id'] == str(account) and row['moneda'] == 'ARS'] == [expected]
+                assert all(row['cuenta_id'] != str(foreign) for row in grouped['saldos_por_cuenta'])
+                return expected
 
         before = balance()
         matches = history()['items']
@@ -321,7 +339,8 @@ def check_expenses_api(runtime_url, migration_url):
         assert any(row['id'] == custom.id and row['nombre'] == 'Comida hogar' and not row['activa']
                    for row in categories(reader, owner))
 
-        formula = body(descripcion='=1+1', nota='Café, casa', importe='0.10')
+        formula = body(descripcion='=1+1', nota='Café, casa', importe='0.10',
+                       categoria='alimentos', categorias_adicionales=['salud', 'transporte'])
         create(owner, owner, account, formula)
 
         for user, weekly_day, budget_alerts in [(owner, 4, True), (reader, 7, False)]:
@@ -355,6 +374,8 @@ def check_expenses_api(runtime_url, migration_url):
             assert 'usuario_id' not in rows[0]
             exported = next(row for row in rows if row['id'] == str(formula.id))
             assert (exported['descripcion'], exported['nota'], exported['importe']) == ("'=1+1", 'Café, casa', '0.10')
+            assert exported['categoria'] == 'alimentos'
+            assert json.loads(exported['categorias_adicionales']) == ['salud', 'transporte']
             canceled_row = next(row for row in rows if row['id'] == str(canceled.id))
             assert canceled_row['anulado_en']
             assert (canceled_row['fecha_devengamiento'], canceled_row['fecha_vencimiento']) == ('2024-01-28', '2024-02-20')
@@ -442,6 +463,11 @@ def check_expenses_api(runtime_url, migration_url):
         denied(lambda: register_pending(pending, other), 403)
         assert register_pending(pending) == register_pending(pending) == {'id': str(pending.id), 'pendiente': True}
         register_pending(upcoming)
+        with ZipFile(io.BytesIO(export_as(owner))) as archive:
+            rows = csv.DictReader(io.StringIO(archive.read('gastos_pendientes.csv').decode('utf-8-sig')))
+            exported_pending = next(row for row in rows if row['id'] == str(pending.id))
+            assert exported_pending['categoria'] == 'servicios'
+            assert json.loads(exported_pending['categorias_adicionales']) == ['vivienda']
         assert balance() == before_pending
         assert not filtered(texto='Luz pendiente')['items']
         groups = today_report()['grupos']

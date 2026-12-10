@@ -20,13 +20,13 @@ HISTORY = text("""
     WITH movimientos AS (
         SELECT id, fecha, 'gasto' AS tipo, descripcion, moneda, importe,
                cuenta_id AS origen_id, NULL::uuid AS destino_id, categoria, nota, anulado_en IS NOT NULL AS anulado,
-               NULL::text AS moneda_destino, NULL::numeric AS importe_destino
+               NULL::text AS moneda_destino, NULL::numeric AS importe_destino, categorias_adicionales
         FROM public.gastos WHERE espacio_id=:space
         UNION ALL
-        SELECT id, fecha, 'ingreso', descripcion, moneda, importe, NULL::uuid, cuenta_id, categoria, NULL::text, anulado_en IS NOT NULL, NULL, NULL
+        SELECT id, fecha, 'ingreso', descripcion, moneda, importe, NULL::uuid, cuenta_id, categoria, NULL::text, anulado_en IS NOT NULL, NULL, NULL, ARRAY[]::text[]
         FROM public.ingresos WHERE espacio_id=:space
         UNION ALL
-        SELECT id, fecha, 'transferencia', descripcion, moneda, importe, origen_id, destino_id, NULL::text, NULL::text, anulado_en IS NOT NULL, NULL, NULL
+        SELECT id, fecha, 'transferencia', descripcion, moneda, importe, origen_id, destino_id, NULL::text, NULL::text, anulado_en IS NOT NULL, NULL, NULL, ARRAY[]::text[]
         FROM public.transferencias WHERE espacio_id=:space
         UNION ALL
         SELECT id, fecha, 'cambio', contraparte,
@@ -34,7 +34,7 @@ HISTORY = text("""
                CASE WHEN tipo='compra' THEN ars ELSE usd END,
                origen_id, destino_id, NULL, NULL, anulado_en IS NOT NULL,
                CASE WHEN tipo='compra' THEN 'USD' ELSE 'ARS' END,
-               CASE WHEN tipo='compra' THEN usd ELSE ars END
+               CASE WHEN tipo='compra' THEN usd ELSE ars END, ARRAY[]::text[]
         FROM public.ventas_usd WHERE espacio_id=:space
     ), filtrados AS (
         SELECT * FROM movimientos
@@ -46,7 +46,10 @@ HISTORY = text("""
                OR (moneda=:moneda AND (tipo<>'cambio' OR CAST(:cuenta AS uuid) IS NULL OR origen_id=:cuenta))
                OR (moneda_destino=:moneda AND (CAST(:cuenta AS uuid) IS NULL OR destino_id=:cuenta)))
           AND (CAST(:cuenta AS uuid) IS NULL OR origen_id=:cuenta OR destino_id=:cuenta)
-          AND (CAST(:categoria AS text) IS NULL OR (tipo='gasto' AND COALESCE(categoria,'sin_categoria')=:categoria))
+          AND (CAST(:categoria AS text) IS NULL OR (tipo='gasto' AND (
+               COALESCE(categoria,'sin_categoria')=:categoria OR
+               (NOT :solo_principal AND :categoria = ANY(categorias_adicionales))
+          )))
           AND (CAST(:categoria_ingreso AS text) IS NULL OR
                (tipo='ingreso' AND COALESCE(categoria,'sin_categoria')=:categoria_ingreso))
           AND (strpos(
@@ -59,7 +62,7 @@ HISTORY = text("""
     ), pagina AS (
         SELECT f.id, f.fecha, f.tipo, f.descripcion, f.moneda, f.importe::text AS importe,
                o.nombre AS origen, d.nombre AS destino, f.categoria, f.nota, f.anulado,
-               f.moneda_destino, f.importe_destino::text AS importe_destino
+               f.moneda_destino, f.importe_destino::text AS importe_destino, f.categorias_adicionales
         FROM filtrados f
         LEFT JOIN public.cuentas o ON o.id=f.origen_id AND o.espacio_id=:space
         LEFT JOIN public.cuentas d ON d.id=f.destino_id AND d.espacio_id=:space
@@ -103,11 +106,13 @@ def list_movements(session, user, space, filters, cursor):
     require_member(session, user, space)
     cursor_date, cursor_kind, cursor_id = cursor or (None, None, None)
     row = session.execute(HISTORY, {
-        'categoria': None, 'categoria_ingreso': None, 'anulados': False, **filters, 'space': space, 'limit': PAGE_SIZE + 1,
+        'categoria': None, 'categoria_ingreso': None, 'solo_principal': False, 'anulados': False, **filters, 'space': space, 'limit': PAGE_SIZE + 1,
         'cursor_fecha': cursor_date, 'cursor_tipo': cursor_kind, 'cursor_id': cursor_id,
     }).mappings().one()
     items = row['items'][:PAGE_SIZE]
     for item in items:
+        if not item.get('categorias_adicionales'):
+            item.pop('categorias_adicionales', None)
         if item['nota'] is None:
             item.pop('nota')
         if item['tipo'] != 'cambio':
@@ -138,6 +143,7 @@ def movement_history(space: UUID, request: Request, response: Response,
                      tipo: Kind | None = None, moneda: Currency | None = None,
                      cuenta: UUID | None = None,
                      categoria: ExpenseFilter | None = None,
+                     solo_principal: bool = False,
                      categoria_ingreso: str | None = Query(default=None, pattern=r'^[a-z0-9_-]{1,36}$'),
                      texto: str = Query(default='', max_length=160, pattern=r'^[^\x00-\x1f\x7f]*$'),
                      anulados: bool = False,
@@ -148,7 +154,7 @@ def movement_history(space: UUID, request: Request, response: Response,
         raise HTTPException(422, 'Elegí una sola categoría', headers=NO_STORE)
     filters = {'categoria': categoria, 'categoria_ingreso': categoria_ingreso,
                'desde': desde, 'hasta': hasta, 'tipo': tipo, 'moneda': moneda,
-               'cuenta': cuenta, 'texto': texto.strip(), 'anulados': anulados}
+               'cuenta': cuenta, 'solo_principal': solo_principal, 'texto': texto.strip(), 'anulados': anulados}
     after = parse_cursor(cursor)
     return execute(request, response, space, lambda session, user: list_movements(session, user, space, filters, after))
 

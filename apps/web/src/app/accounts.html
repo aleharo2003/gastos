@@ -1,15 +1,23 @@
-<nav class="sections" aria-label="Secciones del espacio">
-  <button type="button" (click)="tab.set('today')" [attr.aria-current]="tab() === 'today' ? 'page' : null">Hoy</button>
-  <button type="button" (click)="tab.set('expenses')" [attr.aria-current]="tab() === 'expenses' ? 'page' : null">Gastos</button>
-  <button type="button" (click)="openIncome()" [attr.aria-current]="tab() === 'incomes' ? 'page' : null">Ingresos</button>
-  <button type="button" (click)="openAccountHistory()" [attr.aria-current]="tab() === 'movements' ? 'page' : null">Movimientos</button>
-  <button type="button" (click)="tab.set('accounts')" [attr.aria-current]="tab() === 'accounts' ? 'page' : null">Cuentas</button>
-  <button type="button" (click)="tab.set('plan')" [attr.aria-current]="tab() === 'plan' ? 'page' : null">Presupuesto</button>
-  <button type="button" (click)="tab.set('savings')" [attr.aria-current]="tab() === 'savings' ? 'page' : null">Ahorros</button>
-  <button type="button" (click)="tab.set('debts')" [attr.aria-current]="tab() === 'debts' ? 'page' : null">Deudas</button>
-  <button type="button" (click)="tab.set('reminders')" [attr.aria-current]="tab() === 'reminders' ? 'page' : null">Avisos</button>
-  <button type="button" (click)="tab.set('usd')" [attr.aria-current]="tab() === 'usd' ? 'page' : null">Cambio</button>
-</nav>
+<div class="section-navigation" (keydown.escape)="closeSectionMenu(sectionMenuButton)">
+  <button #sectionMenuButton type="button" class="section-menu-button"
+    aria-label="Menú de secciones" aria-controls="workspace-sections" [attr.aria-expanded]="sectionMenuOpen()"
+    (click)="sectionMenuOpen.update(toggleMenu)">
+    <span class="section-menu-icon" aria-hidden="true"></span>
+    <span>{{ sectionMenuOpen() ? 'Cerrar menú' : 'Menú' }}</span>
+  </button>
+  <nav id="workspace-sections" class="sections" [class.is-open]="sectionMenuOpen()" aria-label="Secciones del espacio">
+    <button type="button" (click)="tab.set('today'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'today' ? 'page' : null">Hoy</button>
+    <button type="button" (click)="tab.set('expenses'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'expenses' ? 'page' : null">Gastos</button>
+    <button type="button" (click)="openIncome(); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'incomes' ? 'page' : null">Ingresos</button>
+    <button type="button" (click)="openAccountHistory(); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'movements' ? 'page' : null">Movimientos</button>
+    <button type="button" (click)="tab.set('accounts'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'accounts' ? 'page' : null">Cuentas</button>
+    <button type="button" (click)="tab.set('plan'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'plan' ? 'page' : null">Presupuesto</button>
+    <button type="button" (click)="tab.set('savings'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'savings' ? 'page' : null">Ahorros</button>
+    <button type="button" (click)="tab.set('debts'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'debts' ? 'page' : null">Deudas</button>
+    <button type="button" (click)="tab.set('reminders'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'reminders' ? 'page' : null">Avisos</button>
+    <button type="button" (click)="tab.set('usd'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'usd' ? 'page' : null">Cambio</button>
+  </nav>
+</div>
 <app-budget-alerts class="budget-notices" [space]="space" [revision]="planRevision()" [hiddenAmounts]="amountsHidden()" />
 @if (items().length) {
   <button id="quick-expense-action" type="button" class="quick-expense-action" (click)="openQuickExpense()"
@@ -180,11 +188,27 @@
             <p>Vence el {{ account.fecha_vencimiento.split('-').reverse().join('/') }} · Tasa anual {{ account.tasa_anual }} %</p>
           }
         }
+        <div class="account-balance">
+          @if (amountsHidden()) {
+            <p>Saldo oculto</p>
+          } @else if (balancesError()) {
+            <p>Saldo no disponible</p>
+          } @else if (balances()) {
+            @let rows = visibleAccountBalances(account);
+            @if (rows.length) {
+              <dl>
+                @for (row of rows; track row.moneda) {
+                  <div><dt>Saldo {{ row.moneda }}</dt><dd>{{ balanceAmount(row.saldo) }}</dd></div>
+                }
+              </dl>
+            } @else { <p>Saldo no disponible</p> }
+          } @else { <p>Cargando saldo…</p> }
+        </div>
         <div class="account-actions">
           <button type="button" class="secondary" (click)="toggleBalance(account.id)"
-            [attr.aria-label]="(expandedBalance() === account.id ? 'Ocultar saldo de ' : 'Ver saldo de ') + account.nombre"
+            [attr.aria-label]="(expandedBalance() === account.id ? 'Ocultar detalle del saldo de ' : 'Ver detalle del saldo de ') + account.nombre"
             [attr.aria-expanded]="expandedBalance() === account.id" [attr.aria-controls]="'account-balance-' + account.id">
-            {{ expandedBalance() === account.id ? 'Ocultar saldo' : 'Ver saldo' }}
+            {{ expandedBalance() === account.id ? 'Ocultar detalle' : 'Ver detalle' }}
           </button>
           <button type="button" class="secondary" (click)="choose(account.id)"
             [attr.aria-label]="'Ver gastos de ' + account.nombre">Ver gastos</button>

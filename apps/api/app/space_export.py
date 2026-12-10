@@ -20,9 +20,9 @@ FILENAME = 'piggo-datos.zip'
 TABLES = (
     ('cuentas', 'id nombre activa tipo moneda saldo_inicial dia_cierre dia_vencimiento fecha_vencimiento tasa_anual', 'id'),
     ('ingresos', 'id cuenta_id fecha descripcion moneda importe categoria anulado_en', 'fecha, id'),
-    ('gastos', 'id cuenta_id fecha descripcion moneda importe categoria nota anulado_en '
+    ('gastos', 'id cuenta_id fecha descripcion moneda importe categoria categorias_adicionales nota anulado_en '
      'fecha_devengamiento fecha_vencimiento tasa_pago fuente_tasa_pago', 'fecha, id'),
-    ('gastos_pendientes', 'id cuenta_id fecha_devengamiento fecha_vencimiento descripcion moneda importe categoria nota gasto_id',
+    ('gastos_pendientes', 'id cuenta_id fecha_devengamiento fecha_vencimiento descripcion moneda importe categoria categorias_adicionales nota gasto_id',
      'fecha_vencimiento, id'),
     ('transferencias', 'id origen_id destino_id fecha descripcion moneda importe anulado_en', 'fecha, id'),
     ('compromisos', 'id cuenta_id nombre moneda importe categoria primer_vencimiento total_cuotas '
@@ -59,6 +59,10 @@ El archivo cubre datos del espacio y preferencias del titular. Quedan fuera
 las credenciales, los datos técnicos de notificaciones y los ajustes guardados
 solamente en el navegador. Las compras y ventas de USD se incluyen en ventas_usd.csv.
 
+En gastos.csv y gastos_pendientes.csv, categorias_adicionales es una lista JSON
+de claves del catálogo (o [] si no hay ninguna). La categoría principal sigue
+en la columna categoria.
+
 En preferencias_avisos.csv, dia_resumen_semanal va del 1 (lunes) al 7 (domingo).
 exceso_presupuesto indica si el titular activó esos avisos dentro de Piggo.
 """.lstrip()
@@ -67,7 +71,7 @@ exceso_presupuesto indica si el titular activó esos avisos dentro de Piggo.
 def csv_value(value):
     if isinstance(value, Decimal):
         return format(value, 'f')
-    if isinstance(value, dict):
+    if isinstance(value, (dict, list)):
         return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
     if isinstance(value, str) and (value.startswith(('\t', '\n', '\r')) or value.lstrip()[:1] in ('=', '+', '-', '@', '＝', '＋', '－', '＠')):
         return "'" + value

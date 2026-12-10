@@ -1840,6 +1840,7 @@ export interface operations {
         parameters: {
             query?: {
                 account?: string | null;
+                por_cuenta?: boolean;
             };
             header?: never;
             path: {
@@ -3609,6 +3610,7 @@ export interface operations {
                 moneda?: ("ARS" | "USD" | "EUR") | null;
                 cuenta?: string | null;
                 categoria?: string | null;
+                solo_principal?: boolean;
                 categoria_ingreso?: string | null;
                 texto?: string;
                 anulados?: boolean;

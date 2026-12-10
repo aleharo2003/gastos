@@ -35,9 +35,15 @@ async function addAccount(page, space, name, stage) {
 export async function checkQuickExpense(page, space, stage) {
   stage('CTAS-28: preparar dos cuentas sintéticas');
   const accounts = page.getByRole('button', { name: 'Cuentas', exact: true });
-  const accountsActive = accounts.and(page.locator('[aria-current="page"]'));
+  const menu = page.getByRole('button', { name: 'Menú de secciones' });
+  const accountsActive = page.locator('#workspace-sections button[aria-current="page"]').filter({ hasText: /^Cuentas$/ });
+  const collapsedMenu = menu.and(page.locator('[aria-expanded="false"]'));
+  await collapsedMenu.tap();
+  stage('CTAS-73: elegir Cuentas desde el menú móvil');
   await accounts.tap();
-  await accountsActive.waitFor();
+  stage('CTAS-73: verificar que el menú se cierre al elegir Cuentas');
+  await collapsedMenu.waitFor();
+  await accountsActive.waitFor({ state: 'attached' });
   const preferred = await addAccount(page, space, preferredName, stage);
   await addAccount(page, space, 'Efectivo alternativo CI', stage);
   stage('CTAS-28: guardar y recuperar la preferencia');
@@ -46,7 +52,7 @@ export async function checkQuickExpense(page, space, stage) {
   await quick.tap();
   await picker.selectOption(preferred);
   await page.getByRole('button', { name: 'Cerrar carga rápida' }).tap();
-  await accountsActive.waitFor();
+  await accountsActive.waitFor({ state: 'attached' });
 
   stage('CTAS-28: medir y guardar con cuenta habitual');
   const beforeDate = argentinaDate();
@@ -67,7 +73,7 @@ export async function checkQuickExpense(page, space, stage) {
   const notice = page.getByRole('status').filter({ hasText: 'Gasto guardado.' });
   await notice.waitFor();
   const elapsed = Math.round(performance.now() - start);
-  await accountsActive.waitFor();
+  await accountsActive.waitFor({ state: 'attached' });
   const row = created.request().postDataJSON();
   assert.match(row.id, /^[a-f0-9-]{36}$/);
   assert.equal(row.moneda, 'ARS');
