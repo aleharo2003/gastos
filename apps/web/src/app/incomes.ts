@@ -16,6 +16,7 @@ export class Incomes implements OnChanges {
   @Input({required:true}) space='';
   @Input({required:true}) account: AccountOption = {id:'',nombre:''};
   @Input() accounts: AccountOption[] = [];
+  @Input() accountBalances: ReadonlyMap<string, string> = new Map();
   @Input() revision=0;
   @Input() referenceRate = '';
   @Input() referenceDate = '';

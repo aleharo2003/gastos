@@ -1,6 +1,10 @@
 <section aria-labelledby="income-title">
   <h3 id="income-title" tabindex="-1">Registrar ingreso</h3>
-  @if (account.id) { <p>Cuenta destino <strong>{{ account.nombre }}</strong></p> }
+  @if (account.id) {
+    <p>Cuenta destino <strong>{{ account.nombre }}</strong>
+      @if (accountBalances.get(account.id); as saldo) { · <strong>{{ saldo }}</strong> }
+    </p>
+  }
     @if(error()){<p class="error" role="alert">{{ error() }}</p>}
     @if(notice()){<p class="notice" role="status">{{ notice() }}</p>}
     <form #incomeForm="ngForm" (ngSubmit)="save()">
@@ -8,8 +12,13 @@
         <label for="income-account">Cuenta que recibe el ingreso</label>
         <select id="income-account" name="incomeAccount" [(ngModel)]="createAccount" required [disabled]="saving()">
           <option value="">Elegí una cuenta</option>
-          @for(item of accounts;track item.id){<option [value]="item.id">{{ item.nombre }}</option>}
+          @for (item of accounts; track item.id) {
+            <option [value]="item.id">{{ item.nombre }}@if (accountBalances.get(item.id); as saldo) { · {{ saldo }} }</option>
+          }
         </select>
+        @if (accountBalances.get(createAccount); as saldo) {
+          <p class="income-destination-balance">Saldo de la cuenta <strong>{{ saldo }}</strong></p>
+        }
         <small>Si falta una cuenta, cargá más desde el selector superior o agregala en Cuentas.</small>
       }
       <label for="income-date">Fecha</label>

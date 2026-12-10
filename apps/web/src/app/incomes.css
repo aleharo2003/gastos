@@ -6,3 +6,6 @@ section{border-top:1px solid var(--g-border);padding-top:12px;margin-top:20px}h3
 .sections button{min-width:0;padding:10px 6px;font-size:14px}
 
 .balances{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.balance{background:var(--g-bg);border:1px solid var(--g-border);border-radius:12px;padding:12px}.balance h4{margin:0}.balance strong{font-size:22px;overflow-wrap:anywhere}.negative{color:var(--g-error)}li span,li b{display:block;margin-top:6px}select{width:100%;box-sizing:border-box;min-height:44px;padding:10px;border:1px solid var(--g-border);border-radius:8px;background:var(--g-surface);color:var(--g-ink);font:inherit}input{background:var(--g-surface);color:var(--g-ink)}select:focus-visible,summary:focus-visible{outline:3px solid var(--g-focus);outline-offset:3px}summary{cursor:pointer;font-weight:700;padding:16px 0}small{display:block;margin-top:6px;color:var(--g-muted)}
+
+.income-destination-balance { margin-block: 0.5rem; }
+.income-destination-balance strong { color: var(--g-ink); }
