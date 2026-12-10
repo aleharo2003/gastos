@@ -37,10 +37,12 @@ export async function checkQuickExpense(page, space, stage) {
   const accounts = page.getByRole('button', { name: 'Cuentas', exact: true });
   const menu = page.getByRole('button', { name: 'Menú de secciones' });
   const accountsActive = page.locator('#workspace-sections button[aria-current="page"]').filter({ hasText: /^Cuentas$/ });
-  assert.equal(await menu.getAttribute('aria-expanded'), 'false');
-  await menu.tap();
+  const collapsedMenu = menu.and(page.locator('[aria-expanded="false"]'));
+  await collapsedMenu.tap();
+  stage('CTAS-73: elegir Cuentas desde el menú móvil');
   await accounts.tap();
-  assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+  stage('CTAS-73: verificar que el menú se cierre al elegir Cuentas');
+  await collapsedMenu.waitFor();
   await accountsActive.waitFor({ state: 'attached' });
   const preferred = await addAccount(page, space, preferredName, stage);
   await addAccount(page, space, 'Efectivo alternativo CI', stage);
