@@ -8,10 +8,11 @@ const day = /^\d{4}-\d{2}-\d{2}$/;
 const amount = /^(?:0|[1-9][0-9]*)\.[0-9]{2}$/;
 const kinds = ['gasto', 'ingreso', 'transferencia', 'cambio'];
 const currencies = ['ARS', 'USD', 'EUR'];
-const keys = ['desde', 'hasta', 'tipo', 'moneda', 'cuenta', 'texto', 'cursor', 'categoria', 'categoria_ingreso', 'anulados'];
+const keys = ['desde', 'hasta', 'tipo', 'moneda', 'cuenta', 'texto', 'cursor', 'categoria', 'categoria_ingreso', 'anulados', 'solo_principal'];
+const categoryKey = /^[a-z0-9_-]{1,36}$/;
 const isName = (value: unknown) => value === null || (typeof value === 'string' && value.length <= 160);
 
-type Item = { id: string; fecha: string; tipo: string; descripcion: string; moneda: string; importe: string; origen: string | null; destino: string | null; categoria?: string | null; nota?: string | null; anulado?: boolean; moneda_destino?: string; importe_destino?: string };
+type Item = { id: string; fecha: string; tipo: string; descripcion: string; moneda: string; importe: string; origen: string | null; destino: string | null; categoria?: string | null; categorias_adicionales?: string[]; nota?: string | null; anulado?: boolean; moneda_destino?: string; importe_destino?: string };
 type Totals = { moneda: string; ingresos: string; gastos: string; transferencias: string; cambio_entrada?: string; cambio_salida?: string };
 type Page = { items: Item[]; totales: (Totals & { variacion_cuenta?: string })[]; next_cursor: string | null };
 
@@ -27,10 +28,11 @@ export class MovementsController {
         typeof value !== 'string' || [...value].length > 160 || /[\x00-\x1f\x7f]/.test(value))) {
       throw new BadRequestException('Filtros inválidos');
     }
-    const { desde, hasta, tipo, moneda, cuenta, cursor, anulados } = query as Record<string, string | undefined>;
+    const { desde, hasta, tipo, moneda, cuenta, cursor, anulados, solo_principal } = query as Record<string, string | undefined>;
     if ((desde && !day.test(desde)) || (hasta && !day.test(hasta)) || (desde && hasta && desde > hasta) ||
         (tipo && !kinds.includes(tipo)) || (moneda && !currencies.includes(moneda)) ||
         (cuenta && !uuid.test(cuenta)) || (cursor && cursor.length > 70) ||
+        (solo_principal !== undefined && solo_principal !== 'true' && solo_principal !== 'false') ||
         (anulados !== undefined && anulados !== 'true' && anulados !== 'false')) {
       throw new BadRequestException('Filtros inválidos');
     }
@@ -48,6 +50,11 @@ export class MovementsController {
             !kinds.includes(row.tipo) || !currencies.includes(row.moneda) || typeof row.descripcion !== 'string' ||
             row.descripcion.length > 320 || typeof row.importe !== 'string' || !amount.test(row.importe) ||
             !isName(row.origen) || !isName(row.destino) || (row.categoria !== undefined && !isName(row.categoria)) ||
+            (row.categorias_adicionales !== undefined && (row.tipo !== 'gasto' ||
+              !Array.isArray(row.categorias_adicionales) || row.categorias_adicionales.length > 10 ||
+              row.categorias_adicionales.some(value => typeof value !== 'string' || !categoryKey.test(value)) ||
+              new Set(row.categorias_adicionales).size !== row.categorias_adicionales.length ||
+              (typeof row.categoria === 'string' && row.categorias_adicionales.includes(row.categoria)))) ||
             (row.nota != null && (row.tipo !== 'gasto' || typeof row.nota !== 'string' || [...row.nota].length > 500)) ||
             (row.anulado !== undefined && typeof row.anulado !== 'boolean')) throw new Error();
         const { id, fecha, tipo, descripcion, moneda, importe, origen, destino, categoria } = row;
@@ -57,6 +64,7 @@ export class MovementsController {
         }
         return { id, fecha, tipo, descripcion, moneda, importe, origen, destino,
           ...(tipo === 'cambio' ? { moneda_destino, importe_destino } : {}),
+          ...(row.categorias_adicionales?.length ? { categorias_adicionales: row.categorias_adicionales } : {}),
           ...(row.nota == null ? {} : { nota: row.nota }),
           ...(categoria === undefined ? {} : { categoria }), ...(row.anulado ? { anulado: true } : {}) };
       });

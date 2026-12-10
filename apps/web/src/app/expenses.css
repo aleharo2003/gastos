@@ -110,3 +110,8 @@ li.expense-item { display: block; background: var(--g-surface); padding: 0; }
 .quick-expense-categories button {
   min-height: 2.75rem;
 }
+
+.expense-extra-categories { margin-block: 0.75rem; }
+.expense-extra-categories summary { cursor: pointer; font-weight: 600; }
+.expense-category-tags { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block: 0.5rem; }
+.expense-category-tags button { width: auto; min-height: 44px; margin: 0; }
