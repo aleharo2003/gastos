@@ -14,9 +14,8 @@ trap 'rm -rf -- "$schema"' EXIT
   "${PYTHON:-python}" -m scripts.check_openapi --export "$schema/openapi.json"
 )
 options=()
+if [[ "$1" == check ]]; then
+  options+=(--check)
+fi
 "$bff/../../infra/openapi/node_modules/.bin/openapi-typescript" "$schema/openapi.json" \
   --output "$bff/src/generated/fastapi.ts" "${options[@]}"
-
-if [[ "$1" == check ]]; then
-  git --no-pager -C "$bff" diff -- src/generated/fastapi.ts
-fi
