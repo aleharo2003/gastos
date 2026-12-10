@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, inject, input, signal } from '@angular/core';
+import { Component, ElementRef, OnInit, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AuthSession } from './auth-session';
 import { CategoryCatalog, CategoryKind, MovementCategory, categoryPath } from './category-catalog';
@@ -8,6 +8,7 @@ import { CategoryCatalog, CategoryKind, MovementCategory, categoryPath } from '.
   selector: 'app-category-settings',
   imports: [FormsModule],
   templateUrl: './category-settings.html',
+  styleUrl: './category-settings.css',
 })
 export class CategorySettings implements OnInit {
   readonly space = input.required<string>();
@@ -20,7 +21,9 @@ export class CategorySettings implements OnInit {
   private readonly auth = inject(AuthSession);
   private readonly catalog = inject(CategoryCatalog);
   private pending?: { id: string; kind: CategoryKind; name: string; color: string };
+  private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('categoryName');
   kind: CategoryKind = 'gasto';
+  query = '';
   name = '';
   color = '#64748b';
   editing: MovementCategory | null = null;
@@ -29,6 +32,19 @@ export class CategorySettings implements OnInit {
 
   rows(): readonly MovementCategory[] {
     return this.catalog.categories(this.space(), this.kind);
+  }
+
+  setKind(kind: CategoryKind): void {
+    if (kind === this.kind || this.busy()) return;
+    this.kind = kind;
+    this.query = '';
+    this.reset();
+  }
+
+  filteredRows(): readonly MovementCategory[] {
+    const normalize = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('es');
+    const query = normalize(this.query.trim());
+    return this.rows().filter(row => normalize(row.nombre).includes(query));
   }
 
   async load(): Promise<void> {
@@ -63,6 +79,7 @@ export class CategorySettings implements OnInit {
     this.editing = row;
     this.name = row.nombre;
     this.color = row.color ?? '#64748b';
+    this.nameInput()?.nativeElement.focus();
   }
 
   async save(): Promise<void> {
