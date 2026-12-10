@@ -1,33 +1,71 @@
-@if (error()) { <p role="alert">{{ error() }}</p> }
-@if (notice()) { <p role="status">{{ notice() }}</p> }
+@if (error()) { <p class="feedback error" role="alert">{{ error() }}</p> }
+@if (notice()) { <p class="feedback success" role="status">{{ notice() }}</p> }
 @if (listError()) {
-  <p role="alert">{{ listError() }}</p>
-  <button type="button" class="secondary" (click)="load()" [disabled]="busy()">Reintentar consulta</button>
+  <div class="feedback error">
+    <p role="alert">{{ listError() }}</p>
+    <button type="button" (click)="load()" [disabled]="busy()">Reintentar consulta</button>
+  </div>
+} @else if (!ready()) {
+  <p role="status">Cargando categorías…</p>
 }
 @if (ready()) {
-  <label>Tipo <select [(ngModel)]="kind" (ngModelChange)="reset()" [disabled]="busy()">
-    <option value="gasto">Gastos</option><option value="ingreso">Ingresos</option>
-  </select></label>
-  <form (ngSubmit)="save()">
-    <label>Nombre <input name="name" [(ngModel)]="name" maxlength="80" required [disabled]="busy()"></label>
-    <label>Color <input name="color" type="color" [(ngModel)]="color" [disabled]="busy()"></label>
-    <button type="submit" [disabled]="busy() || !name.trim()">{{ editing ? 'Guardar categoría' : 'Crear categoría' }}</button>
-    @if (editing) {
-      <button type="button" class="secondary" (click)="reset()" [disabled]="busy()">Cancelar edición</button>
-    }
-  </form>
-  @if (duplicate(); as row) {
-    <button type="button" class="secondary" (click)="edit(row)" [disabled]="busy()">Ver categoría existente</button>
-  }
-  <ul>
-    @for (row of rows(); track row.id) {
-      <li>
-        <span>{{ row.nombre }} @if (!row.activa) { (inactiva) }</span>
-        <button type="button" class="secondary" (click)="edit(row)" [disabled]="busy()"
-          [attr.aria-label]="'Editar ' + row.nombre">Editar</button>
-        <button type="button" class="secondary" (click)="toggle(row)" [disabled]="busy()"
-          [attr.aria-label]="(row.activa ? 'Desactivar ' : 'Reactivar ') + row.nombre">{{ row.activa ? 'Desactivar' : 'Reactivar' }}</button>
-      </li>
-    }
-  </ul>
+  <div class="category-kinds" role="group" aria-label="Tipo de categoría">
+    <button type="button" [attr.aria-pressed]="kind === 'gasto'" (click)="setKind('gasto')" [disabled]="busy()">Gastos</button>
+    <button type="button" [attr.aria-pressed]="kind === 'ingreso'" (click)="setKind('ingreso')" [disabled]="busy()">Ingresos</button>
+  </div>
+  <div class="category-layout">
+    <form class="category-editor" (ngSubmit)="save()" aria-labelledby="category-editor-title">
+      <h4 id="category-editor-title">{{ editing ? 'Editar categoría' : 'Nueva categoría' }}</h4>
+      <label class="field">
+        Nombre
+        <input #categoryName name="name" [(ngModel)]="name" maxlength="80" required [disabled]="busy()">
+      </label>
+      <label class="color-field">
+        <input name="color" type="color" [(ngModel)]="color" [disabled]="busy()">
+        Color
+      </label>
+      <div class="editor-actions">
+        <button type="submit" class="primary" [disabled]="busy() || !name.trim()">{{ editing ? 'Guardar categoría' : 'Crear categoría' }}</button>
+        @if (editing; as row) {
+          <button type="button" (click)="reset()" [disabled]="busy()">Cancelar edición</button>
+          <button type="button" class="state-action" [class.danger]="row.activa" (click)="toggle(row)" [disabled]="busy()"
+            [attr.aria-label]="(row.activa ? 'Desactivar ' : 'Reactivar ') + row.nombre">
+            {{ row.activa ? 'Desactivar categoría' : 'Reactivar categoría' }}
+          </button>
+        }
+      </div>
+      @if (duplicate(); as row) {
+        <button type="button" class="duplicate-action" (click)="edit(row)" [disabled]="busy()">Ver categoría existente</button>
+      }
+    </form>
+    <section class="category-catalog" aria-labelledby="category-catalog-title">
+      <div class="catalog-header">
+        <h4 id="category-catalog-title">Categorías de {{ kind === 'gasto' ? 'gastos' : 'ingresos' }}</h4>
+        <label class="field catalog-search">
+          <span class="sr-only">Buscar categorías</span>
+          <input type="search" placeholder="Buscar categorías" [(ngModel)]="query">
+        </label>
+      </div>
+      @let categories = filteredRows();
+      @if (categories.length) {
+        <ul class="category-list">
+          @for (row of categories; track row.id) {
+            <li [class.is-editing]="row.id === editing?.id">
+              <div class="category-identity">
+                <span class="category-swatch" [class.is-default]="!row.color" [style.background-color]="row.color" aria-hidden="true"></span>
+                <div class="category-name">
+                  <strong>{{ row.nombre }}</strong>
+                  @if (!row.activa) { <span>Inactiva</span> }
+                </div>
+              </div>
+              <button type="button" class="edit-action" (click)="edit(row)" [disabled]="busy()"
+                [attr.aria-label]="'Editar ' + row.nombre">Editar</button>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="empty-catalog">{{ query.trim() ? 'No hay categorías que coincidan con la búsqueda.' : 'Todavía no hay categorías de este tipo.' }}</p>
+      }
+    </section>
+  </div>
 }
