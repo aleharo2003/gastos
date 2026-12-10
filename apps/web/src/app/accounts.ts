@@ -111,6 +111,20 @@ export class Accounts implements OnInit {
     );
   }
   readonly balancesError = signal(false);
+  readonly incomeAccountBalances = computed(() => {
+    const labels = new Map<string, string>();
+    if (this.tab() !== 'incomes') return labels;
+    for (const account of this.items()) {
+      const rows = this.visibleAccountBalances(account);
+      const text = this.amountsHidden() ? 'Saldo oculto'
+        : this.balancesError() ? 'Saldo no disponible'
+        : !this.balances() ? 'Cargando saldo…'
+        : rows.length ? rows.map(row => `${row.moneda} ${showAmount(row.saldo)}`).join(' / ')
+        : 'Saldo no disponible';
+      labels.set(account.id, text);
+    }
+    return labels;
+  });
   readonly balanceCurrency = signal<'ARS' | 'USD'>('ARS');
   readonly referenceRate = signal('');
   readonly referenceDate = signal('');
@@ -167,6 +181,10 @@ export class Accounts implements OnInit {
     this.tab.set('incomes');
     this.incomes?.openEntry();
   }
+  incomeSaved(): void {
+    this.planRevision.update(this.incrementPlan);
+    if (this.tab() === 'incomes') void this.loadBalances();
+  }
   @ViewChild(Transfers) transfers?: Transfers;
   async fundGoal(goal: GoalTransfer): Promise<void> {
     if (!this.items().some(row => row.id === goal.cuenta_id)) {
@@ -187,7 +205,7 @@ export class Accounts implements OnInit {
     }
     this.transfers?.prepareGoal(goal);
   }
-  choose(id: string): void {
+  choose(id: string, destination: 'expenses' | 'incomes' = 'expenses'): void {
     const account = id === '' ? {id:'',espacio_id:this.space,nombre:'Todas las cuentas'} : this.items().find(row => row.id === id);
     if (!account) return;
     if (this.selected()[0]?.id !== id) {
@@ -197,11 +215,11 @@ export class Accounts implements OnInit {
       }
       this.selected.set([account]);
     }
-    this.error.set(''); this.tab.set('expenses');
+    this.error.set(''); this.tab.set(destination);
   }
   selectAccount(event: Event): void {
     const select = event.target as HTMLSelectElement;
-    this.choose(select.value);
+    this.choose(select.value, this.tab() === 'incomes' ? 'incomes' : 'expenses');
     select.value = this.selected()[0]?.id ?? '';
   }
   reviewEstimatedAmounts(): void {
@@ -253,7 +271,8 @@ export class Accounts implements OnInit {
     window.addEventListener('gastos-privacy', this.privacyListener);
     window.addEventListener('gastos-reference', this.rateListener);
     effect(() => {
-      if (this.tab() === 'accounts') void this.loadBalances();
+      const tab = this.tab();
+      if (tab === 'accounts' || tab === 'incomes') void this.loadBalances();
     });
     effect(() => {
       if (this.tab() !== 'accounts') this.closeBalance();

@@ -355,7 +355,9 @@
     <label for="active-account">Cuenta</label>
     <select id="active-account" [value]="selected()[0]?.id ?? ''" (change)="selectAccount($event)" [disabled]="loading() || saving()">
       <option value="">Todas las cuentas</option>
-      @for (account of items(); track account.id) { <option [value]="account.id">{{ account.nombre }}</option> }
+      @for (account of items(); track account.id) {
+        <option [value]="account.id">{{ account.nombre }}@if (incomeAccountBalances().get(account.id); as saldo) { · {{ saldo }} }</option>
+      }
     </select>
     @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
     @if (next() !== null) { <button type="button" class="secondary" (click)="load(true)" [disabled]="loading() || saving()">Cargar más cuentas</button> }
@@ -365,7 +367,7 @@
     [hidden]="tab() !== 'expenses'" (quickSaved)="finishQuickExpense()" (quickClosed)="finishQuickExpense(false)" (summaryChanged)="planRevision.update(incrementPlan)" />
   <app-incomes class="workspace-panel savings-panel" [space]="space" [account]="account" [accounts]="items()"
     [hidden]="tab() !== 'incomes'" [revision]="planRevision()" [referenceRate]="referenceRate()"
-    [referenceDate]="referenceDate()" (changed)="planRevision.update(incrementPlan)" />
+    [referenceDate]="referenceDate()" [accountBalances]="incomeAccountBalances()" (changed)="incomeSaved()" />
 }
 
 </div>

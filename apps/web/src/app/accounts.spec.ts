@@ -12,6 +12,48 @@ describe('Cuentas', () => {
     fixture.componentRef.setInput('space','space-1'); fixture.detectChanges();
     return { fixture, request, component:fixture.componentInstance };
   }
+  it('muestra los saldos al elegir destino en Ingresos y los actualiza al guardar', async () => {
+    let saved = false;
+    const balance = vi.fn().mockImplementation(async () => ({
+      totales: [],
+      saldos_por_cuenta: [
+        { cuenta_id: 'one', moneda: 'ARS', saldo: saved ? '50.00' : '-50.00' },
+        { cuenta_id: 'two', moneda: 'USD', saldo: '0.00' },
+      ],
+    }));
+    const { fixture, component } = setup(balance);
+    await fixture.whenStable();
+    component.items.set([
+      { id: 'one', espacio_id: 'space-1', nombre: 'Banco', moneda: 'ARS' },
+      { id: 'two', espacio_id: 'space-1', nombre: 'Efectivo', moneda: 'USD' },
+    ]);
+    component.openIncome();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const picker: HTMLSelectElement = fixture.nativeElement.querySelector('#income-account');
+    expect(picker.options[1].textContent).toContain('Banco · ARS -50,00');
+    expect(picker.options[2].textContent).toContain('Efectivo · USD 0,00');
+    picker.value = 'one';
+    picker.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.income-destination-balance').textContent).toContain('ARS -50,00');
+    saved = true;
+    component.incomeSaved();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(picker.options[1].textContent).toContain('ARS 50,00');
+    window.dispatchEvent(new CustomEvent('gastos-privacy', { detail: true }));
+    fixture.detectChanges();
+    expect(picker.options[1].textContent).toContain('Saldo oculto');
+    window.dispatchEvent(new CustomEvent('gastos-privacy', { detail: false }));
+    const filter: HTMLSelectElement = fixture.nativeElement.querySelector('#active-account');
+    filter.value = 'two';
+    filter.dispatchEvent(new Event('change'));
+    expect(component.tab()).toBe('incomes');
+    expect(component.selected()[0]?.id).toBe('two');
+  });
+
   it('muestra estado vacio y permite crear cuenta', async () => {
     const {fixture, request, component} = setup(); await fixture.whenStable(); fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Todavía no tenés cuentas');
