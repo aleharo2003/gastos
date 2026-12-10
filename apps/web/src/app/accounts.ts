@@ -151,6 +151,7 @@ export class Accounts implements OnInit {
   async undoQuickExpense(): Promise<void> {
     await this.expenses?.undoSave();
     if (this.expenses?.error()) this.tab.set('expenses');
+    else if (this.tab() === 'accounts') void this.refreshDisplayedBalances();
   }
   @ViewChild(Incomes) incomes?: Incomes;
   openIncome(): void {

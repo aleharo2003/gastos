@@ -22,7 +22,6 @@ def main():
         args.export.write_text(schema + '\n', encoding='utf-8')
         return 0
     digest = sha256(schema.encode('utf-8')).hexdigest()
-    print(f'OpenAPI calculado: {digest}', flush=True)
     if args.update:
         CHECKSUM.write_text(digest + '\n', encoding='ascii')
         print('Huella del contrato OpenAPI actualizada.')
