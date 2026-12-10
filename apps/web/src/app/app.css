@@ -1,6 +1,15 @@
 :host { display: block; min-height: 100dvh; background: var(--g-bg); color: var(--g-ink); font-family: var(--piggo-font-body); }
 main { max-width: 1000px; margin: auto; padding: 24px 20px; box-sizing: border-box; }
-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; position: relative; }
+header::after {
+  content: var(--piggo-header-decoration-content, none);
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: -8px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--piggo-header-decoration);
+}
 .brand { display: flex; align-items: center; }
 .brand img { display: block; width: 112px; height: 112px; object-fit: contain; border-radius: 12px; background: #fff; }
 .card { box-sizing: border-box; max-width: 460px; margin: 32px auto; padding: 32px; background: var(--g-surface); border: 1px solid var(--g-border); border-radius: var(--piggo-radius-card); box-shadow: var(--piggo-shadow-card); }

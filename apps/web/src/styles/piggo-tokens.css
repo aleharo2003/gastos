@@ -63,3 +63,56 @@
 }
 :root[data-theme='light'] { color-scheme: light; }
 :root[data-theme='dark'] { color-scheme: dark; }
+
+/* Palettes follow the device scheme. Semantic colors for financial states stay shared. */
+:root[data-theme='ocean'] {
+  --piggo-background: light-dark(#EDF6FB, #101D2B);
+  --piggo-surface: light-dark(#FFFFFF, #172B3D);
+  --piggo-text: light-dark(#142C44, #EAF5FF);
+  --piggo-muted: light-dark(#425A70, #BBCFDF);
+  --piggo-border: light-dark(#66849B, #789AB4);
+  --piggo-focus: light-dark(#0758AA, #91CDFF);
+  --piggo-soft: light-dark(#DDEFFC, #20394F);
+  --piggo-stripe: light-dark(#ECF6FC, #1B3146);
+  --piggo-action-background: light-dark(#16598A, #8DD5F7);
+  --piggo-action-foreground: light-dark(#FFFFFF, #142C44);
+  --piggo-action-hover: light-dark(#10456C, #B6E5FC);
+  --piggo-action-text: light-dark(#134F7D, #A6DEFC);
+  --piggo-on-action-text: light-dark(#FFFFFF, #142C44);
+}
+
+:root[data-theme='forest'] {
+  --piggo-background: light-dark(#EDF5E9, #142019);
+  --piggo-surface: light-dark(#FFFFFF, #1D2D24);
+  --piggo-text: light-dark(#23382A, #ECF7EA);
+  --piggo-muted: light-dark(#4C6652, #BFD2C0);
+  --piggo-border: light-dark(#6A846D, #7B9A82);
+  --piggo-focus: light-dark(#205E36, #A9E4B1);
+  --piggo-soft: light-dark(#E0F1E1, #263F31);
+  --piggo-stripe: light-dark(#EBF5EB, #22372B);
+  --piggo-action-background: light-dark(#285C39, #B1DBA6);
+  --piggo-action-foreground: light-dark(#FFFFFF, #163322);
+  --piggo-action-hover: light-dark(#1F4A2D, #CFEAC7);
+  --piggo-action-text: light-dark(#255735, #C3E6B9);
+  --piggo-on-action-text: light-dark(#FFFFFF, #163322);
+}
+
+:root[data-theme='christmas'] {
+  --piggo-background: light-dark(#F1F6EE, #131F19);
+  --piggo-surface: light-dark(#FFFDF8, #1E2D23);
+  --piggo-text: light-dark(#25362B, #F8F2E6);
+  --piggo-muted: light-dark(#4A6351, #BFCEBE);
+  --piggo-border: light-dark(#718872, #829C81);
+  --piggo-focus: light-dark(#8A263C, #FFBBC5);
+  --piggo-soft: light-dark(#E6F0E2, #2A4032);
+  --piggo-stripe: light-dark(#EFF5EA, #26372D);
+  --piggo-action-background: light-dark(#902D40, #EEA0AB);
+  --piggo-action-foreground: light-dark(#FFFFFF, #35171D);
+  --piggo-action-hover: light-dark(#702133, #FFC4CC);
+  --piggo-action-text: light-dark(#862B3D, #FFC4CC);
+  --piggo-on-action-text: light-dark(#FFFFFF, #35171D);
+  --piggo-header-decoration-content: '';
+  --piggo-header-decoration: repeating-linear-gradient(
+    125deg, #24553A 0 18px, #E4BC66 18px 24px, #902D40 24px 42px, #E4BC66 42px 48px
+  );
+}

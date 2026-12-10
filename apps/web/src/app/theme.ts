@@ -1,10 +1,21 @@
 import { Injectable, signal } from '@angular/core';
-export type ThemeMode = 'system' | 'light' | 'dark';
+const themes = [
+  { id: 'system', label: 'Dispositivo' },
+  { id: 'light', label: 'Claro' },
+  { id: 'dark', label: 'Oscuro' },
+  { id: 'ocean', label: 'Océano' },
+  { id: 'forest', label: 'Bosque' },
+  { id: 'christmas', label: 'Navidad' },
+] as const;
+
+export type ThemeMode = typeof themes[number]['id'];
+
 export function validTheme(value: unknown): ThemeMode {
-  return value === 'light' || value === 'dark' ? value : 'system';
+  return themes.find(theme => theme.id === value)?.id ?? 'system';
 }
 @Injectable({providedIn: 'root'})
 export class Theme {
+  readonly options = themes;
   readonly mode = signal<ThemeMode>('system');
   constructor() {
     let saved: unknown = 'system';
