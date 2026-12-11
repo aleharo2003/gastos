@@ -148,3 +148,9 @@ section{border-top:1px solid var(--g-border);padding-top:12px;margin-top:20px}h3
 .account-create button {
   width: fit-content;
 }
+
+.statistics-title { margin-block: 1.25rem 0.5rem; }
+.statistics-panel {
+  --workspace-panel-accent: var(--piggo-info);
+  --workspace-panel-surface: var(--piggo-info-surface);
+}

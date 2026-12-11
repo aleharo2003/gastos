@@ -3,6 +3,7 @@ import { By } from '@angular/platform-browser';
 import { Transfers } from './transfers';
 import { TestBed } from '@angular/core/testing';
 import { Accounts } from './accounts';
+import { ExpenseTrend } from './expense-trend';
 import { AuthSession } from './auth-session';
 
 describe('Navegación del espacio', () => {
@@ -17,6 +18,11 @@ describe('Navegación del espacio', () => {
             { id: 'one-notice', periodo: 'semanal', desde: '2026-11-23', categoria: '', moneda: 'ARS', exceso: '25.00' },
           ] : [] };
         }
+        if (path.endsWith('/expense-trend')) return {
+          meses: ['2026-10', '2026-11', '2026-12'],
+          items: [{ mes: '2026-11', moneda: 'ARS', categoria: 'ocio', total: '125.00' },
+            { mes: '2026-11', moneda: 'USD', categoria: 'ocio', total: '9.00' }],
+        };
         return withCategoryAlerts && path.endsWith('/spending-plan') ? ({
         version: 1, datos: { limites: { diario: null, semanal: null }, conceptos: [],
           limites_categoria: ['alimentos', 'ocio', 'salud'].map(categoria => ({ categoria, moneda: 'ARS', importe: '100.00' })) },
@@ -55,6 +61,50 @@ describe('Navegación del espacio', () => {
     expenses.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     fixture.detectChanges();
     expect(nav.classList.contains('is-open')).toBe(false);
+  });
+  it('abre Estadísticas, respeta la privacidad y lleva al detalle del mes', async () => {
+    const { fixture, component } = await setup(true);
+    component.amountsHidden.set(false);
+    const nav: HTMLElement = fixture.nativeElement.querySelector('#workspace-sections');
+    const statistics = [...nav.querySelectorAll('button')].find(button => button.textContent === 'Estadísticas')!;
+    statistics.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(statistics.getAttribute('aria-current')).toBe('page');
+    expect(fixture.nativeElement.querySelector('.trend-statistics')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('app-today-category-report .category-row')).not.toBeNull();
+
+    const trend = (): ExpenseTrend => fixture.debugElement.query(By.directive(ExpenseTrend)).componentInstance;
+    trend().setCurrency('USD');
+    trend().setStart('2026-11');
+    trend().setEnd('2026-12');
+    trend().toggleCategory('ocio', true);
+    trend().toggleCategory('salud', true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.trend-statistics').textContent).toContain('USD 4,50');
+
+    component.amountsHidden.set(true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-expense-trend')).toBeNull();
+    expect(fixture.nativeElement.querySelector('app-today-category-report')).toBeNull();
+
+    component.amountsHidden.set(false);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('.trend-chart button').click();
+    expect(component.tab()).toBe('movements');
+    expect(component.movementReport()).toEqual({
+      desde: '2026-11-01', hasta: '2026-11-30', categoria: 'ocio', moneda: 'USD',
+    });
+    fixture.detectChanges();
+    statistics.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect([trend().start(), trend().end(), trend().currency(), trend().selectedCategories()])
+      .toEqual(['2026-11', '2026-12', 'USD', ['ocio', 'salud']]);
   });
   it('abre Hoy y muestra el resumen mensual cuando no hay pendientes', async () => {
     const {fixture,component}=await setup();
