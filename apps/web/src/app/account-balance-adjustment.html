@@ -1,0 +1,42 @@
+@if (!amountsHidden()) {
+  <form (ngSubmit)="confirm()" [attr.aria-label]="'Ajuste de saldo de ' + name()">
+    <strong>Ajustar saldo</strong>
+    @if (!fixedCurrency()) {
+      <label>Moneda
+        <select name="adjustmentCurrency" [ngModel]="chosenCurrency()" (ngModelChange)="chosenCurrency.set($event)"
+          [disabled]="saving() || !!pending()">
+          @for (option of currencies; track option) { <option [value]="option">{{ option }}</option> }
+        </select>
+      </label>
+    }
+    @if (current() !== null) {
+      <p>Saldo registrado <strong>{{ currency() }} {{ amount(current()!) }}</strong></p>
+      <label>Saldo corregido en {{ currency() }}
+        <input type="text" name="correctedBalance" inputmode="decimal" maxlength="16"
+          [ngModel]="target()" (ngModelChange)="target.set($event)" [disabled]="saving() || !!pending()"
+          placeholder="Por ejemplo, 45000,00" required>
+      </label>
+      @if (difference() !== null) {
+        @if (!direction()) {
+          <p>El saldo ya coincide.</p>
+        } @else {
+          <p>Diferencia <strong>{{ currency() }} {{ amount(difference()!) }}</strong></p>
+          <small>Se registra como {{ direction() }} en Movimientos.</small>
+        }
+      }
+    } @else if (loading()) {
+      <p role="status">Consultando saldo…</p>
+    } @else {
+      <button type="button" class="secondary" (click)="load()">Consultar saldo</button>
+    }
+    @if (error()) { <p role="alert" class="adjustment-error">{{ error() }}</p> }
+    <div class="adjustment-actions">
+      <button type="submit" [disabled]="!difference() || saving() || loading()">
+        {{ saving() ? 'Guardando…' : pending() ? 'Reintentar ajuste' : 'Guardar ajuste' }}
+      </button>
+      <button type="button" class="secondary" (click)="closed.emit()" [disabled]="saving()">
+        {{ pending() ? 'Cerrar' : 'Cancelar' }}
+      </button>
+    </div>
+  </form>
+}

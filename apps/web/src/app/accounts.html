@@ -230,12 +230,22 @@
             [attr.aria-label]="'Ver gastos de ' + account.nombre">Ver gastos</button>
           <button type="button" class="secondary" (click)="openAccountHistory(account)"
             [attr.aria-label]="'Ver movimientos de ' + account.nombre">Ver movimientos</button>
+          @if (!amountsHidden()) {
+            <button type="button" class="secondary" (click)="adjustmentAccount.set(account.id)"
+              [disabled]="!!adjustmentAccount() || !!changingState()"
+              [attr.aria-label]="'Ajustar saldo de ' + account.nombre">Ajustar saldo</button>
+          }
           <button type="button" class="secondary" (click)="editAccount(account)" [disabled]="renaming()"
             [attr.aria-label]="'Editar nombre de ' + account.nombre">Editar nombre</button>
           <button type="button" class="secondary" (click)="setAccountActive(account, false)"
-            [disabled]="!!changingState() || loading() || inactiveLoading() || renaming()"
+            [disabled]="!!changingState() || loading() || inactiveLoading() || renaming() || adjustmentAccount() === account.id"
             [attr.aria-label]="'Desactivar ' + account.nombre">Desactivar</button>
         </div>
+        @if (adjustmentAccount() === account.id) {
+          <app-account-balance-adjustment [space]="space" [account]="account.id" [name]="account.nombre"
+            [fixedCurrency]="account.moneda" [amountsHidden]="amountsHidden()"
+            (closed)="adjustmentAccount.set(null)" (saved)="adjustmentSaved()" />
+        }
         @if (editingAccount()?.id === account.id) {
           <form (ngSubmit)="renameAccount()" #renameForm="ngForm">
             <label [for]="'rename-account-' + account.id">Nombre de la cuenta</label>

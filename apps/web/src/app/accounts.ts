@@ -1,4 +1,5 @@
 import { CategoryCatalog } from './category-catalog';
+import { AccountBalanceAdjustment } from './account-balance-adjustment';
 import { CategorySettings } from './category-settings';
 import { SpaceExport } from './space-export';
 import { ExpenseImport } from './expense-import';
@@ -41,7 +42,7 @@ type AccountBalance = { totales: BalanceAmount[] };
 type AccountBalances = AccountBalance & { saldos_por_cuenta: (BalanceAmount & { cuenta_id: string })[] };
 
 @Component({
-  selector: 'app-accounts', imports: [FormsModule, CategorySettings, SpaceExport, ExpenseImport, TodayCategoryReport, ExpenseTrend, Movements, Expenses, Planning, Incomes, Transfers, SavingsGoals, SavingsSummary, Commitments, DueOverview, ReminderPreferences, BudgetAlerts, UsdSales, UsdHolding],
+  selector: 'app-accounts', imports: [FormsModule, AccountBalanceAdjustment, CategorySettings, SpaceExport, ExpenseImport, TodayCategoryReport, ExpenseTrend, Movements, Expenses, Planning, Incomes, Transfers, SavingsGoals, SavingsSummary, Commitments, DueOverview, ReminderPreferences, BudgetAlerts, UsdSales, UsdHolding],
   providers: [UsdReference],
   templateUrl: './accounts.html', styleUrl: './accounts.css',
 })
@@ -248,6 +249,7 @@ export class Accounts implements OnInit {
   investmentDue = '';
   annualRate = '';
   readonly editingAccount = signal<Account | null>(null);
+  readonly adjustmentAccount = signal<string | null>(null);
   readonly renameError = signal('');
   readonly renaming = signal(false);
   editedName = '';
@@ -463,6 +465,15 @@ export class Accounts implements OnInit {
     if (this.renaming()) return;
     this.editingAccount.set(null);
     this.renameError.set('');
+  }
+
+  adjustmentSaved(): void {
+    this.adjustmentAccount.set(null);
+    this.notice.set('Ajuste registrado en Movimientos.');
+    this.planRevision.update(this.incrementPlan);
+    void this.refreshDisplayedBalances();
+    void this.expenses?.load();
+    void this.incomes?.load();
   }
 
   async renameAccount(): Promise<void> {
