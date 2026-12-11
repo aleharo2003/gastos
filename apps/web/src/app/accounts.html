@@ -350,6 +350,7 @@
   [reminder]="installmentReminder()"
   [active]="tab() === 'debts'" (draftsChanged)="draftCount.set($event)"
   [hidden]="tab() !== 'debts'" [space]="space" [accounts]="items()"
+  [referenceRate]="referenceRate()" [referenceDate]="referenceDate()"
   [moreAccounts]="next() !== null" [accountsLoading]="loading()"
   (loadAccounts)="load(true)" (changed)="planRevision.update(incrementPlan)"
   (openExpense)="tab.set('expenses'); expenses?.openEntry()" />

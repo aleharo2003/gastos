@@ -95,6 +95,31 @@
         }
       </form>
     </div>
+    @if (active && !hidden()) {
+      <div class="debt-quote">
+        <div>
+          <strong>Cotización USD</strong>
+          @if (debtQuoteLabel(); as rate) {
+            <p>1 USD = ARS {{ rate }}
+              @if (referenceDate) {
+                · <time [attr.datetime]="referenceDate">{{ referenceDate.split('-').reverse().join('/') }}</time>
+              }
+              @if (isPreviousDebtQuote()) { · Última disponible }
+            </p>
+            <small>Equivalentes estimados al tipo de cambio indicado.</small>
+          } @else if (referenceLoading()) {
+            <p role="status">Consultando la cotización…</p>
+          } @else {
+            <p>Cargá una cotización para ver las deudas en USD.</p>
+          }
+          @if (referenceError()) { <p role="alert">No pudimos actualizar la cotización. Volvé a intentar.</p> }
+        </div>
+        <button type="button" class="secondary" (click)="refreshDebtQuote()" [disabled]="referenceLoading()">
+          {{ referenceLoading() ? 'Consultando…' : 'Consultar cotización' }}
+        </button>
+        <app-usd-reference-editor [space]="space" id="debt-usd-reference" />
+      </div>
+    }
     @if(monthError()){<p class="error" role="alert">{{ monthError() }}</p>}
     @if(monthLoading()){<p role="status">Cargando resumen mensual.</p>}
     @if(appliedMonth()) {
@@ -108,11 +133,15 @@
             }
           </div>
           <dl class="month-summary">
-            <div class="month-stat"><dt>Total del mes</dt><dd>{{ monthAmount(total.moneda, total.total) }}</dd></div>
-            <div class="month-stat stat-paid"><dt>Pagado</dt><dd>{{ monthAmount(total.moneda, total.pagado) }}</dd></div>
-            <div class="month-stat stat-pending"><dt>Por pagar</dt><dd>{{ monthAmount(total.moneda, total.pendiente) }}</dd></div>
+            <div class="month-stat"><dt>Total del mes</dt><dd>{{ monthAmount(total.moneda, total.total) }}
+              @if (usdDebtEquivalent(total.moneda, total.total); as usd) { <small class="debt-equivalent">≈ USD {{ usd }}</small> }</dd></div>
+            <div class="month-stat stat-paid"><dt>Pagado</dt><dd>{{ monthAmount(total.moneda, total.pagado) }}
+              @if (usdDebtEquivalent(total.moneda, total.pagado); as usd) { <small class="debt-equivalent">≈ USD {{ usd }}</small> }</dd></div>
+            <div class="month-stat stat-pending"><dt>Por pagar</dt><dd>{{ monthAmount(total.moneda, total.pendiente) }}
+              @if (usdDebtEquivalent(total.moneda, total.pendiente); as usd) { <small class="debt-equivalent">≈ USD {{ usd }}</small> }</dd></div>
             <div class="month-stat" [class.stat-overdue]="total.vencido !== '0.00'">
-              <dt>Vencido <small>Incluido en por pagar</small></dt><dd>{{ monthAmount(total.moneda, total.vencido) }}</dd>
+              <dt>Vencido <small>Incluido en por pagar</small></dt><dd>{{ monthAmount(total.moneda, total.vencido) }}
+              @if (usdDebtEquivalent(total.moneda, total.vencido); as usd) { <small class="debt-equivalent">≈ USD {{ usd }}</small> }</dd>
             </div>
           </dl>
           @let payments = monthPayments(total.moneda);
@@ -154,9 +183,18 @@
                   </th>
                   <td role="cell" class="month-status"><span class="state-chip" [attr.data-tone]="status.tone">{{ status.label }}</span></td>
                   <td role="cell" data-label="Vencimiento"><time [attr.datetime]="row.vencimiento">{{ row.vencimiento.split('-').reverse().join('/') }}</time></td>
-                  <td role="cell" data-label="Importe" class="numeric">{{ row.estado === 'no_aplica' ? '—' : monthAmount(row.moneda, row.importe) }}</td>
-                  <td role="cell" data-label="Pagado" class="numeric">{{ monthAmount(row.moneda, row.pagado) }}</td>
-                  <td role="cell" data-label="Falta" class="numeric balance">{{ monthAmount(row.moneda, row.pendiente) }}</td>
+                  <td role="cell" data-label="Importe" class="numeric">{{ row.estado === 'no_aplica' ? '—' : monthAmount(row.moneda, row.importe) }}
+                    @if (row.estado !== 'no_aplica') {
+                      @if (usdDebtEquivalent(row.moneda, row.importe); as usd) { <small class="debt-equivalent">≈ USD {{ usd }}</small> }
+                    }</td>
+                  <td role="cell" data-label="Pagado" class="numeric">{{ monthAmount(row.moneda, row.pagado) }}
+                    @if (row.estado !== 'no_aplica') {
+                      @if (usdDebtEquivalent(row.moneda, row.pagado); as usd) { <small class="debt-equivalent">≈ USD {{ usd }}</small> }
+                    }</td>
+                  <td role="cell" data-label="Falta" class="numeric balance">{{ monthAmount(row.moneda, row.pendiente) }}
+                    @if (row.estado !== 'no_aplica') {
+                      @if (usdDebtEquivalent(row.moneda, row.pendiente); as usd) { <small class="debt-equivalent">≈ USD {{ usd }}</small> }
+                    }</td>
                   <td role="cell" data-label="Pago y cuenta" class="month-last-payment">
                     @if (row.ultimo_pago; as payment) {
                       <time [attr.datetime]="payment.fecha">{{ payment.fecha.split('-').reverse().join('/') }}</time>

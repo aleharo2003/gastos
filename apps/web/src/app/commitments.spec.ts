@@ -298,6 +298,51 @@ describe('Deudas fijas',()=>{
     c.name='Casa';c.account='bank';c.amount='10';const task=c.save();f.destroy();finish({});await task;
     expect(c.notice()).toBe('');
   });
+  it('muestra la última cotización y los equivalentes en USD para cuotas en ARS', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-11T15:00:00Z'));
+    const { f, c, request, quota } = await setup();
+    expect(f.nativeElement.querySelector('.debt-quote').textContent).toContain('Cargá una cotización');
+    expect(f.nativeElement.querySelector('app-usd-reference-editor')).not.toBeNull();
+
+    request.mockResolvedValue({ mes: '2026-11', items: [
+      { ...quota, nombre: 'Casa', moneda: 'ARS', importe: '1500.00', pagado: '300.00', pendiente: '1200.00' },
+      { ...quota, id: 'dollars', nombre: 'Cuota USD', moneda: 'USD' },
+      { ...quota, id: 'skipped', nombre: 'No aplica', moneda: 'ARS', estado: 'no_aplica' },
+    ], totales: [
+      { moneda: 'ARS', cuotas: 1, cuotas_pagadas: 0, total: '1500.00', pagado: '300.00', pendiente: '1200.00', vencido: '1200.00' },
+    ], next_offset: null });
+    await c.loadMonth(false, '2026-11');
+    f.componentRef.setInput('referenceRate', '1500');
+    f.componentRef.setInput('referenceDate', '2026-12-10');
+    f.detectChanges();
+
+    const quote = f.nativeElement.querySelector('.debt-quote');
+    expect(quote.textContent).toContain('1 USD = ARS 1.500');
+    expect(quote.querySelector('time').textContent).toBe('10/12/2026');
+    expect(quote.textContent).toContain('Última disponible');
+    const rows: NodeListOf<HTMLTableRowElement> = f.nativeElement.querySelectorAll('.month-ledger tbody tr');
+    expect([...rows[0].querySelectorAll('.debt-equivalent')].map(el => el.textContent?.trim()))
+      .toEqual(['≈ USD 1,00', '≈ USD 0,20', '≈ USD 0,80']);
+    expect(rows[1].querySelector('.debt-equivalent')).toBeNull();
+    expect(rows[2].querySelector('.debt-equivalent')).toBeNull();
+    expect(f.nativeElement.querySelector('.stat-pending .debt-equivalent').textContent).toContain('USD 0,80');
+
+    request.mockResolvedValueOnce({ cotizacion: { fecha: '2026-12-11', tasa: '1600.0000' } });
+    await c.refreshDebtQuote();
+    expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/s/usd-reference', undefined);
+    f.componentRef.setInput('referenceRate', '1600');
+    f.componentRef.setInput('referenceDate', '2026-12-11');
+    f.detectChanges();
+    expect(quote.textContent).not.toContain('Última disponible');
+    expect(rows[0].querySelector('[data-label="Falta"]').textContent).toContain('USD 0,75');
+
+    window.dispatchEvent(new CustomEvent('gastos-privacy', { detail: true }));
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('.debt-quote')).toBeNull();
+    expect(f.nativeElement.querySelector('.debt-equivalent')).toBeNull();
+  });
+
   it('muestra totales por moneda y oculta importes con privacidad',async()=>{
     const {f,c,request,quota}=await setup();
     request.mockResolvedValue({mes:'2026-11',items:[{...quota,nombre:'Casa',moneda:'ARS',cuenta_id:'bank'}],

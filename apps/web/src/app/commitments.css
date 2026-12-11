@@ -213,3 +213,26 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .month-account-payments dl { display: flex; flex-wrap: wrap; gap: .375rem 1.25rem; margin: 0; }
 .month-account-payments dl div { display: flex; flex-wrap: wrap; gap: .125rem .5rem; }
 .month-account-payments dd { margin: 0; font-weight: 600; }
+
+.debt-quote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: .5rem 1rem;
+  margin-block-end: .75rem;
+  padding: .75rem 1rem;
+  background: var(--g-surface);
+  border: 1px solid var(--g-border);
+  border-radius: var(--piggo-radius-control);
+}
+.debt-quote p { margin: .2rem 0; }
+.debt-quote button { width: auto; margin: 0 0 0 auto; }
+.debt-quote app-usd-reference-editor { flex-basis: 100%; }
+.debt-equivalent {
+  display: block;
+  margin-block-start: .2rem;
+  color: var(--g-muted);
+  font-size: .8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
