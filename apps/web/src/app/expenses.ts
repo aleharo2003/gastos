@@ -3,6 +3,7 @@ import { accountCurrency, type AccountOption } from './account-currency';
 import { CategoryCatalog } from './category-catalog';
 import { ExpenseTrend } from './expense-trend';
 import { FormsModule } from '@angular/forms';
+import { MoneyInput } from './money-input';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AnomalyCancelled, confirmAnomaly } from './confirm-anomaly';
 import type { SavedQuote } from './payment-quote';
@@ -32,7 +33,7 @@ export function showAmount(value: string): string {
   const [whole, fraction] = value.split('.');
   return whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + fraction;
 }
-@Component({ selector: 'app-expenses', imports: [ExpenseTrend, FormsModule, Receipts, SimilarExpenses, ExpenseTotals], templateUrl: './expenses.html', styleUrl: './expenses.css' })
+@Component({ selector: 'app-expenses', imports: [ExpenseTrend, FormsModule, Receipts, SimilarExpenses, ExpenseTotals, MoneyInput], templateUrl: './expenses.html', styleUrl: './expenses.css' })
 export class Expenses implements OnInit {
   @Input({ required: true }) space = '';
   @Input({ required: true }) account: AccountOption = { id: '', nombre: '' };
@@ -505,7 +506,7 @@ export class Expenses implements OnInit {
     if (!(this.editing ? this.editAccount : this.account.id || this.createAccount)) { this.error.set('Elegí la cuenta del gasto.'); return; }
     const amount = normalizeAmount(this.amount), description = this.description.trim();
     this.error.set(''); this.notice.set('');
-    if (!amount) { this.error.set('Ingresá un importe mayor que cero, sin separador de miles y con hasta dos decimales.'); return; }
+    if (!amount) { this.error.set('Ingresá un importe mayor que cero y con hasta dos decimales.'); return; }
     if (!description || [...description].length > 160 || !['ARS','USD','EUR'].includes(this.movementCurrency)) return;
     const note = this.note.trim() || null;
     if (note && [...note].length > 500) { this.error.set('La nota admite hasta 500 caracteres.'); return; }

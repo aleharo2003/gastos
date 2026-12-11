@@ -35,7 +35,7 @@
           <input id="due-pay-date" type="date" name="dueDate" [(ngModel)]="paymentDate" required />
           @if (!item.cuenta_id) {
             <label for="due-pay-amount">Importe en {{ item.moneda }}</label>
-            <input id="due-pay-amount" name="dueAmount" inputmode="decimal" [(ngModel)]="paymentAmount" required />
+            <input id="due-pay-amount" name="dueAmount" inputmode="decimal" appMoneyInput [(ngModel)]="paymentAmount" required />
           }
           @if (item.moneda === 'USD') {
             <app-payment-quote fieldId="due-payment-quote" [disabled]="saving() || uncertain()" (quoteChange)="paymentQuote = $event" />

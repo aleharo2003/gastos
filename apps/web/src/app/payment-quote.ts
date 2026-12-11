@@ -1,5 +1,6 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { MoneyInput } from './money-input';
 import { cents, money, rateUnits } from './money-reference';
 
 export type PaymentQuote = { fuente: 'referencia' | 'ultima_venta' | 'manual'; tasa?: string };
@@ -18,7 +19,7 @@ export function estimatedArs(amount: string, rate: string): string | null {
 
 @Component({
   selector: 'app-payment-quote',
-  imports: [FormsModule],
+  imports: [FormsModule, MoneyInput],
   template: `
     <label [for]="fieldId">Tipo de cambio del pago</label>
     <select [id]="fieldId" [ngModelOptions]="{standalone:true}" [(ngModel)]="source"
@@ -30,7 +31,7 @@ export function estimatedArs(amount: string, rate: string): string | null {
     @if (source === 'manual') {
       <label [for]="fieldId + '-value'">Pesos por USD</label>
       <input [id]="fieldId + '-value'" [ngModelOptions]="{standalone:true}" [(ngModel)]="rate"
-        (ngModelChange)="emit()" inputmode="decimal" maxlength="13" [disabled]="disabled"
+        (ngModelChange)="emit()" inputmode="decimal" appMoneyInput [disabled]="disabled"
         [attr.aria-describedby]="fieldId + '-help'">
       <small [id]="fieldId + '-help'">Ingresá un valor mayor que cero, con hasta cuatro decimales.</small>
     }

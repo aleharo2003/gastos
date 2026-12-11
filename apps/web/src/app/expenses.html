@@ -15,7 +15,7 @@
       <h3 id="quick-expense-title">Carga rápida</h3>
       <label for="quick-expense-amount">Importe en {{ quickCurrency }}</label>
       @let validQuickAmount = !!normalizeAmount(quickAmount);
-      <input class="expense-amount" id="quick-expense-amount" type="text" inputmode="decimal"
+      <input class="expense-amount" id="quick-expense-amount" type="text" inputmode="decimal" appMoneyInput
         #quickAmountControl="ngModel" [(ngModel)]="quickAmount" placeholder="0,00" [disabled]="saving()"
         [attr.aria-invalid]="quickAmountControl.touched && quickAmount.trim() && !validQuickAmount ? 'true' : null"
         [attr.aria-describedby]="quickAmountControl.touched && quickAmount.trim() && !validQuickAmount ? 'quick-amount-error' : null">
@@ -51,14 +51,14 @@
   <form #expenseForm="ngForm" (ngSubmit)="save()">
     @if (editing) { <h4>Editar gasto · {{ accountName(editAccount) }}</h4> }
     <label for="expense-amount">Importe en {{ movementCurrency }}</label>
-    <input class="expense-amount" id="expense-amount" name="amount" inputmode="decimal" [(ngModel)]="amount"
+    <input class="expense-amount" id="expense-amount" name="amount" inputmode="decimal" appMoneyInput [(ngModel)]="amount"
       #amountControl="ngModel" required placeholder="0,00" [disabled]="saving()"
       [attr.aria-invalid]="amountControl.touched && amount.trim() && !normalizeAmount(amount) ? 'true' : null"
       [attr.aria-describedby]="amountControl.touched && amount.trim() && !normalizeAmount(amount) ? 'amount-error' : 'amount-help'">
     @if (amountControl.touched && amount.trim() && !normalizeAmount(amount)) {
-      <small id="amount-error" class="error">Ingresá un importe mayor que cero, sin separador de miles y con hasta dos decimales.</small>
+      <small id="amount-error" class="error">Ingresá un importe mayor que cero y con hasta dos decimales.</small>
     } @else {
-      <small id="amount-help">Sin separador de miles. Podés usar coma o punto para los decimales.</small>
+      <small id="amount-help">Usá coma para los decimales. Ejemplo 1.250,50.</small>
     }
     @if (!editing && recentExpenses().length) {
       <fieldset class="recent-expenses">

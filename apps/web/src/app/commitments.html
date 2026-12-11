@@ -55,8 +55,8 @@
             <p id="debt-index-help">Usá el mismo nombre que en «Índices de ajuste». Piggo calcula la próxima cuota a partir de la última que pagaste.</p>
           }
         }
-        <label for="debt-amount">{{ !indefinite && indexed ? 'Importe de la última cuota' : !indefinite && loanSystem ? 'Capital del préstamo' : 'Importe de cada cuota / estimado inicial' }}</label><input id="debt-amount" name="debtAmount" inputmode="decimal" [(ngModel)]="amount" required placeholder="250,00" [disabled]="saving()">
-        <small>Sin separador de miles; hasta dos decimales.</small>
+        <label for="debt-amount">{{ !indefinite && indexed ? 'Importe de la última cuota' : !indefinite && loanSystem ? 'Capital del préstamo' : 'Importe de cada cuota / estimado inicial' }}</label><input id="debt-amount" name="debtAmount" inputmode="decimal" appMoneyInput [(ngModel)]="amount" required placeholder="250,00" [disabled]="saving()">
+        <small>Usá hasta dos decimales. Ejemplo 1.250,50.</small>
         @if(indefinite){<label class="checkbox"><input type="checkbox" name="variable" [(ngModel)]="variable" [disabled]="saving()"> El importe cambia cada mes (luz, agua, tarjeta)</label><p>Para variables, el importe inicial será un estimado que deberás confirmar.</p>}
         @if(!indefinite){<label for="debt-count">Cantidad total de cuotas</label><input id="debt-count" name="debtCount" type="number" min="1" max="600" step="1" [(ngModel)]="count" required [disabled]="saving()">}
         <label for="debt-first">Primer vencimiento</label><input id="debt-first" name="debtFirst" type="date" [attr.min]="indefinite ? localMonth + '-01' : null" [(ngModel)]="first" required [disabled]="saving()">
@@ -229,7 +229,7 @@
         @if (!hidden()) {
           <form (ngSubmit)="saveAmountCorrection()">
             <label for="corrected-quota-amount">Nuevo importe de la cuota {{ item.numero }} en {{ debt.moneda }}</label>
-            <input id="corrected-quota-amount" name="correctedAmount" inputmode="decimal"
+            <input id="corrected-quota-amount" name="correctedAmount" inputmode="decimal" appMoneyInput
               [(ngModel)]="correctedAmount" [disabled]="saving()" required>
             @if (item.pagado !== '0.00') {
               <small>Ya pagaste {{ debt.moneda }} {{ showAmount(item.pagado) }}. Ese pago se conserva.</small>
@@ -261,7 +261,7 @@
           }
           @if (!paymentAccounts().length) { <p>Necesitás una cuenta que opere en {{ debt.moneda }}.</p> }
           <label for="payment-date">Fecha de pago</label><input id="payment-date" name="paymentDate" type="date" [(ngModel)]="payDate" (ngModelChange)="payDirty=true" required [disabled]="paying()">
-          <label for="payment-amount">Importe pagado en {{ debt.moneda }}</label><input id="payment-amount" name="paymentAmount" inputmode="decimal" [(ngModel)]="payAmount" (ngModelChange)="payDirty=true" required [disabled]="paying()">
+          <label for="payment-amount">Importe pagado en {{ debt.moneda }}</label><input id="payment-amount" name="paymentAmount" inputmode="decimal" appMoneyInput [(ngModel)]="payAmount" (ngModelChange)="payDirty=true" required [disabled]="paying()">
           @if (payAmount !== installment.pendiente) {
             <button type="button" class="secondary" (click)="payAmount = installment.pendiente; payDirty = true"
               [disabled]="paying() || saving() || detailLoading()">Usar saldo pendiente</button>
@@ -328,7 +328,7 @@
             <p>Vence {{ q.vencimiento.split('-').reverse().join('/') }} · Monto estimado · Sin confirmar</p>
           }
           <label [for]="'estimate-'+q.id">Importe a confirmar en {{ q.moneda }}</label>
-          <input [id]="'estimate-'+q.id" [name]="'amount-'+q.id" inputmode="decimal" [(ngModel)]="draftValues[q.id].amount" (ngModelChange)="draftDirty=true" [disabled]="saving()||paying()||!draftValues[q.id].selected" [required]="!draftMonth()">
+          <input [id]="'estimate-'+q.id" [name]="'amount-'+q.id" inputmode="decimal" appMoneyInput [(ngModel)]="draftValues[q.id].amount" (ngModelChange)="draftDirty=true" [disabled]="saving()||paying()||!draftValues[q.id].selected" [required]="!draftMonth()">
         </li>}</ul>
         <button type="submit" [disabled]="saving()||paying()||draftLoading()||!selectedDraftCount">{{ draftMonth() ? 'Guardar importes' : 'Confirmar cuotas seleccionadas' }}</button>
       </form>

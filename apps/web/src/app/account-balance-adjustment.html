@@ -12,7 +12,7 @@
     @if (current() !== null) {
       <p>Saldo registrado <strong>{{ currency() }} {{ amount(current()!) }}</strong></p>
       <label>Saldo corregido en {{ currency() }}
-        <input type="text" name="correctedBalance" inputmode="decimal" maxlength="16"
+        <input type="text" name="correctedBalance" inputmode="decimal" appMoneyInput
           [ngModel]="target()" (ngModelChange)="target.set($event)" [disabled]="saving() || !!pending()"
           placeholder="Por ejemplo, 45000,00" required>
       </label>

@@ -1,5 +1,6 @@
 import { Component, DestroyRef, EventEmitter, inject, Input, OnChanges, Output, signal, SimpleChanges } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { MoneyInput } from './money-input';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AuthSession } from './auth-session';
 import { accountCurrency, type AccountOption } from './account-currency';
@@ -11,7 +12,7 @@ type Payload={id:string;fecha:string;descripcion:string;moneda:string;importe:st
 type Income=Payload & {espacio_id:string;cuenta_id:string; cuenta_nombre?: string };
 type Page={items:Income[];next_offset:number|null};
 type Balance={totales:{moneda:string;ingresos:string;gastos:string;saldo:string;transferencias_entrada?:string;transferencias_salida?:string}[]};
-@Component({selector:'app-incomes',imports:[FormsModule],templateUrl:'./incomes.html',styleUrl:'./incomes.css'})
+@Component({selector:'app-incomes',imports: [FormsModule, MoneyInput],templateUrl:'./incomes.html',styleUrl:'./incomes.css'})
 export class Incomes implements OnChanges {
   @Input({required:true}) space='';
   @Input({required:true}) account: AccountOption = {id:'',nombre:''};

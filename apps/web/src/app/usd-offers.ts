@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, EventEmitter, Input, Output, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { MoneyInput } from './money-input';
 import { AnomalyCancelled, confirmAnomaly } from './confirm-anomaly';
 import { AuthSession } from './auth-session';
 import { type AccountOption, compatibleAccounts } from './account-currency';
@@ -12,7 +13,7 @@ type Offer = { id: string; ronda: string; contraparte: string; fecha: string; ta
   referencia: string | null; fecha_referencia: string | null; estado: 'vigente' | 'aceptada' | 'rechazada' };
 
 @Component({
-  selector: 'app-usd-offers', imports: [FormsModule], templateUrl: './usd-offers.html',
+  selector: 'app-usd-offers', imports: [FormsModule, MoneyInput], templateUrl: './usd-offers.html',
   styles: [`details { margin-block:1rem; } form { display:grid; gap:.625rem; max-width:28rem; }
     button { justify-self:start; } li { margin-block:.75rem; }`],
 })

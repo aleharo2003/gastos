@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, inject, input, OnInit, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { MoneyInput } from './money-input';
 import { AuthSession } from './auth-session';
 import { installmentLocalDate } from './installment-date';
 import { cents, money } from './money-reference';
@@ -26,7 +27,7 @@ function targetCents(value: string): bigint | null {
 
 @Component({
   selector: 'app-account-balance-adjustment',
-  imports: [FormsModule],
+  imports: [FormsModule, MoneyInput],
   templateUrl: './account-balance-adjustment.html',
   styleUrl: './account-balance-adjustment.css',
 })
