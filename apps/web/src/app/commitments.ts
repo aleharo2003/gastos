@@ -8,12 +8,14 @@ import { watchInstallmentDay } from './installment-date';
 import { accountCurrency, compatibleAccounts, type AccountOption } from './account-currency';
 import { estimatedArs, manualPaymentRateError, PaymentQuoteEditor, type PaymentQuote } from './payment-quote';
 import { UsdReference } from './usd-reference';
+import { UsdReferenceEditor } from './usd-reference-editor';
 import { AuthSession } from './auth-session';
 import { installmentLocalDate as today, prepareInstallmentPayment, submitInstallmentPayment, type InstallmentPayment, type Payment } from './installment-payment';
 import { Receipts } from './receipts';
 import { normalizeAmount,showAmount } from './expenses';
-import { cents,money } from './money-reference';
+import { cents, money, rateUnits, reference } from './money-reference';
 export type { Payment } from './installment-payment';
+const debtRateFormat = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 4 });
 type LoanSystem = 'frances' | 'aleman';
 export type Commitment={sistema_amortizacion?:LoanSystem;tna?:string;indice_ajuste?:string;cuotas_no_aplican?:number;variable?:boolean;pausado?:boolean;version?:number;id:string;espacio_id:string;cuenta_id:string;nombre:string;moneda:string;importe:string;categoria:string|null;
   primer_vencimiento:string;total_cuotas:number|null;cuotas_pagadas:number;total:string;pagado:string;pendiente:string;proximo_vencimiento:string|null};
@@ -26,10 +28,14 @@ type MonthlyAccountPayment = { moneda: string; cuenta_id: string | null; cuenta:
 export type MonthlyPage={mes:string;items:MonthlyItem[];totales:MonthlyTotal[];pagos_por_cuenta?:MonthlyAccountPayment[];next_offset:number|null};
 type Create={sistema_amortizacion?:LoanSystem;tna?:string;indice_ajuste?:string;variable:boolean;id:string;cuenta_id:string;nombre:string;moneda:string;importe:string;categoria:string|null;primer_vencimiento:string;total_cuotas:number|null};
 export type InstallmentReminder = { month: string } & ({ action: 'importe' | 'ajuste' } | { action: 'pago'; quota: string });
-@Component({selector:'app-commitments',imports: [FormsModule, PaymentQuoteEditor,Receipts,AdjustmentIndices,CommitmentPaymentTrend, MoneyInput],templateUrl:'./commitments.html',styleUrl:'./commitments.css'})
+@Component({selector:'app-commitments',imports:[FormsModule,MoneyInput, PaymentQuoteEditor,Receipts,AdjustmentIndices,CommitmentPaymentTrend,UsdReferenceEditor],templateUrl:'./commitments.html',styleUrl:'./commitments.css'})
 export class Commitments implements OnChanges{
   @Input({required:true}) space='';
   @Input() active = true;
+  @Input() referenceRate = '';
+  @Input() referenceDate = '';
+  readonly referenceLoading = signal(false);
+  readonly referenceError = signal(false);
   @Input() reminder: InstallmentReminder | null = null;
   protected readonly indicesOpen = signal(false);
   @Input() accounts: AccountOption[] = [];
@@ -106,6 +112,8 @@ export class Commitments implements OnChanges{
   }
   ngOnChanges(changes:SimpleChanges){if(changes['space']){
     this.localMonth = today().slice(0, 7);
+    this.referenceLoading.set(false);
+    this.referenceError.set(false);
     this.draftMonth.set(this.reminder?.action === 'importe' ? this.reminder.month : '');
     this.draftVersion++;this.drafts.set([]);this.draftCount.set(0);this.draftsChanged.emit(0);this.draftNext.set(null);this.draftOffset=0;this.draftValues={};this.draftDirty=false;this.draftLoading.set(false);this.draftError.set('');
     this.context++;this.detailVersion++;this.historyVersion++;this.monthVersion++;this.monthLoading.set(false);this.monthItems.set([]);this.monthTotals.set([]);this.monthAccountPayments.set([]);this.monthNext.set(null);this.appliedMonth.set('');this.monthError.set('');this.month=this.reminder?.month ?? this.localMonth;this.loading.set(false);this.saving.set(false);this.paying.set(false);
@@ -116,7 +124,10 @@ export class Commitments implements OnChanges{
     this.receiptPayment.set(null);this.lastPayment.set(null);this.clear();this.payAmount='';this.payPending=undefined;this.payDirty=false;void this.load();void this.loadMonth();void this.loadDrafts();
     if (this.reminder?.action === 'importe') this.reviewDrafts();
     if (this.reminder?.action === 'pago') void this.openReminderPayment(this.reminder.quota);
-  }else if(changes['active']&&this.active)this.dayWatch.check();}
+  } else if (changes['active'] && this.active) {
+    this.dayWatch.check();
+    if (!this.hidden()) void this.refreshDebtQuote();
+  }}
   private get path(){return `/api/spaces/${encodeURIComponent(this.space)}`;}
   total(){if(this.indefinite||this.indexed||this.loanSystem)return null;const amount=normalizeAmount(this.amount);return amount&&Number.isInteger(this.count)&&this.count>=1&&this.count<=600?money(cents(amount)*BigInt(this.count)):null;}
   accountName(id:string){return this.accounts.find(row=>row.id===id)?.nombre??id;}
@@ -367,6 +378,37 @@ export class Commitments implements OnChanges{
 
   monthAmount(currency: string, value: string): string {
     return this.hidden() ? '••••' : currency + ' ' + showAmount(value);
+  }
+
+  debtQuoteLabel(): string {
+    const rate = rateUnits(this.referenceRate);
+    return rate === null ? '' : debtRateFormat.format(Number(rate) / 10_000);
+  }
+
+  isPreviousDebtQuote(): boolean {
+    return !!this.referenceDate && this.referenceDate < today();
+  }
+
+  usdDebtEquivalent(currency: string, amount: string): string | null {
+    if (currency !== 'ARS' || this.hidden() || !this.referenceRate) return null;
+    const rate = rateUnits(this.referenceRate);
+    if (rate === null) return null;
+    const usd = reference([{ moneda: 'ARS', mes: amount }], 'mes', 'USD', rate);
+    return usd === null ? null : money(usd);
+  }
+
+  async refreshDebtQuote(): Promise<void> {
+    if (this.referenceLoading()) return;
+    const context = this.context;
+    this.referenceError.set(false);
+    this.referenceLoading.set(true);
+    try {
+      await this.usdReference.refresh(this.space);
+    } catch {
+      if (this.alive && context === this.context) this.referenceError.set(true);
+    } finally {
+      if (this.alive && context === this.context) this.referenceLoading.set(false);
+    }
   }
 
   categoryLabel(key?: string | null): string {

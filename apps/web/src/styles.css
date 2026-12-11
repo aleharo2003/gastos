@@ -77,3 +77,26 @@ input, select { font-size: 16px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+app-commitments .debt-quote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: .5rem 1rem;
+  margin-block-end: .75rem;
+  padding: .75rem 1rem;
+  background: var(--g-surface);
+  border: 1px solid var(--g-border);
+  border-radius: var(--piggo-radius-control);
+}
+app-commitments .debt-quote p { margin: .2rem 0; }
+app-commitments .debt-quote button { width: auto; margin: 0 0 0 auto; }
+app-commitments .debt-quote app-usd-reference-editor { flex-basis: 100%; }
+app-commitments .debt-equivalent {
+  display: block;
+  margin-block-start: .2rem;
+  color: var(--g-muted);
+  font-size: .8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
