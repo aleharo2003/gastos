@@ -43,6 +43,11 @@ complementa la descarga CSV desde Piggo.
    habilita el horario. Un fallo al enviar el aviso queda registrado
    como un job fallido en GitHub Actions.
 
+El modo manual por defecto, `check`, verifica la clave Fernet, la conexión
+TLS, el rol, el alcance del espacio y el acceso a las tablas. No lee filas
+de movimientos, genera copias, aplica retención ni manda el correo de alerta.
+Puede usarse con la programación todavía deshabilitada.
+
 En la ejecución manual, elegí `verify` para generar la copia cifrada y
 ensayar su restauración dentro del runner. Ese modo no publica un archivo, no aplica
 retención y deja el resultado en el resumen de Actions. Usá `publish`
