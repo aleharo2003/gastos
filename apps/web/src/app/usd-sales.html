@@ -12,14 +12,16 @@
       <option value="compra">Comprar dólares</option>
     </select>
     <label for="sale-source">{{ operation === 'compra' ? 'Cuenta de la que salieron los pesos' : 'Cuenta de la que salieron los USD' }}</label>
-    <select id="sale-source" name="source" [(ngModel)]="source" required [disabled]="saving()">
+    <select id="sale-source" name="source" [ngModel]="source" (ngModelChange)="selectSource($event)" required [disabled]="saving()">
       <option value="">Elegí la cuenta de origen</option>
       @for (a of sources; track a.id) { <option [value]="a.id">{{ a.nombre }}</option> }
     </select>
     <label for="sale-destination">{{ operation === 'compra' ? 'Cuenta que recibió los USD' : 'Cuenta que recibió los pesos' }}</label>
     <select id="sale-destination" name="destination" [(ngModel)]="destination" required [disabled]="saving()">
       <option value="">Elegí la cuenta de destino</option>
-      @for (a of destinations; track a.id) { <option [value]="a.id">{{ a.nombre }}</option> }
+      @for (a of destinations; track a.id) {
+        <option [value]="a.id">{{ a.nombre }}{{ a.id === source ? ' (misma cuenta)' : '' }}</option>
+      }
     </select>
     <label for="sale-date">Fecha</label>
     <input id="sale-date" name="date" type="date" [max]="today()" [(ngModel)]="date" required [disabled]="saving()">

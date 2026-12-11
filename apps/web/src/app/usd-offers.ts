@@ -3,7 +3,7 @@ import { Component, EventEmitter, Input, Output, computed, inject, signal } from
 import { FormsModule } from '@angular/forms';
 import { AnomalyCancelled, confirmAnomaly } from './confirm-anomaly';
 import { AuthSession } from './auth-session';
-import { type AccountOption, compatibleAccounts } from './account-currency';
+import { type AccountOption, exchangeDestinations, exchangeSources } from './account-currency';
 import { normalizeAmount } from './expenses';
 import { installmentLocalDate } from './installment-date';
 import { rateUnits } from './money-reference';
@@ -58,8 +58,13 @@ export class UsdOffers {
   private readonly auth = inject(AuthSession);
 
   private get path() { return `/api/spaces/${encodeURIComponent(this.space)}/usd-offers`; }
-  get sources() { return compatibleAccounts(this.accounts, 'USD'); }
-  get destinations() { return compatibleAccounts(this.accounts, 'ARS').filter(c => c.id !== this.source); }
+  get sources() { return exchangeSources(this.accounts, 'USD'); }
+  get destinations() { return exchangeDestinations(this.accounts, this.source, 'USD'); }
+
+  selectSource(id: string): void {
+    this.source = id;
+    if (!this.destinations.some(account => account.id === this.destination)) this.destination = '';
+  }
 
   private async list(more: boolean): Promise<void> {
     const offset = more ? this.offset() : 0;

@@ -11,6 +11,7 @@ from app.db.base import Base
 class VentaUsd(Base):
     __tablename__ = 'ventas_usd'
     __table_args__ = (
+        CheckConstraint('usd>0 AND usd<1000000000000 AND ars>0 AND ars<1000000000000', name='ck_ventas_montos'),
         CheckConstraint("tipo IN ('venta','compra')", name='ck_ventas_usd_tipo'),
         UniqueConstraint('espacio_id','id', name='uq_ventas_usd_espacio_id'),
         ForeignKeyConstraint(['espacio_id','origen_id'], ['public.cuentas.espacio_id','public.cuentas.id'], name='fk_ventas_usd_origen_cuentas'),

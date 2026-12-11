@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { UsdOffers } from './usd-offers';
 import { AnomalyCancelled, confirmAnomaly } from './confirm-anomaly';
 import { AuthSession } from './auth-session';
-import { type AccountOption, compatibleAccounts } from './account-currency';
+import { type AccountOption, exchangeDestinations, exchangeSources } from './account-currency';
 import { normalizeAmount, showAmount } from './expenses';
 import { cents } from './money-reference';
 import { installmentLocalDate } from './installment-date';
@@ -64,8 +64,13 @@ export class UsdSales implements OnChanges {
   constructor() { inject(DestroyRef).onDestroy(() => { this.alive = false; }); }
 
   protected get path() { return `/api/spaces/${encodeURIComponent(this.space)}/usd-sales`; }
-  get sources() { return compatibleAccounts(this.accounts, this.operation === 'compra' ? 'ARS' : 'USD'); }
-  get destinations() { return compatibleAccounts(this.accounts, this.operation === 'compra' ? 'USD' : 'ARS').filter(c => c.id !== this.source); }
+  get sources() { return exchangeSources(this.accounts, this.operation === 'compra' ? 'ARS' : 'USD'); }
+  get destinations() { return exchangeDestinations(this.accounts, this.source, this.operation === 'compra' ? 'ARS' : 'USD'); }
+
+  selectSource(id: string): void {
+    this.source = id;
+    if (!this.destinations.some(account => account.id === this.destination)) this.destination = '';
+  }
   get calculatedRate(): string | null {
     const dollars = normalizeAmount(this.dollars);
     const pesos = normalizeAmount(this.pesos);
@@ -159,7 +164,9 @@ export class UsdSales implements OnChanges {
       if (!this.alive) return;
       this.pending = undefined;
       this.dollars = ''; this.pesos = ''; this.counterparty = '';
-      this.notice.set(payload.tipo === 'compra' ? 'Compra registrada. Se actualizaron ambas cuentas.' : 'Venta registrada. Se actualizaron ambas cuentas.');
+      const operation = payload.tipo === 'compra' ? 'Compra' : 'Venta';
+      const balances = payload.origen_id === payload.destino_id ? 'Se actualizaron los saldos de la cuenta.' : 'Se actualizaron ambas cuentas.';
+      this.notice.set(`${operation} registrada. ${balances}`);
       this.changed.emit();
       this.refreshAnalysis();
       await this.load();
