@@ -17,6 +17,7 @@ export class ExpenseTrend implements OnChanges {
   @Input({ required: true }) space = '';
   @Input() account = '';
   @Input() revision = 0;
+  @Input() showStatistics = false;
   readonly openExpenses = output<{ desde: string; hasta: string; categoria: string; moneda: string }>();
   readonly data = signal<Trend | null>(null);
   readonly failed = signal(false);
@@ -65,6 +66,22 @@ export class ExpenseTrend implements OnChanges {
       }),
     }));
   });
+  readonly statistics = computed(() => {
+    const rows = this.chart();
+    const total = rows.reduce((sum, row) => sum + row.amount, 0n);
+    if (!total || !rows.length) return null;
+    const count = BigInt(rows.length);
+    const peak = rows.reduce((highest, row) => row.amount >= highest.amount ? row : highest);
+    return { total, average: (total + count / 2n) / count, peak };
+  });
+  private readonly monthFormatter = new Intl.DateTimeFormat('es-AR', {
+    month: 'long', year: 'numeric', timeZone: 'UTC',
+  });
+
+  monthName(month: string): string {
+    return this.monthFormatter.format(new Date(month + '-01T00:00:00Z'));
+  }
+
   private version = 0;
   private readonly auth = inject(AuthSession);
 

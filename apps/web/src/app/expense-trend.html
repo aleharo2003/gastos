@@ -31,6 +31,18 @@
 }
 @if (loading()) { <p role="status">{{ data() ? 'Actualizando evolución mensual…' : 'Cargando evolución mensual…' }}</p> }
 @if (data()) {
+  @if (showStatistics) {
+    @if (statistics(); as stats) {
+      <dl class="trend-statistics" aria-label="Resumen del período seleccionado">
+        <div><dt>Total del período</dt><dd>{{ currency() }} {{ money(stats.total) }}</dd></div>
+        <div><dt>Promedio mensual</dt><dd>{{ currency() }} {{ money(stats.average) }}</dd></div>
+        <div><dt>Mes de mayor gasto</dt><dd>{{ currency() }} {{ money(stats.peak.amount) }}</dd>
+          <dd class="peak-month">{{ monthName(stats.peak.month) }}</dd></div>
+      </dl>
+    } @else {
+      <p>No hay gastos para los filtros elegidos.</p>
+    }
+  }
   <ul class="trend-chart" aria-label="Gasto por mes">
     @for (row of chart(); track row.month) {
       <li>

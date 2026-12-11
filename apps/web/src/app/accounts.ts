@@ -2,6 +2,7 @@ import { CategoryCatalog } from './category-catalog';
 import { CategorySettings } from './category-settings';
 import { SpaceExport } from './space-export';
 import { ExpenseImport } from './expense-import';
+import { ExpenseTrend } from './expense-trend';
 import { TodayCategoryReport } from './today-category-report';
 import { Movements } from './movements';
 import { DueOverview } from './due-overview';
@@ -40,7 +41,7 @@ type AccountBalance = { totales: BalanceAmount[] };
 type AccountBalances = AccountBalance & { saldos_por_cuenta: (BalanceAmount & { cuenta_id: string })[] };
 
 @Component({
-  selector: 'app-accounts', imports: [FormsModule, CategorySettings, SpaceExport, ExpenseImport, TodayCategoryReport, Movements, Expenses, Planning, Incomes, Transfers, SavingsGoals, SavingsSummary, Commitments, DueOverview, ReminderPreferences, BudgetAlerts, UsdSales, UsdHolding],
+  selector: 'app-accounts', imports: [FormsModule, CategorySettings, SpaceExport, ExpenseImport, TodayCategoryReport, ExpenseTrend, Movements, Expenses, Planning, Incomes, Transfers, SavingsGoals, SavingsSummary, Commitments, DueOverview, ReminderPreferences, BudgetAlerts, UsdSales, UsdHolding],
   providers: [UsdReference],
   templateUrl: './accounts.html', styleUrl: './accounts.css',
 })
@@ -72,7 +73,7 @@ export class Accounts implements OnInit {
   readonly createError = signal('');
   readonly notice = signal('');
   readonly next = signal<number | null>(null);
-  readonly tab = signal<'today' | 'expenses' | 'incomes' | 'movements' | 'accounts' | 'plan' | 'savings' | 'debts' | 'reminders' | 'usd'>(
+  readonly tab = signal<'today' | 'expenses' | 'incomes' | 'movements' | 'accounts' | 'plan' | 'savings' | 'debts' | 'reminders' | 'usd' | 'statistics'>(
     inject(DOCUMENT).defaultView?.matchMedia?.('(max-width: 767px)').matches ? 'expenses' : 'today',
   );
   readonly sectionMenuOpen = signal(false);

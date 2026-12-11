@@ -17,6 +17,10 @@ describe('Navegación del espacio', () => {
             { id: 'one-notice', periodo: 'semanal', desde: '2026-11-23', categoria: '', moneda: 'ARS', exceso: '25.00' },
           ] : [] };
         }
+        if (path.endsWith('/expense-trend')) return {
+          meses: ['2026-11'],
+          items: [{ mes: '2026-11', moneda: 'ARS', categoria: 'ocio', total: '125.00' }],
+        };
         return withCategoryAlerts && path.endsWith('/spending-plan') ? ({
         version: 1, datos: { limites: { diario: null, semanal: null }, conceptos: [],
           limites_categoria: ['alimentos', 'ocio', 'salud'].map(categoria => ({ categoria, moneda: 'ARS', importe: '100.00' })) },
@@ -55,6 +59,34 @@ describe('Navegación del espacio', () => {
     expenses.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     fixture.detectChanges();
     expect(nav.classList.contains('is-open')).toBe(false);
+  });
+  it('abre Estadísticas, respeta la privacidad y lleva al detalle del mes', async () => {
+    const { fixture, component } = await setup(true);
+    component.amountsHidden.set(false);
+    const nav: HTMLElement = fixture.nativeElement.querySelector('#workspace-sections');
+    const statistics = [...nav.querySelectorAll('button')].find(button => button.textContent === 'Estadísticas')!;
+    statistics.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(statistics.getAttribute('aria-current')).toBe('page');
+    expect(fixture.nativeElement.querySelector('.trend-statistics')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('app-today-category-report .category-row')).not.toBeNull();
+
+    component.amountsHidden.set(true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-expense-trend')).toBeNull();
+    expect(fixture.nativeElement.querySelector('app-today-category-report')).toBeNull();
+
+    component.amountsHidden.set(false);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('.trend-chart button').click();
+    expect(component.tab()).toBe('movements');
+    expect(component.movementReport()).toEqual({
+      desde: '2026-11-01', hasta: '2026-11-30', categoria: '', moneda: 'ARS',
+    });
   });
   it('abre Hoy y muestra el resumen mensual cuando no hay pendientes', async () => {
     const {fixture,component}=await setup();

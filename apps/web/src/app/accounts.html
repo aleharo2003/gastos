@@ -11,6 +11,7 @@
     <button type="button" (click)="openIncome(); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'incomes' ? 'page' : null">Ingresos</button>
     <button type="button" (click)="openAccountHistory(); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'movements' ? 'page' : null">Movimientos</button>
     <button type="button" (click)="tab.set('accounts'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'accounts' ? 'page' : null">Cuentas</button>
+    <button type="button" (click)="tab.set('statistics'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'statistics' ? 'page' : null">Estadísticas</button>
     <button type="button" (click)="tab.set('plan'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'plan' ? 'page' : null">Presupuesto</button>
     <button type="button" (click)="tab.set('savings'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'savings' ? 'page' : null">Ahorros</button>
     <button type="button" (click)="tab.set('debts'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'debts' ? 'page' : null">Deudas</button>
@@ -69,6 +70,20 @@
 @if (tab() === 'today' && !amountsHidden()) {
   <app-today-category-report class="workspace-panel expenses-panel"
     [space]="space" [revision]="planRevision()" (openCategory)="openCategoryHistory($event)" />
+}
+@if (tab() === 'statistics') {
+  <h3 class="statistics-title">Estadísticas</h3>
+  @if (amountsHidden()) {
+    <p>Importes ocultos. Podés mostrarlos desde Gastos.</p>
+  } @else {
+    <section class="workspace-panel statistics-panel" aria-labelledby="statistics-trend-title">
+      <h3 id="statistics-trend-title">Evolución mensual de gastos</h3>
+      <app-expense-trend [space]="space" [revision]="planRevision()" [showStatistics]="true"
+        (openExpenses)="openCategoryHistory($event)" />
+    </section>
+    <app-today-category-report class="workspace-panel expenses-panel"
+      [space]="space" [revision]="planRevision()" (openCategory)="openCategoryHistory($event)" />
+  }
 }
 <app-reminder-preferences class="workspace-panel reminders-panel" [space]="space"
   [active]="tab() === 'reminders'" [hidden]="tab() !== 'reminders'" (changed)="planRevision.update(incrementPlan)" />
