@@ -23,8 +23,8 @@
         <select id="goal-currency" name="goalCurrency" [ngModel]="movementCurrency" (ngModelChange)="currency = $event" [disabled]="saving() || !!fixedCurrency"><option>ARS</option><option>USD</option><option>EUR</option></select>
       }
       <label for="goal-target">Cuánto querés juntar {{ editing?'('+editing.moneda+')':'' }}</label>
-      <input id="goal-target" name="goalTarget" [(ngModel)]="target" inputmode="decimal" required placeholder="100000,00" [disabled]="saving()">
-      <small>Sin separador de miles; coma o punto para los decimales.</small>
+      <input id="goal-target" name="goalTarget" [(ngModel)]="target" inputmode="decimal" appMoneyInput required placeholder="100000,00" [disabled]="saving()">
+      <small>Usá coma para los decimales. Ejemplo 1.250,50.</small>
       <label for="goal-deadline">Fecha objetivo (opcional)</label>
       <input id="goal-deadline" name="goalDeadline" type="date" [(ngModel)]="deadline" [disabled]="saving()">
       @if(editing){<label class="check"><input name="goalArchived" type="checkbox" [(ngModel)]="archived" [disabled]="saving()">Archivar esta meta</label><small>Archivar la quita de la lista activa y libera la cuenta para otra meta. El dinero sigue en la cuenta.</small>}

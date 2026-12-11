@@ -2,6 +2,7 @@ import { Component,DestroyRef,EventEmitter,inject,Input,OnChanges,Output,signal,
 import { AdjustmentIndices } from './adjustment-indices';
 import { CommitmentPaymentTrend } from './commitment-payment-trend';
 import { FormsModule } from '@angular/forms';
+import { MoneyInput } from './money-input';
 import { HttpErrorResponse } from '@angular/common/http';
 import { watchInstallmentDay } from './installment-date';
 import { accountCurrency, compatibleAccounts, type AccountOption } from './account-currency';
@@ -27,7 +28,7 @@ type MonthlyAccountPayment = { moneda: string; cuenta_id: string | null; cuenta:
 export type MonthlyPage={mes:string;items:MonthlyItem[];totales:MonthlyTotal[];pagos_por_cuenta?:MonthlyAccountPayment[];next_offset:number|null};
 type Create={sistema_amortizacion?:LoanSystem;tna?:string;indice_ajuste?:string;variable:boolean;id:string;cuenta_id:string;nombre:string;moneda:string;importe:string;categoria:string|null;primer_vencimiento:string;total_cuotas:number|null};
 export type InstallmentReminder = { month: string } & ({ action: 'importe' | 'ajuste' } | { action: 'pago'; quota: string });
-@Component({selector:'app-commitments',imports:[FormsModule, PaymentQuoteEditor,Receipts,AdjustmentIndices,CommitmentPaymentTrend,UsdReferenceEditor],templateUrl:'./commitments.html',styleUrl:'./commitments.css'})
+@Component({selector:'app-commitments',imports:[FormsModule,MoneyInput, PaymentQuoteEditor,Receipts,AdjustmentIndices,CommitmentPaymentTrend,UsdReferenceEditor],templateUrl:'./commitments.html',styleUrl:'./commitments.css'})
 export class Commitments implements OnChanges{
   @Input({required:true}) space='';
   @Input() active = true;

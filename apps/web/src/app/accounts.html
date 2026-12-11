@@ -158,8 +158,8 @@
         </div>
         <div>
           <label for="account-opening">{{ accountType === 'inversion' ? 'Capital inicial' : 'Saldo inicial' }}</label>
-          <input id="account-opening" name="openingBalance" [(ngModel)]="openingBalance" inputmode="decimal"
-            placeholder="0,00" maxlength="16" [required]="accountType === 'inversion'" [disabled]="saving()">
+          <input id="account-opening" name="openingBalance" [(ngModel)]="openingBalance" inputmode="decimal" appMoneyInput
+            placeholder="0,00" [required]="accountType === 'inversion'" [disabled]="saving()">
         </div>
         @if (accountType === 'tarjeta_credito') {
           <div>

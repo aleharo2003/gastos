@@ -12,7 +12,7 @@
     <label for="offer-name">Quién ofrece</label>
     <input id="offer-name" name="name" [(ngModel)]="counterparty" required maxlength="160" [disabled]="busy()">
     <label for="offer-price">Pesos por 1 USD</label>
-    <input id="offer-price" name="rate" [(ngModel)]="rate" inputmode="decimal" required [disabled]="busy()">
+    <input id="offer-price" name="rate" [(ngModel)]="rate" inputmode="decimal" appMoneyInput required [disabled]="busy()">
     <button type="submit" [disabled]="offerForm.invalid || busy()">Guardar oferta</button>
   </form>
   <h4>Ofertas registradas</h4>
@@ -44,7 +44,7 @@
       }
       </select>
       <label for="offer-usd">USD vendidos a {{ offer.tasa }} ARS por USD</label>
-      <input id="offer-usd" name="usd" [(ngModel)]="usd" inputmode="decimal" required [disabled]="busy()">
+      <input id="offer-usd" name="usd" [(ngModel)]="usd" inputmode="decimal" appMoneyInput required [disabled]="busy()">
       <label for="offer-date">Fecha de la venta</label>
       <input id="offer-date" name="date" [(ngModel)]="date" type="date" required [disabled]="busy()">
       @if (betterOffer(); as better) {

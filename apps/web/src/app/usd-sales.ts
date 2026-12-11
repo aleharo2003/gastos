@@ -1,5 +1,6 @@
 import { Component, DestroyRef, EventEmitter, Input, OnChanges, Output, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { MoneyInput } from './money-input';
 import { UsdOffers } from './usd-offers';
 import { AnomalyCancelled, confirmAnomaly } from './confirm-anomaly';
 import { AuthSession } from './auth-session';
@@ -26,7 +27,7 @@ type Analysis = {
 type SalePage = { items: Sale[]; next_offset: number | null };
 
 @Component({
-  selector: 'app-usd-sales', imports: [FormsModule, UsdOffers],
+  selector: 'app-usd-sales', imports: [FormsModule, UsdOffers, MoneyInput],
   templateUrl: './usd-sales.html',
   styles: [`form { display:grid; gap:.625rem; max-width:28rem; }
     button { justify-self:start; } ul { padding-inline-start:1.25rem; } li { margin-block:.75rem; }`],

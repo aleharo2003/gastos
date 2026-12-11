@@ -75,7 +75,7 @@ describe('Deudas fijas',()=>{
     f.detectChanges();
     await f.whenStable();
     expect(c.appliedMonth()).toBe('2026-11');
-    expect(f.nativeElement.querySelector('#payment-amount').value).toBe('100.00');
+    expect(f.nativeElement.querySelector('#payment-amount').value).toBe('100,00');
     expect(request.mock.calls.every(([method]) => method === 'GET')).toBe(true);
   });
   it('muestra saldos globales y actualiza el detalle fuera de la página visible', async () => {

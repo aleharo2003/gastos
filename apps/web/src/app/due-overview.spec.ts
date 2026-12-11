@@ -97,7 +97,7 @@ describe('Pagos desde Hoy', () => {
     fixture.nativeElement.querySelector('li button').click();
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(fixture.nativeElement.querySelector('#due-pay-amount').value).toBe('100.00');
+    expect(fixture.nativeElement.querySelector('#due-pay-amount').value).toBe('100,00');
     component.paymentAmount = '25,50';
     request.mockResolvedValueOnce({ id: 'payment' }).mockResolvedValueOnce(overview('74.50'));
     await component.pay();

@@ -1,6 +1,7 @@
 import { Component, computed, DestroyRef, ElementRef, EventEmitter, Injector, Input, OnChanges, Output, SimpleChanges, afterNextRender, inject, signal, viewChild } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
+import { MoneyInput } from './money-input';
 import { installmentLocalDate, prepareInstallmentPayment, submitInstallmentPayment, type InstallmentPayment } from './installment-payment';
 import { watchInstallmentDay } from './installment-date';
 import { accountCurrency, compatibleAccounts, type AccountOption } from './account-currency';
@@ -28,7 +29,7 @@ type Overview = {
 
 @Component({
   selector: 'app-due-overview',
-  imports: [FormsModule, PaymentQuoteEditor],
+  imports: [FormsModule, PaymentQuoteEditor, MoneyInput],
   templateUrl: './due-overview.html',
   styleUrl: './due-overview.css',
 })

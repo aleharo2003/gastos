@@ -28,9 +28,9 @@
     <label for="sale-counterparty">Contraparte</label>
     <input id="sale-counterparty" name="counterparty" [(ngModel)]="counterparty" maxlength="160" required [disabled]="saving()">
     <label for="sale-usd">{{ operation === 'compra' ? 'USD recibidos' : 'USD entregados' }}</label>
-    <input id="sale-usd" name="usd" [(ngModel)]="dollars" inputmode="decimal" required [disabled]="saving()">
+    <input id="sale-usd" name="usd" [(ngModel)]="dollars" inputmode="decimal" appMoneyInput required [disabled]="saving()">
     <label for="sale-ars">{{ operation === 'compra' ? 'ARS pagados' : 'ARS recibidos' }}</label>
-    <input id="sale-ars" name="ars" [(ngModel)]="pesos" inputmode="decimal" required [disabled]="saving()">
+    <input id="sale-ars" name="ars" [(ngModel)]="pesos" inputmode="decimal" appMoneyInput required [disabled]="saving()">
     @if (calculatedRate; as rate) { <p>Tipo de cambio calculado · {{ rate }} ARS por USD</p> }
     <button type="submit" [disabled]="form.invalid || saving()">{{ saving() ? 'Registrando…' : operation === 'compra' ? 'Registrar compra' : 'Registrar venta' }}</button>
   </form>
