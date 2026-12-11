@@ -37,7 +37,7 @@
   <button type="button" class="secondary" (click)="applyArchived()" [disabled]="loading()||saving()">Actualizar metas y progreso</button>
   @if(loading()){<p role="status">Actualizando metas…</p>}
   @if(!items().length&&!loading()&&!error()){<p>Todavía no hay metas para mostrar. Creá la primera para empezar.</p>}
-  <ul class="goals">
+  <ul class="goals record-grid">
     @for(goal of items();track goal.id){
       <li class="goal">
         <h4>{{ goal.nombre }}</h4><p>{{ goal.cuenta_nombre }} · {{ goal.moneda }}{{ goal.archivada?' · Archivada':'' }}</p>

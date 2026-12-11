@@ -13,8 +13,12 @@
   align-items: center;
   justify-content: space-between;
   gap: .5rem 1rem;
-  border-block-end: 1px solid var(--g-line, currentColor);
-  padding-block: .65rem;
+  padding: .875rem;
+  justify-content: start;
+  align-content: start;
 }
 .movement-list small { display: block; }
 .movement-description { min-inline-size: 0; overflow-wrap: anywhere; }
+
+.movement-list .movement-description { flex: 1 0 100%; }
+.movement-list button { margin-inline-start: auto; }

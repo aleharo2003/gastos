@@ -72,7 +72,7 @@
 }
 @if (batches().length) {
   <h4>Últimos lotes para revertir</h4>
-  <ul>
+  <ul class="record-grid">
     @for (batch of batches(); track batch.lote) {
       <li>{{ batch.gastos }} {{ movementLabel }} · {{ batch.fecha.slice(0, 10).split('-').reverse().join('/') }}
         <button type="button" class="secondary" (click)="undo(batch)">Revertir lote</button>

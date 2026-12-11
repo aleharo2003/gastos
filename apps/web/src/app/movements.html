@@ -92,7 +92,7 @@
   @if (totals().length) {
     <section aria-labelledby="movement-totals-title">
       <h4 id="movement-totals-title">Totales del filtro</h4>
-      <ul class="movement-list">
+      <ul class="movement-list record-grid">
         @for (total of totals(); track total.moneda) {
           <li><strong>{{ total.moneda }}</strong>
             <span>Ingresos {{ amount(total.ingresos) }}</span><span>Gastos {{ amount(total.gastos) }}</span>
@@ -111,10 +111,10 @@
     </section>
   }
   @if (loaded() && !items().length) { <p>No hay movimientos para este filtro.</p> }
-  <ul class="movement-list">
+  <ul class="movement-list record-grid">
     @for (row of items(); track row.tipo + row.id) {
       <li>
-        <span class="movement-description"><strong>{{ row.descripcion }}</strong><small>{{ row.fecha }} · {{ movementLabel(row) }}@if (row.anulado) { · Anulado }@if (row.tipo === 'gasto' && row.categoria !== undefined) { · {{ categoryName(row.categoria) }}@for (category of row.categorias_adicionales ?? []; track category) { · {{ categoryName(category) }} } }@if (row.tipo === 'ingreso' && row.categoria) { · {{ categoryName(row.categoria, 'ingreso') }} }</small>
+        <span class="movement-description"><strong>{{ row.descripcion }}</strong><small><time [attr.datetime]="row.fecha">{{ row.fecha.split('-').reverse().join('/') }}</time> · {{ movementLabel(row) }}@if (row.anulado) { · Anulado }@if (row.tipo === 'gasto' && row.categoria !== undefined) { · {{ categoryName(row.categoria) }}@for (category of row.categorias_adicionales ?? []; track category) { · {{ categoryName(category) }} } }@if (row.tipo === 'ingreso' && row.categoria) { · {{ categoryName(row.categoria, 'ingreso') }} }</small>
           @if (row.nota) { <small>Nota: {{ row.nota }}</small> }
         </span>
         <span>{{ row.origen }}{{ row.origen && row.destino ? ' → ' : '' }}{{ row.destino }}</span>

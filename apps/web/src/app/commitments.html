@@ -244,7 +244,7 @@
     @if(!detailLoading()&&!installments().length){<p>Todavía no hay cuotas generadas para este plan.</p>}
     <details class="quota-list" [open]="!quota()">
       <summary>Ver todas las cuotas</summary>
-    <ul>@for(item of installments();track item.id){<li [class.overdue]="item.vencida">
+    <ul class="record-grid">@for(item of installments();track item.id){<li [class.overdue]="item.vencida">
       <strong>Cuota {{ item.numero }} @if(debt.total_cuotas!==null){<span>de {{ debt.total_cuotas }}</span>}</strong>
       <p>{{ item.vencimiento.split('-').reverse().join('/') }} · {{ item.estado==='no_aplica'?'No aplica':item.pendiente_ajuste?'Pendiente de ajuste':item.estimado?'Monto estimado (sin confirmar)':item.estado==='pagada'?'Pagada':item.estado==='parcial'?'Pago parcial':'Pendiente' }}{{ item.vencida?' · Vencida':'' }}</p>
       <p>{{ debt.moneda }} {{ hidden()?'••••':showAmount(item.importe) }} · Falta: {{ hidden()?'••••':showAmount(item.pendiente) }}</p>
@@ -315,7 +315,7 @@
       <button type="button" class="secondary" (click)="cancelPayment()" [disabled]="paying()">Cerrar / cancelar formulario de pago</button>
       @if(historyLoading()){<p role="status">Cargando pagos…</p>}
       @if(!historyLoading()&&!payments().length){<p>Todavía no hay pagos registrados en esta cuota.</p>}
-      <ul>@for(p of payments();track p.id){<li><strong>{{ p.fecha.split('-').reverse().join('/') }}</strong><p>{{ accountName(p.cuenta_id) }} · {{ p.moneda }} {{ hidden()?'••••':showAmount(p.importe) }}</p>@if (p.importe_ars_pago && !hidden()) { <p>ARS {{ showAmount(p.importe_ars_pago) }} al pagar · {{ p.tasa_pago }} ARS por USD</p> }<button type="button" class="secondary" (click)="receipts(p)" [disabled]="paying()">Comprobantes de este pago</button></li>}</ul>
+      <ul class="record-grid">@for(p of payments();track p.id){<li><strong>{{ p.fecha.split('-').reverse().join('/') }}</strong><p>{{ accountName(p.cuenta_id) }} · {{ p.moneda }} {{ hidden()?'••••':showAmount(p.importe) }}</p>@if (p.importe_ars_pago && !hidden()) { <p>ARS {{ showAmount(p.importe_ars_pago) }} al pagar · {{ p.tasa_pago }} ARS por USD</p> }<button type="button" class="secondary" (click)="receipts(p)" [disabled]="paying()">Comprobantes de este pago</button></li>}</ul>
       <button type="button" class="secondary" (click)="loadPayments()" [disabled]="historyLoading()||paying()">Actualizar pagos</button>
       @if(nextPayment()!==null){<button type="button" class="secondary" (click)="loadPayments(true)" [disabled]="historyLoading()||paying()">Ver más pagos</button>}
     }
@@ -353,7 +353,7 @@
           <button type="button" class="secondary" (click)="clearDraftSelection()"
             [disabled]="!selectedDraftCount || saving() || paying() || draftLoading()">Limpiar selección</button>
         }
-        <ul>@for(q of drafts();track q.id){<li>
+        <ul class="record-grid">@for(q of drafts();track q.id){<li>
           @if (draftMonth()) {
             <strong>{{ q.nombre }} · {{ q.moneda }}</strong>
             <p>Vence {{ q.vencimiento.split('-').reverse().join('/') }} · Estimado {{ q.moneda }} {{ showAmount(q.importe) }}</p>
@@ -393,7 +393,7 @@
       <p>Incluye las cuotas ya generadas, con sus importes provisorios si los hay.</p>
     }@else{<p>No hay saldo pendiente en las cuotas generadas.</p>}
   }
-  <ul>@for(item of items();track item.id){<li><strong>{{ item.nombre }}</strong>
+  <ul class="record-grid">@for(item of items();track item.id){<li><strong>{{ item.nombre }}</strong>
     @if(item.sistema_amortizacion){<p>Sistema {{ item.sistema_amortizacion==='frances'?'francés':'alemán' }} · TNA {{ item.tna?.replace('.', ',') }} %</p>}@if(item.indice_ajuste){<p>Ajuste por {{ item.indice_ajuste }}</p>}@if(item.variable){<p>Importe variable · Revisá los estimados antes de pagar.</p>}
     @if(item.total_cuotas!==null){<p>{{ item.cuotas_pagadas }} de {{ item.total_cuotas }} cuotas pagadas · {{ item.total_cuotas-item.cuotas_pagadas-(item.cuotas_no_aplican??0) }} por completar</p>}
     @else{<p>{{ item.cuotas_pagadas }} cuotas pagadas · Sin fecha final · {{ item.pausado?'Pausado':'Activo' }}</p>}

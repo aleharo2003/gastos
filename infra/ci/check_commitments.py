@@ -290,16 +290,20 @@ def check_commitments(runtime_url,migration_url):
             for _ in range(101):
                 create_commitment(session,actor,workspace,body(cuenta_id=summary_account,total_cuotas=1))
             return create_commitment(session,actor,workspace,body(
-                cuenta_id=summary_account,moneda='USD',importe='40',total_cuotas=1))
+                cuenta_id=summary_account,moneda='USD',importe='40',total_cuotas=1,primer_vencimiento='2024-02-15'))
 
         usd = call(seed_summary,summary_user,summary_user)
         usd_quota = cuotas(usd['id'],who=summary_user,space=summary_user)['items'][0]['id']
         pay(usd_quota,payment(cuenta_id=summary_account,importe='10'),summary_user,summary_user)
         expected = [{'moneda':'ARS','pendiente':'10100.00'},{'moneda':'USD','pendiente':'30.00'}]
+        scheduled = []
         for offset, size, next_offset in ((0,100,100),(100,2,None),(200,0,None)):
             page = call(lambda s,u,w:list_commitments(s,u,w,offset),summary_user,summary_user)
             assert len(page['items'])==size and page['next_offset']==next_offset
             assert page['totales']==expected
+            scheduled.extend(page['items'])
+        assert [row['proximo_vencimiento'] for row in scheduled] == ['2024-01-31'] * 101 + ['2024-02-15']
+        assert scheduled[-1]['id'] == usd['id']
         other_totals = call(lambda s,u,w:list_commitments(s,u,w),other,other)['totales']
         assert other_totals==[{'moneda':'ARS','pendiente':'300.00'}]
     finally:

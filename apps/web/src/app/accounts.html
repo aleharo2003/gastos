@@ -191,7 +191,7 @@
       </button>
     </form>
   </details>
-  <ul class="account-grid">
+  <ul class="account-grid record-grid">
     @for (account of items(); track account.id) {
       <li class="account-card">
         <h4>{{ account.nombre }}</h4>
@@ -295,7 +295,7 @@
         <p role="alert">No pudimos cargar las cuentas inactivas.</p>
         <button type="button" class="secondary" (click)="loadInactive(inactiveRetry() === true)">Reintentar cuentas inactivas</button>
       }
-      <ul class="account-grid">
+      <ul class="account-grid record-grid">
         @for (account of inactiveAccounts(); track account.id) {
           <li class="account-card">
             <h5>{{ account.nombre }}</h5>

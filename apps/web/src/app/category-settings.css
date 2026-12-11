@@ -113,7 +113,6 @@ h4 { margin: 0; font-size: 1.125rem; line-height: 1.25; }
   justify-content: space-between;
   gap: 0.5rem;
   padding: 0.375rem 0.5rem;
-  border-block-start: 1px solid color-mix(in srgb, var(--g-border) 30%, var(--g-surface));
 }
 
 .category-list li.is-editing { background: var(--g-soft); }

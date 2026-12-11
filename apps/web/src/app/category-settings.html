@@ -48,7 +48,7 @@
       </div>
       @let categories = filteredRows();
       @if (categories.length) {
-        <ul class="category-list">
+        <ul class="category-list record-grid">
           @for (row of categories; track row.id) {
             <li [class.is-editing]="row.id === editing?.id">
               <div class="category-identity">
