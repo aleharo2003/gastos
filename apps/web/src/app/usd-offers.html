@@ -16,7 +16,7 @@
     <button type="submit" [disabled]="offerForm.invalid || busy()">Guardar oferta</button>
   </form>
   <h4>Ofertas registradas</h4>
-  <ul>
+  <ul class="record-grid">
     @for (o of items(); track o.id) {
       <li><strong>{{ o.contraparte }} · {{ o.tasa }} ARS por USD</strong>
         <p>{{ o.fecha }} · Ronda {{ o.ronda.slice(0,6) }} · {{ o.estado }}</p>

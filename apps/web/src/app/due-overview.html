@@ -68,7 +68,7 @@
                   <strong>{{ total.moneda }} {{ amount(total.pendiente) }}</strong>
                 }
               </p>
-              <ul>
+              <ul class="record-grid">
                 @for (item of group.items; track item.id) {
                   <li>
                     <div><strong>{{ item.nombre }}</strong><small>{{ item.cuenta_id ? 'Gasto pendiente' : 'Cuota ' + item.numero }} · {{ shortDate(item.vencimiento) }}</small></div>

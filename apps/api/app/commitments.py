@@ -153,8 +153,9 @@ def list_commitments(session,user,space,offset=0,identifier=None,*,page_size=101
             ) t
         )
         SELECT pagina.*,resumen.totales FROM resumen LEFT JOIN (
-            SELECT * FROM compromisos_resumidos ORDER BY id LIMIT :page_size OFFSET :offset
-        ) pagina ON true ORDER BY pagina.id
+            SELECT * FROM compromisos_resumidos
+            ORDER BY proximo_vencimiento NULLS LAST, primer_vencimiento, id LIMIT :page_size OFFSET :offset
+        ) pagina ON true ORDER BY pagina.proximo_vencimiento NULLS LAST, pagina.primer_vencimiento, pagina.id
         """),{'s':space,'id':identifier,'offset':offset,'page_size':page_size}).mappings().all()
     items = [row for row in rows if row['id'] is not None]
     result = {

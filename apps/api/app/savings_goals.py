@@ -118,7 +118,7 @@ def list_goals(session,user,space,offset=0,include_archived=False):
           SELECT m.*,c.nombre AS cuenta_nombre FROM public.metas_ahorro m
           JOIN public.cuentas c ON c.espacio_id=m.espacio_id AND c.id=m.cuenta_id
           WHERE m.espacio_id=:s AND (:archived OR NOT m.archivada)
-          ORDER BY m.archivada,m.id LIMIT 101 OFFSET :offset
+          ORDER BY m.archivada,m.fecha_objetivo NULLS LAST,m.id LIMIT 101 OFFSET :offset
         ), claves AS (SELECT DISTINCT cuenta_id,moneda FROM pagina),
         movimientos AS (
           SELECT c.id AS cuenta_id,c.moneda,c.saldo_inicial AS importe FROM public.cuentas c
@@ -143,7 +143,7 @@ def list_goals(session,user,space,offset=0,include_archived=False):
           JOIN claves k ON k.cuenta_id=v.origen_id AND k.moneda=CASE WHEN v.tipo='compra' THEN 'ARS' ELSE 'USD' END WHERE v.espacio_id=:s AND v.anulado_en IS NULL
         ), saldos AS (SELECT cuenta_id,moneda,SUM(importe) AS saldo FROM movimientos GROUP BY cuenta_id,moneda)
         SELECT p.*,COALESCE(s.saldo,0) AS saldo FROM pagina p LEFT JOIN saldos s
-        ON s.cuenta_id=p.cuenta_id AND s.moneda=p.moneda ORDER BY p.archivada,p.id
+        ON s.cuenta_id=p.cuenta_id AND s.moneda=p.moneda ORDER BY p.archivada,p.fecha_objetivo NULLS LAST,p.id
         """),{'s':space,'archived':include_archived,'offset':offset}).mappings().all()
     return {'items':[public_goal(row) for row in rows[:100]],'next_offset':offset+100 if len(rows)>100 else None}
 

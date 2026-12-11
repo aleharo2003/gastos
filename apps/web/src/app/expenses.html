@@ -248,7 +248,7 @@
   <p id="expense-results" tabindex="-1">Buscando en todos los gastos de {{ account.nombre }}. {{ items().length }} resultados cargados{{ next() !== null ? '; hay más disponibles.' : '.' }}</p>
   @if (loading()) { <p role="status">Cargando gastos…</p> }
   @if (!items().length && !loading() && !error()) { <p>{{ appliedFilters() ? 'No hay gastos que coincidan. Probá ampliar las fechas o limpiar los filtros.' : 'Todavía no registraste gastos en esta cuenta.' }}</p> }
-  <ul class="expense-list">
+  <ul class="expense-list record-grid">
     @for (item of items(); track item.id) {
       <li class="expense-item">
         <details class="expense-details" [id]="'expense-details-' + item.id">

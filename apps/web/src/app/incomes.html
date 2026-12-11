@@ -43,12 +43,12 @@
     @if(loading()){<p role="status">Cargando ingresos…</p>}
     @if(listError()){<p class="error" role="alert">{{ listError() }}</p>}
     @if(!loading()&&!items().length&&!listError()){<p>Todavía no hay ingresos registrados.</p>}
-    <ul>
+    <ul class="record-grid">
       @for(item of items();track item.id){
         <li><strong>{{ item.descripcion }}</strong>
           @if (item.categoria) { <span>{{ categoryName(item.categoria) }}</span> }
           @if(!account.id){<span>Cuenta: {{ accountName(item.cuenta_id, item.cuenta_nombre) }}</span>}
-          <span>{{ item.fecha.split('-').reverse().join('/') }}</span>
+          <time [attr.datetime]="item.fecha">{{ item.fecha.split('-').reverse().join('/') }}</time>
           <b>{{ item.moneda }} {{ hidden() ? '••••' : showAmount(item.importe) }}</b>
           @if (item.moneda === 'USD' && !hidden()) {
             @if (estimatedPesos(item.importe); as estimate) {

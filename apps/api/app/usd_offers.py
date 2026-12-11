@@ -141,7 +141,7 @@ def read_offers(space: UUID, request: Request, response: Response, offset: int =
         require_member(session, user, space)
         rows = session.execute(text("""
             SELECT * FROM public.ofertas_usd WHERE espacio_id=:s
-            ORDER BY (estado='vigente') DESC, fecha DESC, id DESC LIMIT 101 OFFSET :offset
+            ORDER BY fecha DESC, id DESC LIMIT 101 OFFSET :offset
         """), {'s': space, 'offset': offset}).mappings().all()
         return {'items': [public_offer(row) for row in rows[:100]], 'next_offset': offset + 100 if len(rows) > 100 else None}
     return execute(request, response, space, operation)

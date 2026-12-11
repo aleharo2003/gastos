@@ -70,7 +70,8 @@ describe('Ingresos por cuenta',()=>{
     f.detectChanges();
     expect(f.nativeElement.textContent).toContain('USD 100,05');
     expect(f.nativeElement.textContent).toContain('ARS 125.062,50 estimados');
-    expect(f.nativeElement.querySelector('time').dateTime).toBe('2026-12-03');
+    expect(f.nativeElement.querySelector('.record-grid time[datetime="2026-12-01"]').textContent).toBe('01/12/2026');
+    expect(f.nativeElement.querySelector('.record-grid time[datetime="2026-12-03"]').textContent).toBe('03/12/2026');
     window.dispatchEvent(new CustomEvent('gastos-privacy', { detail: true }));
     f.detectChanges();
     expect(f.nativeElement.textContent).not.toContain('125.062,50');
