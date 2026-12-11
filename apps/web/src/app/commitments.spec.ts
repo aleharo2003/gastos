@@ -335,7 +335,7 @@ describe('Deudas fijas',()=>{
     f.componentRef.setInput('referenceDate', '2026-12-11');
     f.detectChanges();
     expect(quote.textContent).not.toContain('Última disponible');
-    expect(rows[0].querySelector('[data-label="Falta"]').textContent).toContain('USD 0,75');
+    expect(rows[0].querySelector('[data-label="Falta"]')?.textContent).toContain('USD 0,75');
 
     window.dispatchEvent(new CustomEvent('gastos-privacy', { detail: true }));
     f.detectChanges();
