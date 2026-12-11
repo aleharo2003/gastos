@@ -30,7 +30,7 @@ type Create={sistema_amortizacion?:'frances'|'aleman'|null;tna?:string|null;indi
 type Confirm={items:{id:string;importe:string;version:number}[]};
 type Pay={id:string;cuenta_id:string;fecha:string;importe:string;cotizacion_pago?:PaymentQuote};
 type AmountCorrection = { version: number; importe: string };
-type Commitment=Create & {variable:boolean;pausado:boolean;version:number;espacio_id:string;cuotas_pagadas:number;cuotas_no_aplican:number;cuotas_ajustadas?:number;total:string;pagado:string;pendiente:string;proximo_vencimiento:string|null};
+type Commitment=Create & {variable:boolean;pausado:boolean;version:number;espacio_id:string;cuotas_pagadas:number;cuotas_no_aplican:number;cuotas_ajustadas?:number;total:string;pagado:string;pendiente:string;proximo_vencimiento:string|null;proxima_cuota?:{importe:string;estimada:boolean}};
 type Installment={capital?:string;interes?:string;saldo_capital?:string;pendiente_ajuste?:boolean;estimado:boolean;version:number;id:string;espacio_id:string;compromiso_id:string;numero:number;vencimiento:string;importe:string;pagado:string;pendiente:string;estado:string;vencida:boolean};
 type Payment=Pay & SavedQuote & {espacio_id:string;cuota_id:string;moneda:string};
 function validCreate(v:unknown):v is Create{
@@ -50,6 +50,9 @@ function validPay(v:unknown):v is Pay{
 function commitment(v:unknown,space:string):Commitment{
   const r=v as Commitment;
   const adjusted = r?.cuotas_ajustadas;
+  const next = r?.proxima_cuota;
+  if (next !== undefined && (!next || !amount(next.importe) ||
+      typeof next.estimada !== 'boolean' || !date(r.proximo_vencimiento))) throw new Error();
   if (adjusted !== undefined &&
       (!Number.isSafeInteger(adjusted) || adjusted < 1 || r.variable || r.indice_ajuste != null ||
        r.sistema_amortizacion != null || (r.total_cuotas !== null && adjusted > r.total_cuotas - r.cuotas_no_aplican))) {
@@ -62,6 +65,7 @@ function commitment(v:unknown,space:string):Commitment{
     (cents(r.pendiente)===0n)!==(r.proximo_vencimiento===null)||(!adjusted&&r.sistema_amortizacion==null&&r.indice_ajuste==null&&!r.variable&&BigInt(r.cuotas_pagadas)*cents(r.importe)>cents(r.pagado)))throw new Error();
   return {...(r.sistema_amortizacion==null?{}:{sistema_amortizacion:r.sistema_amortizacion,tna:r.tna}),
     ...(r.indice_ajuste==null?{}:{indice_ajuste:r.indice_ajuste}),...(adjusted === undefined ? {} : { cuotas_ajustadas: adjusted }),
+    ...(next === undefined ? {} : { proxima_cuota: { importe: next.importe, estimada: next.estimada } }),
     variable:r.variable,id:r.id,espacio_id:space,cuenta_id:r.cuenta_id,nombre:r.nombre,moneda:r.moneda,importe:r.importe,categoria:r.categoria??null,
     primer_vencimiento:r.primer_vencimiento,total_cuotas:r.total_cuotas,pausado:r.pausado,version:r.version,cuotas_no_aplican:r.cuotas_no_aplican,cuotas_pagadas:r.cuotas_pagadas,total:r.total,pagado:r.pagado,pendiente:r.pendiente,proximo_vencimiento:r.proximo_vencimiento};
 }
