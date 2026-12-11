@@ -1,5 +1,5 @@
 <div class="trend-filters">
-  <label>Moneda <select [ngModel]="currency()" (ngModelChange)="currency.set($event)">
+  <label>Moneda <select [ngModel]="currency()" (ngModelChange)="setCurrency($event)">
     <option>ARS</option><option>USD</option><option>EUR</option>
   </select></label>
   @if (months().length) {
@@ -22,7 +22,7 @@
     }
   </div>
   @if (selectedCategories().length) {
-    <button class="secondary" type="button" (click)="selectedCategories.set([])">Mostrar todas</button>
+    <button class="secondary" type="button" (click)="clearCategories()">Mostrar todas</button>
   }
 </details>
 @if (failed()) {

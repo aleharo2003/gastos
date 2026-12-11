@@ -79,6 +79,7 @@
     <section class="workspace-panel statistics-panel" aria-labelledby="statistics-trend-title">
       <h3 id="statistics-trend-title">Evolución mensual de gastos</h3>
       <app-expense-trend [space]="space" [revision]="planRevision()" [showStatistics]="true"
+        [restoredFilters]="statisticsFilters()" (filtersChanged)="statisticsFilters.set($event)"
         (openExpenses)="openCategoryHistory($event)" />
     </section>
     <app-today-category-report class="workspace-panel expenses-panel"

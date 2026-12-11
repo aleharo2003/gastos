@@ -2,7 +2,7 @@ import { CategoryCatalog } from './category-catalog';
 import { CategorySettings } from './category-settings';
 import { SpaceExport } from './space-export';
 import { ExpenseImport } from './expense-import';
-import { ExpenseTrend } from './expense-trend';
+import { ExpenseTrend, type TrendFilters } from './expense-trend';
 import { TodayCategoryReport } from './today-category-report';
 import { Movements } from './movements';
 import { DueOverview } from './due-overview';
@@ -95,6 +95,7 @@ export class Accounts implements OnInit {
   readonly balance = signal<AccountBalance | null>(null);
   readonly balanceError = signal(false);
   readonly amountsHidden = signal(false);
+  readonly statisticsFilters = signal<TrendFilters | null>(null);
   readonly balances = signal<AccountBalances | null>(null);
   private readonly balancesByAccount = computed(() => {
     const balances = new Map<string, BalanceAmount[]>();
