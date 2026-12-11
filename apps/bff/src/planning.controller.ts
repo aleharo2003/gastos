@@ -106,7 +106,7 @@ const saleFields = ['id','origen_id','destino_id','fecha','contraparte','usd','a
 const saleMoney = (value: unknown) => typeof value === 'string' && /^(?:0|[1-9][0-9]{0,11})\.[0-9]{2}$/.test(value) && value !== '0.00';
 function validSaleFields(data: Record<string, unknown>): boolean {
   return [data.id,data.origen_id,data.destino_id].every(id => typeof id === 'string' && UUID.test(id))
-    && data.origen_id !== data.destino_id && rateDate(data.fecha)
+    && rateDate(data.fecha)
     && (data.tipo === undefined || data.tipo === 'venta' || data.tipo === 'compra')
     && typeof data.contraparte === 'string' && data.contraparte.trim().length >= 1 && [...data.contraparte].length <= 160
     && !/[\x00-\x1f\x7f]/.test(data.contraparte) && saleMoney(data.usd) && saleMoney(data.ars);
@@ -132,7 +132,7 @@ function validOfferWrite(value: unknown): boolean {
   if ('oferta_id' in value) {
     return keys(value, ['oferta_id','origen_id','destino_id','fecha','usd','confirmar_mejor','confirmar_atipico'])
       && [value.oferta_id,value.origen_id,value.destino_id].every(id => typeof id === 'string' && UUID.test(id))
-      && value.origen_id !== value.destino_id && rateDate(value.fecha) && saleMoney(value.usd)
+      && rateDate(value.fecha) && saleMoney(value.usd)
       && typeof value.confirmar_mejor === 'boolean' && validConfirmation(value);
   }
   return keys(value, ['id','ronda','contraparte','tasa'])

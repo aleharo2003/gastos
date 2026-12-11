@@ -7,6 +7,40 @@ import { UsdOffers } from './usd-offers';
 import { UsdSales } from './usd-sales';
 
 describe('Análisis de contrapartes', () => {
+  it.each(['venta', 'compra'] as const)('permite %s dentro de Efectivo en ARS', async operation => {
+    const request = vi.fn().mockResolvedValue({ items: [], next_offset: null });
+    TestBed.configureTestingModule({
+      imports: [UsdSales],
+      providers: [{ provide: AuthSession, useValue: { accountRequest: request } }],
+    });
+    const fixture = TestBed.createComponent(UsdSales);
+    fixture.componentRef.setInput('space', 's');
+    fixture.componentRef.setInput('accounts', [
+      { id: 'cash', nombre: 'Efectivo', tipo: 'efectivo', moneda: 'ARS' },
+      { id: 'bank', nombre: 'Banco', tipo: 'banco', moneda: 'ARS' },
+      { id: 'dollars', nombre: 'Caja USD', tipo: 'banco', moneda: 'USD' },
+    ]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const component = fixture.componentInstance;
+    component.selectOperation(operation);
+    component.selectSource('cash');
+    fixture.detectChanges();
+    const destination: HTMLSelectElement = fixture.nativeElement.querySelector('#sale-destination');
+    expect([...destination.options].find(option => option.value === 'cash')?.textContent).toContain('misma cuenta');
+    if (operation === 'venta') expect(component.destinations.map(account => account.id)).toEqual(['cash']);
+    component.destination = 'cash';
+    component.counterparty = 'Cambio';
+    component.dollars = '2000';
+    component.pesos = '3500000';
+    await component.save();
+    expect(request).toHaveBeenCalledWith('POST', '/api/spaces/s/usd-sales', expect.objectContaining({
+      origen_id: 'cash', destino_id: 'cash', usd: '2000.00', ars: '3500000.00',
+    }));
+    expect(component.notice()).toContain('Se actualizaron los saldos de la cuenta.');
+  });
+
   it('actualiza las ofertas registradas e ignora una consulta anterior que termina tarde', async () => {
     const report = { contrapartes: [], rondas: [] };
     const updated = { ...report, contrapartes: [

@@ -165,6 +165,35 @@ def check_fx_sales(runtime_url, migration_url):
             assert s.execute(text('SELECT estado FROM public.ofertas_usd WHERE venta_id=:id'),
                              {'id': accepted_sale_id}).scalar_one() == 'aceptada'
             print('OK: anulaciones, reintentos, dos saldos, costo promedio y referencias vigentes.', flush=True)
+        with runtime_transaction(runtime, usuario_id=owner, espacio_id=owner) as s:
+            cash, bank = uuid4(), uuid4()
+            s.execute(text("""INSERT INTO public.cuentas(id,espacio_id,nombre,tipo,moneda,saldo_inicial)
+                VALUES (:cash,:s,'Caja','efectivo','ARS',4000000),(:bank,:s,'Banco','banco','ARS',0)"""),
+                {'cash': cash, 'bank': bank, 's': owner})
+            buy_cash = SaleInput(id=uuid4(), origen_id=cash, destino_id=cash, tipo='compra',
+                                 fecha=day.isoformat(), contraparte='Cambio efectivo', usd='2000', ars='3400000')
+            sell_cash = SaleInput(id=uuid4(), origen_id=cash, destino_id=cash,
+                                  fecha=day.isoformat(), contraparte='Cambio efectivo', usd='2000', ars='3500000')
+
+            def cash_balances():
+                return {row['moneda']: row['saldo'] for row in account_balance(s, owner, owner, cash)['totales']}
+
+            assert save_sale(s, owner, owner, buy_cash)['tipo'] == 'compra'
+            assert cash_balances() == {'ARS': '600000.00', 'USD': '2000.00', 'EUR': '0.00'}
+            sale_cash = save_sale(s, owner, owner, sell_cash)
+            assert sale_cash['origen_id'] == sale_cash['destino_id'] == str(cash)
+            assert save_sale(s, owner, owner, sell_cash) == sale_cash
+            assert cash_balances() == {'ARS': '4100000.00', 'USD': '0.00', 'EUR': '0.00'}
+            same_account = list_movements(s, owner, owner, filters | {'cuenta': cash}, None)
+            assert {row['id'] for row in same_account['items']} == {str(buy_cash.id), str(sell_cash.id)}
+            void_movement(s, owner, owner, 'cambio', sell_cash.id)
+            assert cash_balances() == {'ARS': '600000.00', 'USD': '2000.00', 'EUR': '0.00'}
+            try:
+                save_sale(s, owner, owner, sell_cash.model_copy(update={'id': uuid4(), 'origen_id': bank, 'destino_id': bank}))
+            except HTTPException as error:
+                assert error.status_code == 422
+            else:
+                raise AssertionError('El cambio interno aceptó una cuenta bancaria de moneda fija')
         print('OK: cambios USD, saldos por moneda, referencia congelada, reintentos y costo promedio.', flush=True)
     finally:
         with migrator.begin() as c:

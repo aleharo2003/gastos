@@ -32,14 +32,16 @@
     <form #acceptForm="ngForm" (ngSubmit)="accept()">
       <h4>Confirmar venta a {{ offer.contraparte }}</h4>
       <label for="offer-source">Cuenta de origen · USD</label>
-      <select id="offer-source" name="source" [(ngModel)]="source" required [disabled]="busy()">
+      <select id="offer-source" name="source" [ngModel]="source" (ngModelChange)="selectSource($event)" required [disabled]="busy()">
         <option value="">Elegí una cuenta</option>
         @for (a of sources; track a.id) { <option [value]="a.id">{{ a.nombre }}</option> }
       </select>
       <label for="offer-destination">Cuenta de destino · ARS</label>
       <select id="offer-destination" name="destination" [(ngModel)]="destination" required [disabled]="busy()">
         <option value="">Elegí una cuenta</option>
-        @for (a of destinations; track a.id) { <option [value]="a.id">{{ a.nombre }}</option> }
+        @for (a of destinations; track a.id) {
+        <option [value]="a.id">{{ a.nombre }}{{ a.id === source ? ' (misma cuenta)' : '' }}</option>
+      }
       </select>
       <label for="offer-usd">USD vendidos a {{ offer.tasa }} ARS por USD</label>
       <input id="offer-usd" name="usd" [(ngModel)]="usd" inputmode="decimal" required [disabled]="busy()">
