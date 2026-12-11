@@ -247,7 +247,14 @@
     <ul class="record-grid">@for(item of installments();track item.id){<li [class.overdue]="item.vencida">
       <strong>Cuota {{ item.numero }} @if(debt.total_cuotas!==null){<span>de {{ debt.total_cuotas }}</span>}</strong>
       <p>{{ item.vencimiento.split('-').reverse().join('/') }} · {{ item.estado==='no_aplica'?'No aplica':item.pendiente_ajuste?'Pendiente de ajuste':item.estimado?'Monto estimado (sin confirmar)':item.estado==='pagada'?'Pagada':item.estado==='parcial'?'Pago parcial':'Pendiente' }}{{ item.vencida?' · Vencida':'' }}</p>
-      <p>{{ debt.moneda }} {{ hidden()?'••••':showAmount(item.importe) }} · Falta: {{ hidden()?'••••':showAmount(item.pendiente) }}</p>
+      @if (item.estado !== 'no_aplica') {
+        <p>Importe de la cuota: {{ monthAmount(debt.moneda, item.importe) }}
+          @if (usdDebtEquivalent(debt.moneda, item.importe); as usd) { <small class="debt-equivalent">≈ USD {{ usd }}</small> }
+        </p>
+        <p>Falta: {{ monthAmount(debt.moneda, item.pendiente) }}
+          @if (usdDebtEquivalent(debt.moneda, item.pendiente); as usd) { <small class="debt-equivalent">≈ USD {{ usd }}</small> }
+        </p>
+      }
       @if(item.capital!==undefined){
         <p>Capital de la cuota: {{ hidden()?'••••':showAmount(item.capital) }} ·
           Interés: {{ hidden()?'••••':showAmount(item.interes!) }} ·
@@ -263,6 +270,11 @@
     </details>
     @if(quota();as installment){
       <h4 id="commitments-payment-title" tabindex="-1">Pagos de {{ debt.nombre }} · Cuota {{ installment.numero }}</h4>
+      @if (installment.estado !== 'no_aplica') {
+        <p class="quota-payment-amount">Importe de la cuota: {{ monthAmount(debt.moneda, installment.importe) }}
+          @if (usdDebtEquivalent(debt.moneda, installment.importe); as usd) { <small class="debt-equivalent">≈ USD {{ usd }}</small> }
+        </p>
+      }
       @if (correcting(); as item) {
         @if (!hidden()) {
           <form (ngSubmit)="saveAmountCorrection()">
@@ -291,7 +303,9 @@
           [disabled]="saving()||paying()||draftDirty">Marcar como «No aplica»</button>
       }
       @if(!correcting()&&!installment.estimado&&!installment.pendiente_ajuste&&installment.estado!=='pagada'&&installment.estado!=='no_aplica'&&!hidden()){
-        <p>Pendiente: {{ debt.moneda }} {{ showAmount(installment.pendiente) }}. Podés pagar una parte o completar la cuota.</p>
+        <p>Pendiente: {{ monthAmount(debt.moneda, installment.pendiente) }}
+          @if (usdDebtEquivalent(debt.moneda, installment.pendiente); as usd) { <small class="debt-equivalent">≈ USD {{ usd }}</small> }
+        </p>
         <form #paymentForm="ngForm" (ngSubmit)="pay()">
           <label for="payment-account">Cuenta desde la que pagaste</label><select id="payment-account" name="paymentAccount" [(ngModel)]="payAccount" (ngModelChange)="payDirty=true" required [disabled]="paying()"><option value="">Elegí una cuenta</option>@for(a of paymentAccounts();track a.id){<option [value]="a.id">{{ a.nombre }}</option>}</select>
           @if (moreAccounts) {
@@ -400,6 +414,12 @@
     @if(item.cuotas_no_aplican){<p>Cuotas que no aplican: {{ item.cuotas_no_aplican }}</p>}
     <p>{{ (item.total_cuotas===null||item.indice_ajuste)?'Total generado hasta ahora':'Total' }}: {{ item.moneda }} {{ hidden()?'••••':showAmount(item.total) }} · Pagado: {{ hidden()?'••••':showAmount(item.pagado) }} · Pendiente: {{ hidden()?'••••':showAmount(item.pendiente) }}</p>
     <p>{{ item.proximo_vencimiento?'Próximo pendiente: '+item.proximo_vencimiento!.split('-').reverse().join('/'):(item.total_cuotas===null||(item.indice_ajuste&&item.total_cuotas>item.cuotas_pagadas+(item.cuotas_no_aplican??0))?'Sin cuotas pendientes generadas':'Deuda saldada') }}</p>
+    @if (item.proxima_cuota; as nextQuota) {
+      <p class="next-quota-amount">{{ nextQuota.estimada ? 'Próxima cuota estimada' : 'Importe de la próxima cuota' }}:
+        {{ monthAmount(item.moneda, nextQuota.importe) }}
+        @if (usdDebtEquivalent(item.moneda, nextQuota.importe); as usd) { <small class="debt-equivalent">≈ USD {{ usd }}</small> }
+      </p>
+    }
     @if(item.total_cuotas===null){<button type="button" class="secondary" (click)="pause(item)" [disabled]="paying()||saving()||loading()||detailLoading()">{{ item.pausado?'Reactivar gasto mensual':'Pausar gasto mensual' }}</button>}
     <button type="button" class="secondary" (click)="choose(item)" [disabled]="paying()||saving()||detailLoading()">Ver cuotas y pagos</button>
   </li>}</ul>

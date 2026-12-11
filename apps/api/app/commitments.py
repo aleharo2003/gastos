@@ -122,6 +122,9 @@ def public_commitment(row):
         'pausado':row['pausado'],'version':row['version'],'variable':row['variable'],
         'total':format(total,'.2f'),'pagado':format(paid,'.2f'),'pendiente':format(total-paid,'.2f'),
         'proximo_vencimiento':row['proximo_vencimiento'].isoformat() if row['proximo_vencimiento'] else None} | (
+            {'proxima_cuota': {'importe': format(row['proxima_cuota_importe'], '.2f'),
+                              'estimada': row['proxima_cuota_estimada']}}
+            if row.get('proxima_cuota_importe') is not None else {}) | (
             {'cuotas_ajustadas': row['cuotas_ajustadas']} if row.get('cuotas_ajustadas') else {}) | (
             {'indice_ajuste': row['indice_ajuste']} if row.get('indice_ajuste') is not None else {}) | (
             {'sistema_amortizacion': row['sistema_amortizacion'], 'tna': format(row['tna'], '.8f').rstrip('0').rstrip('.')}
@@ -152,10 +155,20 @@ def list_commitments(session,user,space,offset=0,identifier=None,*,page_size=101
                 GROUP BY moneda HAVING SUM(total_generado-pagado)>0
             ) t
         )
-        SELECT pagina.*,resumen.totales FROM resumen LEFT JOIN (
+        SELECT pagina.*,resumen.totales,
+            siguiente.importe AS proxima_cuota_importe, siguiente.estimada AS proxima_cuota_estimada
+        FROM resumen LEFT JOIN (
             SELECT * FROM compromisos_resumidos
             ORDER BY proximo_vencimiento NULLS LAST, primer_vencimiento, id LIMIT :page_size OFFSET :offset
-        ) pagina ON true ORDER BY pagina.proximo_vencimiento NULLS LAST, pagina.primer_vencimiento, pagina.id
+        ) pagina ON true
+        LEFT JOIN LATERAL (
+            SELECT q.importe, (q.estimado OR q.pendiente_ajuste) AS estimada FROM public.cuotas q
+            LEFT JOIN pagos p ON p.cuota_id=q.id
+            WHERE q.espacio_id=pagina.espacio_id AND q.compromiso_id=pagina.id
+              AND q.vencimiento=pagina.proximo_vencimiento AND NOT q.no_aplica AND COALESCE(p.pagado,0)<q.importe
+            ORDER BY q.numero, q.id LIMIT 1
+        ) siguiente ON true
+        ORDER BY pagina.proximo_vencimiento NULLS LAST, pagina.primer_vencimiento, pagina.id
         """),{'s':space,'id':identifier,'offset':offset,'page_size':page_size}).mappings().all()
     items = [row for row in rows if row['id'] is not None]
     result = {

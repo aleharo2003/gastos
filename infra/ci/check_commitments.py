@@ -255,6 +255,7 @@ def check_commitments(runtime_url,migration_url):
         assert changed_amount['importe'] == '75.00' and correct('75') == changed_amount
         denied(lambda: correct('80'), 409)
         assert balance() == before_correction
+        assert listed(fixed['id'])[0]['proxima_cuota'] == {'importe': '75.00', 'estimada': False}
         # La primera página está ordenada por UUID y puede excluir este compromiso.
         [revision] = listed(UUID(fixed['id']))
         assert (revision['importe'], revision['total'], revision['pendiente'], revision['cuotas_ajustadas']) == (
@@ -276,6 +277,7 @@ def check_commitments(runtime_url,migration_url):
         pay(to_correct['id'], payment(importe='35'))
         denied(lambda: correct('80', version=revised['version']), 409)
         assert Decimal(before_correction) - Decimal(balance()) == Decimal('65.00')
+        assert listed(fixed['id'])[0]['proxima_cuota'] == {'importe': '100.00', 'estimada': False}
 
         invalid=body(importe='0.01', sistema_amortizacion='frances', tna='12')
         denied(lambda:create(invalid),422)

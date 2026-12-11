@@ -16,6 +16,26 @@ describe('Deudas fijas',()=>{
     if (reminder) f.componentRef.setInput('reminder', reminder);
     f.detectChanges();await f.whenStable();f.detectChanges();return {f,c:f.componentInstance,request,debt,quota};
   }
+  it('muestra el equivalente USD de la próxima cuota en la tarjeta y en Pagos', async () => {
+    const { f, c, debt, quota } = await setup();
+    const corrected = { ...debt, proxima_cuota: { importe: '150.00', estimada: false } };
+    f.componentRef.setInput('referenceRate', '1000');
+    c.items.set([corrected]);
+    c.selected.set(corrected);
+    c.installments.set([{ ...quota, importe: '150.00' }]);
+    c.quota.set({ ...quota, importe: '150.00' });
+    f.detectChanges();
+    for (const selector of ['.next-quota-amount', '.quota-payment-amount']) {
+      const amount = f.nativeElement.querySelector(selector);
+      expect(amount.textContent).toContain('ARS 150,00');
+      expect(amount.textContent).toContain('≈ USD 0,15');
+    }
+    c.hidden.set(true);
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('.next-quota-amount .debt-equivalent')).toBeNull();
+    expect(f.nativeElement.querySelector('.quota-payment-amount .debt-equivalent')).toBeNull();
+  });
+
   it.each([
     ['2026-11', '2026-12'],
     ['2026-10', '2026-10'],
