@@ -1,11 +1,11 @@
 @if (!amountsHidden()) {
   <form (ngSubmit)="confirm()" [attr.aria-label]="'Ajuste de saldo de ' + name()">
     <strong>Ajustar saldo</strong>
-    @if (!fixedCurrency()) {
+    @if (currencies().length > 1) {
       <label>Moneda
-        <select name="adjustmentCurrency" [ngModel]="chosenCurrency()" (ngModelChange)="chosenCurrency.set($event)"
+        <select name="adjustmentCurrency" [ngModel]="currency()" (ngModelChange)="selectCurrency($event)"
           [disabled]="saving() || !!pending()">
-          @for (option of currencies; track option) { <option [value]="option">{{ option }}</option> }
+          @for (option of currencies(); track option) { <option [value]="option">{{ option }}</option> }
         </select>
       </label>
     }

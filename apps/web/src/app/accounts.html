@@ -243,7 +243,8 @@
         </div>
         @if (adjustmentAccount() === account.id) {
           <app-account-balance-adjustment [space]="space" [account]="account.id" [name]="account.nombre"
-            [fixedCurrency]="account.moneda" [amountsHidden]="amountsHidden()"
+            [openingCurrency]="account.moneda" [amountsHidden]="amountsHidden()"
+            [dualCurrencyCash]="account.tipo === 'efectivo' && (account.moneda === 'ARS' || account.moneda === 'USD')"
             (closed)="adjustmentAccount.set(null)" (saved)="adjustmentSaved()" />
         }
         @if (editingAccount()?.id === account.id) {

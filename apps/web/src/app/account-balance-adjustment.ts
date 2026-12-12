@@ -35,13 +35,18 @@ export class AccountBalanceAdjustment implements OnInit {
   readonly space = input.required<string>();
   readonly account = input.required<string>();
   readonly name = input.required<string>();
-  readonly fixedCurrency = input<Currency>();
+  readonly openingCurrency = input<Currency>();
+  readonly dualCurrencyCash = input(false);
   readonly amountsHidden = input(false);
   readonly saved = output<void>();
   readonly closed = output<void>();
-  readonly currencies = currencies;
-  readonly chosenCurrency = signal<Currency>('ARS');
-  readonly currency = computed(() => this.fixedCurrency() ?? this.chosenCurrency());
+  readonly currencies = computed<readonly Currency[]>(() => {
+    if (this.dualCurrencyCash()) return ['ARS', 'USD'];
+    const opening = this.openingCurrency();
+    return opening ? [opening] : currencies;
+  });
+  private readonly chosenCurrency = signal<Currency | null>(null);
+  readonly currency = computed(() => this.chosenCurrency() ?? this.openingCurrency() ?? 'ARS');
   readonly balance = signal<Balance | null>(null);
   readonly target = signal('');
   readonly loading = signal(false);
@@ -74,6 +79,13 @@ export class AccountBalanceAdjustment implements OnInit {
 
   ngOnInit(): void {
     void this.load();
+  }
+
+  selectCurrency(currency: Currency): void {
+    if (this.saving() || this.pending() || currency === this.currency() || !this.currencies().includes(currency)) return;
+    this.chosenCurrency.set(currency);
+    this.target.set('');
+    this.error.set('');
   }
 
   async load(): Promise<void> {
