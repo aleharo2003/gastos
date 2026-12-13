@@ -415,12 +415,17 @@ export class Commitments implements OnChanges{
     return this.categories.find(([id]) => id === key)?.[1] ?? '';
   }
 
-  monthStatus(item: MonthlyItem) {
+  debtTone(item: Commitment) {
+    if (!item.proximo_vencimiento) return null;
+    return item.proximo_vencimiento < today() ? 'overdue' : 'pending';
+  }
+
+  monthStatus(item: Installment) {
     if (item.estado === 'no_aplica') return { label: 'No aplica', tone: 'neutral' };
     if (item.estado === 'pagada') return { label: 'Pagado', tone: 'paid' };
     if (item.pendiente_ajuste) return {
       label: item.vencida ? 'Pendiente de ajuste · Vencido' : 'Pendiente de ajuste',
-      tone: item.vencida ? 'overdue' : 'neutral',
+      tone: item.vencida ? 'overdue' : 'pending',
     };
     if (item.estimado) return {
       label: item.vencida ? 'Por confirmar · Vencido' : 'Por confirmar',
