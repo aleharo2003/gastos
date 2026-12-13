@@ -158,10 +158,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   background: var(--g-surface);
   overflow-wrap: anywhere;
 }
-.month-ledger tr[data-tone="pending"], .record-grid li[data-tone="pending"] {
+.month-ledger tbody tr[data-tone="pending"], .record-grid li[data-tone="pending"] {
   background: var(--piggo-warning-surface);
 }
-.month-ledger tr[data-tone="overdue"], .record-grid li[data-tone="overdue"] {
+.month-ledger tbody tr[data-tone="overdue"], .record-grid li[data-tone="overdue"] {
   background: var(--piggo-danger-surface);
 }
 .commitment-panel li[data-tone="overdue"] { border-inline-start: 3px solid var(--g-error); }
