@@ -5,13 +5,37 @@ import { Accounts } from './accounts';
 import { AuthSession } from './auth-session';
 
 describe('Cuentas', () => {
-  function setup(balance = vi.fn().mockResolvedValue({ totales: [], saldos_por_cuenta: [] })) {
+  function setup(balance = vi.fn().mockResolvedValue({ totales: [], saldos_por_cuenta: [] }),
+    quote?: () => Promise<unknown>) {
     const request = vi.fn().mockResolvedValue({ items: [], next_offset: null });
-    TestBed.configureTestingModule({ imports:[Accounts], providers:[{provide:AuthSession,useValue:{accountRequest:(...args:unknown[]) => String(args[1]).endsWith('/due-overview') ? Promise.resolve({fecha:'2026-11-17',fin_semana:'2026-11-22',grupos:{hoy:{cantidad:0,totales:[],items:[]},semana:{cantidad:0,totales:[],items:[]},vencidas:{cantidad:0,totales:[],items:[]}},resumen_mes:[],saldos:[],presupuesto:{limites:{diario:null,semanal:null},gastos:[]}}) : String(args[1]).includes('/installment-drafts?') ? Promise.resolve({borradores:0,items:[],next_offset:null}) : String(args[1]).includes('/installments?month=') ? Promise.resolve({mes:new URL('https://local'+String(args[1])).searchParams.get('month'),totales:[],items:[],next_offset:null}) : String(args[1]).includes('account-balance') ? balance(...args) : (String(args[1]).includes('/incomes') || String(args[1]).includes('/transfers') || String(args[1]).includes('/savings-goals') || String(args[1]).includes('/commitments')) ? Promise.resolve({items:[],next_offset:null}) : String(args[1]).includes('spending-plan') ? Promise.resolve({version:0,datos:{limites:{diario:null,semanal:null},conceptos:[]}}) : String(args[1]).includes('expense-summary') ? Promise.resolve({fecha:'2026-11-11',mes:'2026-11',totales:[]}) : String(args[1]).includes('/expenses') ? Promise.resolve({items:[],next_offset:null}) : request(...args)}}] });
+    TestBed.configureTestingModule({ imports:[Accounts], providers:[{provide:AuthSession,useValue:{accountRequest:(...args:unknown[]) => quote && String(args[1]).endsWith('/usd-reference') ? quote() : String(args[1]).endsWith('/due-overview') ? Promise.resolve({fecha:'2026-11-17',fin_semana:'2026-11-22',grupos:{hoy:{cantidad:0,totales:[],items:[]},semana:{cantidad:0,totales:[],items:[]},vencidas:{cantidad:0,totales:[],items:[]}},resumen_mes:[],saldos:[],presupuesto:{limites:{diario:null,semanal:null},gastos:[]}}) : String(args[1]).includes('/installment-drafts?') ? Promise.resolve({borradores:0,items:[],next_offset:null}) : String(args[1]).includes('/installments?month=') ? Promise.resolve({mes:new URL('https://local'+String(args[1])).searchParams.get('month'),totales:[],items:[],next_offset:null}) : String(args[1]).includes('account-balance') ? balance(...args) : (String(args[1]).includes('/incomes') || String(args[1]).includes('/transfers') || String(args[1]).includes('/savings-goals') || String(args[1]).includes('/commitments')) ? Promise.resolve({items:[],next_offset:null}) : String(args[1]).includes('spending-plan') ? Promise.resolve({version:0,datos:{limites:{diario:null,semanal:null},conceptos:[]}}) : String(args[1]).includes('expense-summary') ? Promise.resolve({fecha:'2026-11-11',mes:'2026-11',totales:[]}) : String(args[1]).includes('/expenses') ? Promise.resolve({items:[],next_offset:null}) : request(...args)}}] });
     const fixture = TestBed.createComponent(Accounts);
     fixture.componentRef.setInput('space','space-1'); fixture.detectChanges();
     return { fixture, request, component:fixture.componentInstance };
   }
+  it('muestra la última venta en los dos inicios y en Deudas y actualiza al recibir una cotización', async () => {
+    const previous = { fecha: '2025-01-01', tasa: '1100.0000' };
+    const sale = { fecha: '2025-01-02', tasa: '1250.2500' };
+    const quote = vi.fn().mockResolvedValue({ cotizacion: previous, ultima_venta: sale });
+    const { fixture, component } = setup(undefined, quote);
+    await fixture.whenStable();
+    for (const tab of ['today', 'expenses', 'debts'] as const) {
+      component.tab.set(tab);
+      fixture.detectChanges();
+      const panel = fixture.nativeElement.querySelector(tab === 'debts' ? '.debt-quote' : '[aria-labelledby="home-dollar-title"]');
+      expect(panel.textContent).toContain('1 USD = ARS 1.250,25');
+      expect(panel.textContent).toContain('Última venta');
+      expect(panel.querySelector('time').dateTime).toBe(sale.fecha);
+    }
+    quote.mockResolvedValue({ cotizacion: { fecha: '2025-01-03', tasa: '1300.0000' } });
+    component.exchangeHistoryChanged();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const panel = fixture.nativeElement.querySelector('.debt-quote');
+    expect(panel.textContent).toContain('1 USD = ARS 1.300');
+    expect(panel.textContent).not.toContain('Última venta');
+  });
+
   it('muestra los saldos al elegir destino en Ingresos y los actualiza al guardar', async () => {
     let saved = false;
     const balance = vi.fn().mockImplementation(async () => ({
