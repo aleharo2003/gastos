@@ -47,6 +47,13 @@ describe('Presupuestos HTTP',()=>{
       .send({ ...cotizacion, tasa: '0.00' }).expect(400);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+  it('expone la última venta como referencia de pantalla', async () => {
+    const result = { cotizacion: null, ultima_venta: { fecha: '2026-11-12', tasa: '1700.0040' } };
+    fetchMock.mockResolvedValue(new Response(JSON.stringify(result)));
+    await request(app.getHttpServer()).get(`/api/spaces/${space}/usd-reference`).set('Authorization', 'Bearer token')
+      .expect(200).expect(result);
+  });
+
   it('requiere token y reenvia lectura y guardado sin cache',async()=>{
     await request(app.getHttpServer()).get(path).expect(401);expect(fetchMock).not.toHaveBeenCalled();
     await request(app.getHttpServer()).get(path).set('Authorization','Bearer token').expect(200).expect(value).expect('Cache-Control','no-store');
