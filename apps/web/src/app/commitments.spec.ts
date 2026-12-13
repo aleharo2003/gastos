@@ -463,6 +463,31 @@ describe('Deudas fijas',()=>{
       .toMatchObject({ primer_vencimiento: '2026-11-30' });
   });
 
+  it('colorea la fila mensual y la tarjeta de cuota según el saldo y el vencimiento', async () => {
+    const { c, f, debt, quota } = await setup();
+    const states = [
+      { estado: 'pendiente', vencida: false, tone: 'pending' },
+      { estado: 'parcial', vencida: false, tone: 'pending' },
+      { estado: 'pendiente', vencida: true, tone: 'overdue' },
+      { estado: 'parcial', vencida: true, tone: 'overdue' },
+      { estado: 'pagada', vencida: false, tone: 'paid' },
+      { estado: 'no_aplica', vencida: false, tone: 'neutral' },
+    ];
+    const rows = states.map(({ estado, vencida }, i) => ({
+      ...quota, id: String(i), numero: i + 1, estado, vencida,
+      nombre: 'Casa', moneda: 'ARS', cuenta_id: 'bank',
+    }));
+    c.selected.set(debt);
+    c.monthItems.set(rows);
+    c.installments.set(rows);
+    f.detectChanges();
+
+    for (const selector of ['.month-ledger tbody tr', '.quota-list .record-grid > li']) {
+      const nodes = Array.from(f.nativeElement.querySelectorAll(selector)) as HTMLElement[];
+      expect(nodes.map(node => node.dataset['tone'])).toEqual(states.map(state => state.tone));
+    }
+  });
+
   it('identifica estimados vencidos y conserva el estado del importe', async () => {
     const { c, quota } = await setup();
     const draft = { ...quota, nombre: 'Luz', moneda: 'ARS', cuenta_id: 'bank', estimado: true };
