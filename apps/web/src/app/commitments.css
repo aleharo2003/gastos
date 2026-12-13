@@ -124,7 +124,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   border-bottom: 1px solid color-mix(in srgb, var(--g-border) 30%, var(--g-surface));
 }
 .month-ledger thead { background: var(--g-soft); color: var(--g-ink); }
-.month-ledger tbody tr:where(:nth-child(even)) { background: var(--g-stripe); }
+.month-ledger tbody tr:where(:nth-child(even)) { background: var(--debt-row-bg, var(--g-stripe)); }
 .month-ledger tbody tr:last-child > * { border-block-end: 0; }
 .month-ledger .numeric { text-align: end; white-space: nowrap; }
 .month-ledger .balance { font-weight: 900; }
@@ -155,14 +155,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   margin-block: .45rem;
   padding: .75rem;
   border-radius: var(--piggo-radius-control);
-  background: var(--g-surface);
+  background: var(--debt-row-bg, var(--g-surface));
   overflow-wrap: anywhere;
-}
-.month-ledger tbody tr[data-tone="pending"], .record-grid li[data-tone="pending"] {
-  background: var(--piggo-warning-surface);
-}
-.month-ledger tbody tr[data-tone="overdue"], .record-grid li[data-tone="overdue"] {
-  background: var(--piggo-danger-surface);
 }
 .commitment-panel li[data-tone="overdue"] { border-inline-start: 3px solid var(--g-error); }
 .quota-panel h4 { margin-block-end: .5rem; }
@@ -181,7 +175,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
     gap: .45rem .65rem;
     padding: .8rem;
     margin-block-end: .55rem;
-    background: var(--g-surface);
+    background: var(--debt-row-bg, var(--g-surface));
     border: 1px solid color-mix(in srgb, var(--g-border) 50%, var(--g-bg));
     border-radius: var(--piggo-radius-control);
   }
