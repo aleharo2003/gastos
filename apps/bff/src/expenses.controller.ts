@@ -301,10 +301,16 @@ export class ExpensesController {
         return { id: result.id, anulado: true };
       }
       if (body) return expense(data, space, account);
-      const page = data as { items: unknown[]; next_offset: number | null };
+      const page = data as { items: unknown[]; next_offset: number | null; totales?: { moneda: string; total: string }[] };
       if (!page || !Array.isArray(page.items) || page.items.length > 100 ||
           !(page.next_offset === null || page.next_offset === offset + 100)) throw new Error();
-      return { items: page.items.map(item => expense(item, space, account)), next_offset: page.next_offset };
+      const totals = page.totales;
+      if (totals !== undefined && (!Array.isArray(totals) || totals.length > 3 ||
+          totals.some(row => !row || !['ARS', 'USD', 'EUR'].includes(row.moneda) ||
+            typeof row.total !== 'string' || !/^(?:0|[1-9][0-9]{0,30})\.\d{2}$/.test(row.total)) ||
+          new Set(totals.map(row => row.moneda)).size !== totals.length)) throw new Error();
+      return { items: page.items.map(item => expense(item, space, account)), next_offset: page.next_offset,
+        ...(totals && { totales: totals.map(({ moneda, total }) => ({ moneda, total })) }) };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       throw new BadGatewayException('No se pudo consultar FastAPI');
