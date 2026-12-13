@@ -13,9 +13,8 @@ import { AuthSession } from './auth-session';
 import { installmentLocalDate as today, prepareInstallmentPayment, submitInstallmentPayment, type InstallmentPayment, type Payment } from './installment-payment';
 import { Receipts } from './receipts';
 import { normalizeAmount,showAmount } from './expenses';
-import { cents, money, rateUnits, reference } from './money-reference';
+import { cents, money, displayRateUnits, formatUsdRate, reference } from './money-reference';
 export type { Payment } from './installment-payment';
-const debtRateFormat = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 4 });
 type LoanSystem = 'frances' | 'aleman';
 export type Commitment={sistema_amortizacion?:LoanSystem;tna?:string;indice_ajuste?:string;cuotas_no_aplican?:number;variable?:boolean;pausado?:boolean;version?:number;id:string;espacio_id:string;cuenta_id:string;nombre:string;moneda:string;importe:string;categoria:string|null;
   primer_vencimiento:string;total_cuotas:number|null;cuotas_pagadas:number;total:string;pagado:string;pendiente:string;proximo_vencimiento:string|null;proxima_cuota?:{importe:string;estimada:boolean}};
@@ -34,6 +33,7 @@ export class Commitments implements OnChanges{
   @Input() active = true;
   @Input() referenceRate = '';
   @Input() referenceDate = '';
+  @Input() referenceFromSale = false;
   readonly referenceLoading = signal(false);
   readonly referenceError = signal(false);
   @Input() reminder: InstallmentReminder | null = null;
@@ -381,8 +381,7 @@ export class Commitments implements OnChanges{
   }
 
   debtQuoteLabel(): string {
-    const rate = rateUnits(this.referenceRate);
-    return rate === null ? '' : debtRateFormat.format(Number(rate) / 10_000);
+    return formatUsdRate(this.referenceRate);
   }
 
   isPreviousDebtQuote(): boolean {
@@ -391,7 +390,7 @@ export class Commitments implements OnChanges{
 
   usdDebtEquivalent(currency: string, amount: string): string | null {
     if (currency !== 'ARS' || this.hidden() || !this.referenceRate) return null;
-    const rate = rateUnits(this.referenceRate);
+    const rate = displayRateUnits(this.referenceRate);
     if (rate === null) return null;
     const usd = reference([{ moneda: 'ARS', mes: amount }], 'mes', 'USD', rate);
     return usd === null ? null : money(usd);
