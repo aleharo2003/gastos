@@ -352,7 +352,8 @@ export class PlanningController {
       if (usd && month !== undefined) url.searchParams.set('fecha', String(month));
       const result=await fetch(url,{
         method:writing?(resource==='reminder-preferences'?'PUT':'POST'):'GET',redirect:'error',signal:AbortSignal.timeout(timeout),
-        headers:{Accept:'application/json',Authorization:`Bearer ${parts[1]}`,...(writing?{'Content-Type':'application/json'}:{})},
+        headers:{Accept:'application/json',Authorization:`Bearer ${parts[1]}`,
+          ...(usd?{'X-Piggo-Quote-Options':'last-sale'}:{}),...(writing?{'Content-Type':'application/json'}:{})},
         ...(writing?{body:JSON.stringify(body)}:{}),
       });
       if (result.status === 409) await movementConflict(result);

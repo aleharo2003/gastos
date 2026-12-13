@@ -82,12 +82,12 @@ def display_reference(session, space, day):
     return result
 
 
-def read_rate(session, user, space, day):
+def read_rate(session, user, space, day, *, include_last_sale=False):
     require_member(session, user, space)
-    return display_reference(session, space, day)
+    return display_reference(session, space, day) if include_last_sale else effective_rate(session, space, day)
 
 
-def save_rate(session, user, space, body, day):
+def save_rate(session, user, space, body, day, *, include_last_sale=False):
     require_member(session, user, space, write=True)
     session.execute(text("""
         INSERT INTO public.cotizaciones_manuales (espacio_id, fecha, tasa)
@@ -95,17 +95,24 @@ def save_rate(session, user, space, body, day):
         ON CONFLICT (espacio_id, fecha) DO UPDATE SET tasa=excluded.tasa
         WHERE cotizaciones_manuales.tasa IS DISTINCT FROM excluded.tasa
     """), {'space': space, **body.model_dump()})
-    return display_reference(session, space, day)
+    return display_reference(session, space, day) if include_last_sale else effective_rate(session, space, day)
 
 
 @router.get('/spaces/{space}/usd-reference')
 def get_reference(space: UUID, request: Request, response: Response, fecha: date | None = None):
-    return execute(request, response, space, lambda session, user: read_rate(session, user, space, fecha or local_today()))
+    # El BFF anterior sigue validando un objeto de una sola propiedad durante el despliegue.
+    include_last_sale = request.headers.get('x-piggo-quote-options') == 'last-sale'
+    return execute(request, response, space, lambda session, user: read_rate(
+        session, user, space, fecha or local_today(), include_last_sale=include_last_sale,
+    ))
 
 
 @router.post('/spaces/{space}/usd-reference')
 def post_reference(space: UUID, body: ManualRate, request: Request, response: Response):
-    return execute(request, response, space, lambda session, user: save_rate(session, user, space, body, local_today()))
+    include_last_sale = request.headers.get('x-piggo-quote-options') == 'last-sale'
+    return execute(request, response, space, lambda session, user: save_rate(
+        session, user, space, body, local_today(), include_last_sale=include_last_sale,
+    ))
 
 def market_type(session, user, space):
     require_member(session, user, space)
