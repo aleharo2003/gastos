@@ -2,10 +2,24 @@ export type CurrencyTotal = {moneda:string;dia:string;mes:string;semana?:string;
 export function rateUnits(value:string): bigint | null {
   const normalized=value.trim().replace(',', '.');
   if(!/^(?:0|[1-9][0-9]{0,7})(?:\.[0-9]{1,4})?$/.test(normalized)) return null;
+  return displayRateUnits(normalized);
+}
+
+export function displayRateUnits(value: string): bigint | null {
+  const normalized = value.trim().replace(',', '.');
+  if (!/^(?:0|[1-9][0-9]{0,13})(?:\.\d{1,4})?$/.test(normalized)) return null;
   const [whole,fraction='']=normalized.split('.');
   const rate=BigInt(whole)*10000n+BigInt(fraction.padEnd(4,'0'));
   return rate>0n ? rate : null;
 }
+export function formatUsdRate(value: string): string {
+  const units = displayRateUnits(value);
+  if (units === null) return '';
+  const whole = (units / 10000n).toLocaleString('es-AR');
+  const fraction = (units % 10000n).toString().padStart(4, '0').replace(/0+$/, '');
+  return fraction ? whole + ',' + fraction : whole;
+}
+
 export function cents(value:string):bigint {
   if(!/^(?:0|[1-9][0-9]{0,30})\.[0-9]{2}$/.test(value)) throw new Error('Importe invalido');
   return BigInt(value.replace('.',''));
