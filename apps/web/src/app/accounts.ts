@@ -16,7 +16,7 @@ import { ReminderPreferences } from './reminder-preferences';
 import { BudgetAlerts } from './budget-alerts';
 import { Planning } from './planning';
 import { Expenses, normalizeAmount, showAmount } from './expenses';
-import { money, rateUnits, reference } from './money-reference';
+import { formatUsdRate, money, rateUnits, reference } from './money-reference';
 import { ChangeDetectorRef, Component, computed, DestroyRef, effect, inject, Input, OnInit, signal, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MoneyInput } from './money-input';
@@ -24,6 +24,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { DOCUMENT } from '@angular/common';
 import { UsdHolding } from './usd-holding';
 import { UsdSales } from './usd-sales';
+import { installmentLocalDate, watchInstallmentDay } from './installment-date';
 import { UsdReference } from './usd-reference';
 import { AuthSession } from './auth-session';
 
@@ -256,6 +257,22 @@ export class Accounts implements OnInit {
   editedName = '';
   private readonly auth = inject(AuthSession);
   private readonly usdReference = inject(UsdReference);
+  readonly displayedQuote = computed(() => {
+    const sale = this.usdReference.lastSale();
+    const fromSale = !!sale && sale.space === this.space && this.referenceDate() !== installmentLocalDate();
+    const rate = fromSale ? sale.rate : this.referenceRate();
+    const date = fromSale ? sale.date : this.referenceDate();
+    return { rate, date, fromSale, formatted: formatUsdRate(rate) };
+  });
+
+  exchangeHistoryChanged(): void {
+    this.planRevision.update(this.incrementPlan);
+    this.refreshReference();
+  }
+
+  private refreshReference(): void {
+    void this.usdReference.refresh(this.space).catch(() => {});
+  }
   private alive = true;
   private pending?: NewAccount;
   private balanceRequest = 0;
@@ -273,6 +290,10 @@ export class Accounts implements OnInit {
 
   constructor() {
     try { this.amountsHidden.set(localStorage.getItem('gastos.totals.hidden') === 'true'); } catch {}
+    const dayWatch = watchInstallmentDay(() => {
+      this.refreshReference();
+      return true;
+    });
     window.addEventListener('gastos-privacy', this.privacyListener);
     window.addEventListener('gastos-reference', this.rateListener);
     effect(() => {
@@ -283,6 +304,7 @@ export class Accounts implements OnInit {
       if (this.tab() !== 'accounts') this.closeBalance();
     });
     inject(DestroyRef).onDestroy(() => {
+      dayWatch.stop();
       this.alive = false;
       window.removeEventListener('gastos-privacy', this.privacyListener);
       window.removeEventListener('gastos-reference', this.rateListener);
@@ -371,7 +393,7 @@ export class Accounts implements OnInit {
     const reference = this.usdReference.current(this.space);
     this.referenceRate.set(reference?.rate ?? '');
     this.referenceDate.set(reference?.date ?? '');
-    void this.usdReference.refresh(this.space).catch(() => {});
+    this.refreshReference();
     void this.load();
   }
   private get path() { return `/api/spaces/${encodeURIComponent(this.space)}/accounts`; }

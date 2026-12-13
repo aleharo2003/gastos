@@ -64,12 +64,30 @@ def effective_rate(session, space, day):
     return {'cotizacion': {'fecha': row['fecha'].isoformat(), 'tasa': format(row['tasa'], '.4f')}}
 
 
-def read_rate(session, user, space, day):
+def last_sale_rate(session, space, day):
+    return session.execute(text("""
+        SELECT fecha, tasa FROM public.ventas_usd
+        WHERE espacio_id=:space AND tipo='venta' AND anulado_en IS NULL AND fecha<=:day AND tasa>0
+        ORDER BY fecha DESC, registrada_en DESC NULLS LAST, id DESC LIMIT 1
+    """), {'space': space, 'day': day}).mappings().one_or_none()
+
+
+def display_reference(session, space, day):
+    result = effective_rate(session, space, day)
+    quote = result['cotizacion']
+    if quote is None or quote['fecha'] != day.isoformat():
+        sale = last_sale_rate(session, space, day)
+        if sale is not None:
+            result['ultima_venta'] = {'fecha': sale['fecha'].isoformat(), 'tasa': format(sale['tasa'], '.4f')}
+    return result
+
+
+def read_rate(session, user, space, day, *, include_last_sale=False):
     require_member(session, user, space)
-    return effective_rate(session, space, day)
+    return display_reference(session, space, day) if include_last_sale else effective_rate(session, space, day)
 
 
-def save_rate(session, user, space, body, day):
+def save_rate(session, user, space, body, day, *, include_last_sale=False):
     require_member(session, user, space, write=True)
     session.execute(text("""
         INSERT INTO public.cotizaciones_manuales (espacio_id, fecha, tasa)
@@ -77,17 +95,24 @@ def save_rate(session, user, space, body, day):
         ON CONFLICT (espacio_id, fecha) DO UPDATE SET tasa=excluded.tasa
         WHERE cotizaciones_manuales.tasa IS DISTINCT FROM excluded.tasa
     """), {'space': space, **body.model_dump()})
-    return effective_rate(session, space, day)
+    return display_reference(session, space, day) if include_last_sale else effective_rate(session, space, day)
 
 
 @router.get('/spaces/{space}/usd-reference')
 def get_reference(space: UUID, request: Request, response: Response, fecha: date | None = None):
-    return execute(request, response, space, lambda session, user: read_rate(session, user, space, fecha or local_today()))
+    # El BFF anterior sigue validando un objeto de una sola propiedad durante el despliegue.
+    include_last_sale = request.headers.get('x-piggo-quote-options') == 'last-sale'
+    return execute(request, response, space, lambda session, user: read_rate(
+        session, user, space, fecha or local_today(), include_last_sale=include_last_sale,
+    ))
 
 
 @router.post('/spaces/{space}/usd-reference')
 def post_reference(space: UUID, body: ManualRate, request: Request, response: Response):
-    return execute(request, response, space, lambda session, user: save_rate(session, user, space, body, local_today()))
+    include_last_sale = request.headers.get('x-piggo-quote-options') == 'last-sale'
+    return execute(request, response, space, lambda session, user: save_rate(
+        session, user, space, body, local_today(), include_last_sale=include_last_sale,
+    ))
 
 def market_type(session, user, space):
     require_member(session, user, space)

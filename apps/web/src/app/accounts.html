@@ -19,6 +19,19 @@
     <button type="button" (click)="tab.set('usd'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'usd' ? 'page' : null">Cambio</button>
   </nav>
 </div>
+@if ((tab() === 'today' || tab() === 'expenses') && !amountsHidden()) {
+  @let quote = displayedQuote();
+  <section class="workspace-panel" aria-labelledby="home-dollar-title">
+    <h3 id="home-dollar-title">Cotización USD</h3>
+    @if (quote.formatted) {
+      <strong>1 USD = ARS {{ quote.formatted }}</strong>
+      @if (quote.fromSale) { · Última venta }
+      @if (quote.date) { · <time [attr.datetime]="quote.date">{{ quote.date.split('-').reverse().join('/') }}</time> }
+    } @else {
+      <p>Sin cotización disponible.</p>
+    }
+  </section>
+}
 <app-budget-alerts class="budget-notices" [space]="space" [revision]="planRevision()" [hiddenAmounts]="amountsHidden()" />
 @if (items().length) {
   <button id="quick-expense-action" type="button" class="quick-expense-action" (click)="openQuickExpense()"
@@ -42,7 +55,7 @@
   } @else {
     <app-usd-sales class="workspace-panel" [space]="space" [accounts]="items()"
       [moreAccounts]="next() !== null" [accountsLoading]="loading()" (loadAccounts)="load(true)"
-      (changed)="planRevision.update(incrementPlan)" />
+      (changed)="exchangeHistoryChanged()" />
   }
 }
 @if(draftCount()>0){<p role="status">Tenés {{ draftCount() }} montos estimados por confirmar. <button type="button" class="secondary" (click)="reviewEstimatedAmounts()">Revisar estimados</button></p>}
@@ -360,7 +373,7 @@
   [reminder]="installmentReminder()"
   [active]="tab() === 'debts'" (draftsChanged)="draftCount.set($event)"
   [hidden]="tab() !== 'debts'" [space]="space" [accounts]="items()"
-  [referenceRate]="referenceRate()" [referenceDate]="referenceDate()"
+  [referenceRate]="displayedQuote().rate" [referenceDate]="displayedQuote().date" [referenceFromSale]="displayedQuote().fromSale"
   [moreAccounts]="next() !== null" [accountsLoading]="loading()"
   (loadAccounts)="load(true)" (changed)="planRevision.update(incrementPlan)"
   (openExpense)="tab.set('expenses'); expenses?.openEntry()" />
@@ -407,5 +420,5 @@
 @if (tab() === 'movements') {
   <app-movements [space]="space" [accounts]="items()" [initialAccount]="movementAccount()" [initialReport]="movementReport()" [amountsHidden]="amountsHidden()"
     [moreAccounts]="next() !== null" [accountsLoading]="loading()" (loadAccounts)="load(true)"
-    (changed)="planRevision.update(incrementPlan)" />
+    (changed)="exchangeHistoryChanged()" />
 }

@@ -33,7 +33,7 @@ describe('Presupuestos HTTP',()=>{
     fetchMock.mockImplementation(async () => new Response(JSON.stringify({...preferences,hora_local:'24:00'})));
     await request(app.getHttpServer()).get(route).set('Authorization','Bearer token').expect(502);
   });
-  it('consulta y guarda cotizaciones manuales por fecha', async () => {
+  it('consulta y guarda cotizaciones aunque FastAPI todavía no incluya última venta', async () => {
     const route = `/api/spaces/${space}/usd-reference`;
     const cotizacion = { fecha: '2026-11-12', tasa: '1720.2500' };
     fetchMock.mockImplementation(async () => new Response(JSON.stringify({ cotizacion })));
@@ -43,10 +43,25 @@ describe('Presupuestos HTTP',()=>{
     await request(app.getHttpServer()).post(route).set('Authorization', 'Bearer token')
       .send(cotizacion).expect(200).expect({ cotizacion });
     expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: 'POST', body: JSON.stringify(cotizacion) });
+    for (const [, options] of fetchMock.mock.calls) {
+      expect(new Headers(options.headers).get('x-piggo-quote-options')).toBe('last-sale');
+    }
     await request(app.getHttpServer()).post(route).set('Authorization', 'Bearer token')
       .send({ ...cotizacion, tasa: '0.00' }).expect(400);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+  it('expone la última venta como referencia de pantalla', async () => {
+    const result = { cotizacion: null, ultima_venta: { fecha: '2026-11-12', tasa: '1700.0040' } };
+    const route = `/api/spaces/${space}/usd-reference`;
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify(result)));
+    await request(app.getHttpServer()).get(route).set('Authorization', 'Bearer token').expect(200).expect(result);
+    await request(app.getHttpServer()).post(route).set('Authorization', 'Bearer token')
+      .send({ fecha: '2026-11-10', tasa: '1650.00' }).expect(200).expect(result);
+    for (const [, options] of fetchMock.mock.calls) {
+      expect(new Headers(options.headers).get('x-piggo-quote-options')).toBe('last-sale');
+    }
+  });
+
   it('requiere token y reenvia lectura y guardado sin cache',async()=>{
     await request(app.getHttpServer()).get(path).expect(401);expect(fetchMock).not.toHaveBeenCalled();
     await request(app.getHttpServer()).get(path).set('Authorization','Bearer token').expect(200).expect(value).expect('Cache-Control','no-store');

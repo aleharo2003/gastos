@@ -104,7 +104,7 @@
               @if (referenceDate) {
                 · <time [attr.datetime]="referenceDate">{{ referenceDate.split('-').reverse().join('/') }}</time>
               }
-              @if (isPreviousDebtQuote()) { · Última disponible }
+              @if (referenceFromSale) { · Última venta } @else if (isPreviousDebtQuote()) { · Última disponible }
             </p>
             <small>Equivalentes estimados al tipo de cambio indicado.</small>
           } @else if (referenceLoading()) {

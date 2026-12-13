@@ -1,4 +1,5 @@
 """Prueba el saldo, la referencia histórica y los reintentos en la base desechable."""
+from datetime import timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -11,7 +12,7 @@ from app.incomes import account_balance
 from app.movements import list_movements, parse_cursor, void_movement
 from app.payment_quote import PaymentQuote, resolve_payment_quote
 from app.usd_holdings import usd_holding
-from app.usd_reference import ManualRate, save_rate
+from app.usd_reference import ManualRate, read_rate, save_rate
 from app.usd_offers import AcceptOffer, OfferInput, accept_offer, save_offer
 from app.usd_sales import SaleInput, list_sales, local_today, sale_analysis, save_sale
 
@@ -184,9 +185,18 @@ def check_fx_sales(runtime_url, migration_url):
             assert sale_cash['origen_id'] == sale_cash['destino_id'] == str(cash)
             assert save_sale(s, owner, owner, sell_cash) == sale_cash
             assert cash_balances() == {'ARS': '4100000.00', 'USD': '0.00', 'EUR': '0.00'}
+            assert 'ultima_venta' not in read_rate(s, owner, owner, day, include_last_sale=True)
+            next_day = day + timedelta(days=1)
+            expected_sale = {'tasa': sale_cash['tasa'], 'fecha': day.isoformat()}
+            assert set(read_rate(s, owner, owner, next_day)) == {'cotizacion'}
+            assert read_rate(s, owner, owner, next_day, include_last_sale=True)['ultima_venta'] == expected_sale
+            previous = ManualRate(fecha=(day - timedelta(days=1)).isoformat(), tasa='1600')
+            assert set(save_rate(s, owner, owner, previous, next_day)) == {'cotizacion'}
+            assert save_rate(s, owner, owner, previous, next_day, include_last_sale=True)['ultima_venta'] == expected_sale
             same_account = list_movements(s, owner, owner, filters | {'cuenta': cash}, None)
             assert {row['id'] for row in same_account['items']} == {str(buy_cash.id), str(sell_cash.id)}
             void_movement(s, owner, owner, 'cambio', sell_cash.id)
+            assert read_rate(s, owner, owner, next_day, include_last_sale=True)['ultima_venta']['tasa'] == '3400.0080'
             assert cash_balances() == {'ARS': '600000.00', 'USD': '2000.00', 'EUR': '0.00'}
             try:
                 save_sale(s, owner, owner, sell_cash.model_copy(update={'id': uuid4(), 'origen_id': bank, 'destino_id': bank}))
