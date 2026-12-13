@@ -11,8 +11,36 @@ describe('Filtros y categorías',()=>{
     const fixture=TestBed.createComponent(Expenses);
     fixture.componentRef.setInput('space','space');fixture.componentRef.setInput('account',{id:'account',nombre:'Banco'});
     fixture.detectChanges();await fixture.whenStable();
-    return {request,c:fixture.componentInstance};
+    return {fixture,request,c:fixture.componentInstance};
   }
+  it('muestra los totales completos por moneda al filtrar, incluso al cargar otra página', async () => {
+    const {fixture, request, c} = await setup();
+    c.filterFrom = '2026-11-01';
+    c.filterTo = '2026-11-30';
+    request.mockResolvedValueOnce({items: [row], next_offset: 100, totales: [
+      {moneda: 'ARS', total: '1500.25'}, {moneda: 'USD', total: '30.00'},
+    ]});
+    await c.applyFilters();
+    fixture.detectChanges();
+    const panel = () => fixture.nativeElement.querySelector('.filtered-total');
+    expect(panel().textContent).toContain('ARS 1.500,25');
+    expect(panel().textContent).toContain('USD 30,00');
+    request.mockResolvedValueOnce({items: [{...row, id: 'otro'}], next_offset: null});
+    await c.load(true);
+    fixture.detectChanges();
+    expect(panel().textContent).toContain('ARS 1.500,25');
+    c.reportAmountsHidden.set(true);
+    fixture.detectChanges();
+    expect(panel().textContent).not.toContain('1.500,25');
+    c.reportAmountsHidden.set(false);
+    request.mockResolvedValueOnce({items: [], next_offset: null, totales: []});
+    await c.applyFilters();
+    fixture.detectChanges();
+    expect(panel().textContent).toContain('0,00');
+    await c.applyFilters(true);
+    fixture.detectChanges();
+    expect(panel()).toBeNull();
+  });
   it('mantiene filtros aplicados al paginar aunque cambie el borrador',async()=>{
     const {request,c}=await setup();c.filterText='10% & cerveza';c.filterFrom='2026-11-01';c.filterCategory='alimentos';
     await c.applyFilters();c.filterText='otro';await c.load(true);
