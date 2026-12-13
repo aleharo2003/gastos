@@ -96,6 +96,11 @@ function validPushStatus(value: unknown): value is { active: boolean } {
   return record(value) && keys(value, ['active']) && typeof value.active === 'boolean';
 }
 
+function validLastSaleRate(value: unknown): boolean {
+  return record(value) && keys(value, ['fecha', 'tasa']) && rateDate(value.fecha)
+    && typeof value.tasa === 'string' && /^\d{1,14}\.\d{4}$/.test(value.tasa) && /[1-9]/.test(value.tasa);
+}
+
 function validManualRate(value: unknown): boolean {
   return record(value) && keys(value, ['fecha', 'tasa']) && rateDate(value.fecha)
     && typeof value.tasa === 'string' && /^(?:0|[1-9][0-9]{0,7})(?:\.[0-9]{1,4})?$/.test(value.tasa)
@@ -316,7 +321,8 @@ export class PlanningController {
       : history
       ? (data: unknown) => record(data) && keys(data, ['mes', 'limites_categoria']) &&
           data.mes === month && (data.limites_categoria === null || validCategoryLimits(data.limites_categoria))
-      : usd ? (data: unknown) => record(data) && keys(data, ['cotizacion']) &&
+      : usd ? (data: unknown) => record(data) && keys(data, ['cotizacion', 'ultima_venta']) &&
+          (data.ultima_venta === undefined || validLastSaleRate(data.ultima_venta)) &&
           (data.cotizacion === null || validManualRate(data.cotizacion))
         : resource === 'spending-plan' ? validPlan : validReminderPreferences;
     if (!UUID.test(space) || (writing && !(push ? validPushWrite(body) : alerts ? validDismissBudgetAlert(body) : offers ? validOfferWrite(body) : sale ? record(body) && keys(body, [...saleFields,'confirmar_atipico']) && validConfirmation(body) && validSaleFields(body) : usd ? validManualRate(body) : validate(body))) ||
