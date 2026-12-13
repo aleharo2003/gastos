@@ -128,3 +128,7 @@ ul.record-grid {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--record-card-width)), 1fr));
   }
 }
+
+app-commitments :is(tr, li)[data-tone="pending"] { --debt-row-bg: var(--piggo-warning-surface); }
+app-commitments :is(tr, li)[data-tone="overdue"] { --debt-row-bg: var(--piggo-danger-surface); }
+app-commitments .month-ledger tbody tr { background: var(--debt-row-bg, transparent); }
