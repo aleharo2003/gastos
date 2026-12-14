@@ -100,7 +100,7 @@ describe('Gastos HTTP', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
   it('conserva la etiqueta aproximada y reenvia el modo de busqueda',async()=>{
-    const page={items:[{...row,coincidencia_aproximada:true}],next_offset:null};
+    const page={items:[{...row,coincidencia_aproximada:true}],next_offset:null,totales:[{moneda:'ARS',total:'1234.56'}]};
     fetchMock.mockResolvedValue(new Response(JSON.stringify(page)));
     await request(app.getHttpServer()).get(path).query({texto:'serbesa',aproximada:'true'}).set('Authorization','Bearer token').expect(200).expect(page);
     const url=new URL(String(fetchMock.mock.calls[0][0]));expect(url.searchParams.get('aproximada')).toBe('true');

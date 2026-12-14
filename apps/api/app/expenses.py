@@ -272,19 +272,26 @@ def list_expenses(session, user, space, account, offset=0, filters=None):
         params['categoria'] = filters.categoria
     if filters.moneda:
         conditions.append('moneda=:moneda'); params['moneda'] = filters.moneda
+    include_totals = offset == 0 and any((filters.desde, filters.hasta, filters.categoria, filters.moneda, filters.texto))
+    where = ' FROM public.gastos WHERE ' + ' AND '.join(conditions)
     statement = '''SELECT *,
         (SELECT nombre FROM public.cuentas WHERE id=public.gastos.cuenta_id AND espacio_id=public.gastos.espacio_id) AS cuenta_nombre,
         EXISTS (SELECT 1 FROM public.pagos_cuota p WHERE p.id=public.gastos.id
                 AND p.espacio_id=public.gastos.espacio_id) AS pago_cuota
-        FROM public.gastos WHERE ''' + ' AND '.join(conditions) + ' ORDER BY fecha DESC, id DESC'
+        ''' + where + ' ORDER BY fecha DESC, id DESC'
     if not filters.texto:
         rows = session.execute(text(statement + ' LIMIT 101 OFFSET :offset'), params).mappings().all()
-        return {'items':[public_expense(row) for row in rows[:100]],
-                'next_offset':offset + 100 if len(rows) > 100 else None}
+        page = {'items': [public_expense(row) for row in rows[:100]],
+                'next_offset': offset + 100 if len(rows) > 100 else None}
+        if include_totals:
+            sums = session.execute(text('SELECT moneda, SUM(importe)' + where + ' GROUP BY moneda ORDER BY moneda'), params)
+            page['totales'] = [{'moneda': currency, 'total': format(amount, '.2f')} for currency, amount in sums]
+        return page
 
     # Filtrar antes de paginar: nunca buscar solo en los primeros 100 gastos.
     # El cursor se mantiene dentro de la transaccion runtime y se cierra siempre.
     search = ExpenseSearch(filters.texto, filters.aproximada)
+    totals = {}
     result = session.execute(text(statement), params, execution_options={'yield_per':200})
     found = 0
     items = []
@@ -294,14 +301,19 @@ def list_expenses(session, user, space, account, offset=0, filters=None):
             if not kind:
                 continue
             found += 1
-            if found <= offset:
-                continue
-            if len(items) == 100:
-                return {'items':items,'next_offset':offset+100}
-            items.append(public_expense(row) | {'coincidencia_aproximada':kind == 2})
+            if include_totals:
+                currency = row['moneda']
+                totals[currency] = totals.get(currency, 0) + row['importe']
+            if offset < found <= offset + 100:
+                items.append(public_expense(row) | {'coincidencia_aproximada': kind == 2})
+            elif found > offset + 100 and not include_totals:
+                break
     finally:
         result.close()
-    return {'items':items,'next_offset':None}
+    page = {'items': items, 'next_offset': offset + 100 if found > offset + 100 else None}
+    if include_totals:
+        page['totales'] = [{'moneda': currency, 'total': format(totals[currency], '.2f')} for currency in sorted(totals)]
+    return page
 
 
 def check_expense_anomaly(session, space, body, day):
@@ -436,7 +448,8 @@ def get_expenses(space: UUID, account: UUID, request: Request, response: Respons
                  texto: str = Query(default='', max_length=160, pattern=r'^[^\x00-\x1f\x7f]*$'),
                  aproximada: bool = True, solo_principal: bool = False):
     return execute(request,response,space,lambda session,user: list_expenses(session,user,space,account,offset,
-        ExpenseFilters(desde=desde,hasta=hasta,categoria=categoria,moneda=moneda,texto=texto,aproximada=aproximada,solo_principal=solo_principal)))
+        ExpenseFilters(desde=desde,hasta=hasta,categoria=categoria,moneda=moneda,texto=texto,aproximada=aproximada,solo_principal=solo_principal)),
+        repeatable_read=True)
 
 
 @router.post('/spaces/{space}/accounts/{account}/expenses')
@@ -494,7 +507,8 @@ def get_all_expenses(space: UUID, request: Request, response: Response,
                  texto: str = Query(default='', max_length=160, pattern=r'^[^\x00-\x1f\x7f]*$'),
                  aproximada: bool = True, solo_principal: bool = False):
     return execute(request,response,space,lambda session,user: list_expenses(session,user,space,None,offset,
-        ExpenseFilters(desde=desde,hasta=hasta,categoria=categoria,moneda=moneda,texto=texto,aproximada=aproximada,solo_principal=solo_principal)))
+        ExpenseFilters(desde=desde,hasta=hasta,categoria=categoria,moneda=moneda,texto=texto,aproximada=aproximada,solo_principal=solo_principal)),
+        repeatable_read=True)
 
 
 

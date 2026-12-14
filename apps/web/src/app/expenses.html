@@ -245,6 +245,17 @@
       <button type="button" class="secondary" (click)="applyFilters(true)" [disabled]="loading() || saving()">Limpiar filtros</button>
     </form>
   </details>
+  @if (filteredTotals(); as totals) {
+    <section class="filtered-total" aria-labelledby="filtered-total-title">
+      <h4 id="filtered-total-title">Total gastado con estos filtros</h4>
+      @if (reportAmountsHidden()) { <strong>••••</strong> }
+      @else {
+        @for (row of totals; track row.moneda) {
+          <strong>{{ row.moneda }} {{ showAmount(row.total) }}</strong>
+        } @empty { <strong>0,00</strong> }
+      }
+    </section>
+  }
   <p id="expense-results" tabindex="-1">Buscando en todos los gastos de {{ account.nombre }}. {{ items().length }} resultados cargados{{ next() !== null ? '; hay más disponibles.' : '.' }}</p>
   @if (loading()) { <p role="status">Cargando gastos…</p> }
   @if (!items().length && !loading() && !error()) { <p>{{ appliedFilters() ? 'No hay gastos que coincidan. Probá ampliar las fechas o limpiar los filtros.' : 'Todavía no registraste gastos en esta cuenta.' }}</p> }

@@ -150,12 +150,16 @@ def check_expenses_api(runtime_url, migration_url):
         page=filtered(texto='cerveza',categoria='ocio'); following=filtered(offset=page['next_offset'],texto='cerveza',categoria='ocio')
         assert len(page['items'])==100 and len(following['items'])==2 and following['next_offset'] is None
         assert len({r['id'] for r in page['items']+following['items']})==102
+        assert page['totales'] == [{'moneda': 'ARS', 'total': '102.00'}]
+        assert 'totales' not in following
+        assert filtered(texto='10X_oferta')['totales'] == []
         assert filtered(texto='10%_oferta')['next_offset']==100
         assert not filtered(texto='10X_oferta')['items']
         for typo in ['cervesa','cerbeza','serbesa']:
             page=filtered(texto=typo,categoria='ocio',moneda='ARS',desde='2026-10-01',hasta='2026-10-01')
             following=filtered(offset=page['next_offset'],texto=typo,categoria='ocio',moneda='ARS',desde='2026-10-01',hasta='2026-10-01')
             assert len(page['items'])==100 and len(following['items'])==2
+            assert page['totales'] == [{'moneda': 'ARS', 'total': '102.00'}]
             assert all(r['coincidencia_aproximada'] for r in page['items']+following['items'])
             assert len({r['id'] for r in page['items']+following['items']})==102
             assert not filtered(texto=typo,aproximada=False)['items']
@@ -236,6 +240,7 @@ def check_expenses_api(runtime_url, migration_url):
         with runtime_transaction(runtime,usuario_id=owner,espacio_id=owner) as session:
             all_page=list_expenses(session,owner,owner,None,filters=ExpenseFilters(desde='2024-02-01',hasta='2024-02-29'))
             more=list_expenses(session,owner,owner,None,all_page['next_offset'],ExpenseFilters(desde='2024-02-01',hasta='2024-02-29'))
+            assert all_page['totales'] == [{'moneda': 'ARS', 'total': '15.10'}]
             combined=all_page['items']+more['items']
             assert len(combined)==103 and {r['cuenta_id'] for r in combined}=={str(account),str(second)}
         print('OK: todas las cuentas, sumas completas, mes bisiesto, lector y aislamiento del resumen.',flush=True)

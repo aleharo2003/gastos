@@ -17,7 +17,8 @@ import { progress } from './planning-math';
 
 type ExpenseDetails = { nota?: string | null; fecha_devengamiento?: string | null; fecha_vencimiento?: string | null };
 type Expense = ExpenseDetails & SavedQuote & { id: string; espacio_id: string; cuenta_id: string; fecha: string; descripcion: string; moneda: string; importe: string; categoria?: string | null; categorias_adicionales?: string[]; coincidencia_aproximada?: boolean; cuenta_nombre?: string; pago_cuota?: boolean };
-type CategoryTotal = { moneda: string; categoria: string | null; total: string };
+type FilterTotal = { moneda: string; total: string };
+type CategoryTotal = FilterTotal & { categoria: string | null };
 type CategoryReport = { desde: string; hasta: string; items: CategoryTotal[] };
 type CategorySuggestion = {categoria:string|null;coincidencias:number;total:number};
 type Payload = Pick<Expense, 'id' | 'fecha' | 'descripcion' | 'moneda' | 'importe' | 'categoria' | 'categorias_adicionales'> & ExpenseDetails;
@@ -301,6 +302,7 @@ export class Expenses implements OnInit {
   filterPrimaryOnly = false;
   filterFrom = ''; filterTo = ''; filterCategory = ''; filterCurrency = ''; filterText = '';
   readonly appliedFilters = signal('');
+  readonly filteredTotals = signal<FilterTotal[] | null>(null);
   categoryName(id?:string|null) { return this.catalog.label(this.space, 'gasto', id); }
   receiptOutsideList() { return !!this.receiptExpense() && !this.items().some(r=>r.id===this.receiptExpense()); }
   async applyFilters(clear = false) {
@@ -487,13 +489,17 @@ export class Expenses implements OnInit {
     if (this.loading() || this.saving()) return;
     const offset = more ? this.next() : 0;
     if (offset === null) return;
-    if(!more)this.similarExpense.set(null);
+    if (!more) {
+      this.similarExpense.set(null);
+      this.filteredTotals.set(null);
+    }
     if(!more){this.summaryRevision.update(n=>n+1); this.summaryChanged.emit();}
     const version = ++this.historyVersion;
     this.loading.set(true); this.error.set('');
     try {
-      const page = await this.auth.accountRequest<{items: Expense[]; next_offset: number|null}>('GET', `${this.path}?offset=${offset}${this.appliedFilters() ? '&' + this.appliedFilters() : ''}`);
+      const page = await this.auth.accountRequest<{items: Expense[]; next_offset: number|null; totales?: FilterTotal[]}>('GET', `${this.path}?offset=${offset}${this.appliedFilters() ? '&' + this.appliedFilters() : ''}`);
       if (!this.alive || version !== this.historyVersion) return;
+      if (!more && this.appliedFilters()) this.filteredTotals.set(page.totales ?? null);
       if (!more && !this.appliedFilters()) this.recentPage.set(page.items);
       const rows = more ? [...this.items(), ...page.items] : page.items;
       this.items.set([...new Map(rows.map(row => [row.id, row])).values()]);
