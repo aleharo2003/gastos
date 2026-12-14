@@ -45,6 +45,10 @@ input, select { font-size: 16px; }
   color: var(--workspace-panel-accent);
 }
 
+app-accounts:has(app-expenses:not([hidden]) :is(.expense-editor[open], .quick-expense)) .quick-expense-action {
+  display: none;
+}
+
 .expenses-panel {
   --workspace-panel-accent: var(--piggo-warning);
   --workspace-panel-surface: var(--piggo-warning-surface);
