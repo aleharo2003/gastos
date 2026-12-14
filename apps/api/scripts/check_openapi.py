@@ -27,7 +27,6 @@ def main():
         print('Huella del contrato OpenAPI actualizada.')
         return 0
     if not CHECKSUM.is_file() or CHECKSUM.read_text(encoding='ascii').strip() != digest:
-        print('SHA256 del contrato generado:', digest)
         print('Cambió el contrato OpenAPI. Revisá los consumidores y ejecutá '
               'python -m scripts.check_openapi --update desde apps/api.')
         return 1
