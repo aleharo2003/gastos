@@ -3398,6 +3398,7 @@ export interface operations {
             query: {
                 month: string;
                 offset?: number;
+                incluir_anteriores?: boolean;
             };
             header?: never;
             path: {
