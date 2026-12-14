@@ -59,7 +59,7 @@ describe('Deudas fijas',()=>{
     f.detectChanges();
     expect(c.appliedMonth()).toBe(expected);
     expect(c.month).toBe(expected);
-    expect(request).toHaveBeenCalledWith('GET', '/api/spaces/s/installments?month=' + expected + '&offset=0');
+    expect(request).toHaveBeenCalledWith('GET', '/api/spaces/s/installments?month=' + expected + '&offset=0&incluir_anteriores=true');
     expect(request).toHaveBeenCalledWith('GET', '/api/spaces/s/installment-drafts?offset=0');
     expect(request.mock.calls.every(([method]) => method === 'GET')).toBe(true);
   });
@@ -85,7 +85,7 @@ describe('Deudas fijas',()=>{
     await f.whenStable();
     f.detectChanges();
     expect(c.appliedMonth()).toBe('2026-12');
-    expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/s/installments?month=2026-12&offset=0');
+    expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/s/installments?month=2026-12&offset=0&incluir_anteriores=true');
     expect(back()).toBeUndefined();
   });
 
@@ -170,7 +170,7 @@ describe('Deudas fijas',()=>{
     expect(c.draftMonth()).toBe('2026-11');
     c.draftValues[quota.id].amount = '120';
     await c.confirmDrafts();
-    expect(request).toHaveBeenCalledWith('GET', '/api/spaces/s/installments?month=2026-11&offset=0');
+    expect(request).toHaveBeenCalledWith('GET', '/api/spaces/s/installments?month=2026-11&offset=0&incluir_anteriores=true');
     expect(c.appliedMonth()).toBe('2026-11');
   });
 
@@ -486,6 +486,26 @@ describe('Deudas fijas',()=>{
       const nodes = Array.from(f.nativeElement.querySelectorAll(selector)) as HTMLElement[];
       expect(nodes.map(node => node.dataset['tone'])).toEqual(states.map(state => state.tone));
     }
+  });
+
+  it('muestra el saldo anterior y permite pagar sobre la cuota original', async () => {
+    const { c, f, quota, request } = await setup();
+    const item = { ...quota, nombre: 'Casa', moneda: 'ARS', cuenta_id: 'bank', estado: 'parcial',
+      vencida: true, pagado: '30.00', pendiente: '70.00' };
+    request.mockResolvedValueOnce({ mes: '2026-12', items: [item], totales: [],
+      pendientes_anteriores: [{ moneda: 'ARS', pendiente: '70.00' }], next_offset: null });
+    c.month = '2026-12';
+    await c.loadMonth();
+    f.detectChanges();
+    const summary = f.nativeElement.querySelector('[aria-labelledby="previous-balances-title"]');
+    expect(summary.textContent).toContain('ARS 70,00');
+    const row = f.nativeElement.querySelector('.month-ledger tbody tr');
+    expect(row.textContent).toContain('De un mes anterior');
+    expect(row.textContent).toContain('Pendiente vencido');
+    expect(row.textContent).toContain('Pago parcial');
+    const open = vi.spyOn(c, 'openMonthly').mockResolvedValue();
+    row.querySelector('button').click();
+    expect(open).toHaveBeenCalledWith(item);
   });
 
   it('identifica estimados vencidos y conserva el estado del importe', async () => {
