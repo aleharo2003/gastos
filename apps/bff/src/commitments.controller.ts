@@ -95,8 +95,8 @@ function validMonth(value:unknown):value is string{
   return typeof value==='string'&&/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(value)&&!value.startsWith('0000');
 }
 const accountName = (value: unknown) => typeof value === 'string' && !!value.trim() && [...value].length <= 160;
-function monthlyPage(value:unknown,space:string,month:string,offset:number){
-  const page=value as {mes:string;items:MonthlyItem[];totales:MonthlyTotal[];pagos_por_cuenta?:AccountPayment[];next_offset:number|null};
+function monthlyPage(value:unknown,space:string,month:string,offset:number,includeArrears:boolean){
+  const page=value as {mes:string;items:MonthlyItem[];totales:MonthlyTotal[];pendientes_anteriores?:DueTotal[];pagos_por_cuenta?:AccountPayment[];next_offset:number|null};
   if(!page||page.mes!==month||!Array.isArray(page.items)||page.items.length>100||!Array.isArray(page.totales)||page.totales.length>3||
     !(page.next_offset===null||page.next_offset===offset+100))throw new Error();
   const seen=new Set<string>();
@@ -108,23 +108,32 @@ function monthlyPage(value:unknown,space:string,month:string,offset:number){
       cents(t.total)!==cents(t.pagado)+cents(t.pendiente)||cents(t.vencido)>cents(t.pendiente))throw new Error();
     seen.add(t.moneda);return {no_aplican:t.no_aplican,borradores:t.borradores,estimado:t.estimado,moneda:t.moneda,cuotas:t.cuotas,cuotas_pagadas:t.cuotas_pagadas,total:t.total,pagado:t.pagado,pendiente:t.pendiente,vencido:t.vencido};
   });
+  const anteriores = dueTotals(page.pendientes_anteriores ?? []).map(({moneda, pendiente}) => ({moneda, pendiente}));
+  if ((!includeArrears && anteriores.length) || anteriores.some(row => cents(row.pendiente) <= 0n)) throw new Error();
+  const previousCurrencies = new Set(anteriores.map(row => row.moneda));
   const ids=new Set<string>();
   const items=page.items.map(t=>{
     if(!t||!validId(t.compromiso_id)||!validId(t.cuenta_id)||typeof t.nombre!=='string'||!t.nombre.trim()||
-      [...t.nombre].length>160||!seen.has(t.moneda)||typeof t.vencimiento!=='string'||!t.vencimiento.startsWith(month+'-')||ids.has(t.id))throw new Error();
+      [...t.nombre].length>160||typeof t.vencimiento!=='string'||ids.has(t.id))throw new Error();
     if (t.categoria != null && !categories.includes(t.categoria)) throw new Error();
     if (t.cuenta_prevista !== undefined && !accountName(t.cuenta_prevista)) throw new Error();
     const payment = t.ultimo_pago;
     if (payment !== undefined && (!payment || !date(payment.fecha) || typeof payment.cuenta !== 'string' ||
         !payment.cuenta.trim() || [...payment.cuenta].length > 160 || t.pagado === '0.00')) throw new Error();
     const row=installment(t,space,t.compromiso_id);ids.add(row.id);
+    if (row.vencimiento < month + '-01') {
+      if (!previousCurrencies.has(t.moneda) || !row.vencida || row.estimado || row.pendiente_ajuste ||
+          !['pendiente','parcial'].includes(row.estado)) throw new Error();
+    } else if (!row.vencimiento.startsWith(month + '-') || !seen.has(t.moneda)) throw new Error();
     return {...row,nombre:t.nombre,moneda:t.moneda,cuenta_id:t.cuenta_id,
       ...(t.categoria ? { categoria: t.categoria } : {}),
       ...(t.cuenta_prevista === undefined ? {} : { cuenta_prevista: t.cuenta_prevista }),
       ...(payment ? { ultimo_pago: { fecha: payment.fecha, cuenta: payment.cuenta } } : {})};
   });
+  const result = {mes:month,items,totales,next_offset:page.next_offset,
+    ...(anteriores.length ? {pendientes_anteriores: anteriores} : {})};
   const grouped = page.pagos_por_cuenta;
-  if (grouped === undefined) return {mes:month,items,totales,next_offset:page.next_offset};
+  if (grouped === undefined) return result;
   if (!Array.isArray(grouped) || grouped.length > 33) throw new Error();
   const accountKeys = new Set<string>();
   const paid = new Map<string, bigint>();
@@ -138,7 +147,7 @@ function monthlyPage(value:unknown,space:string,month:string,offset:number){
     return {moneda:row.moneda,cuenta_id:row.cuenta_id,cuenta:row.cuenta,importe:row.importe};
   });
   if (totales.some(row => (paid.get(row.moneda) ?? 0n) !== cents(row.pagado))) throw new Error();
-  return {mes:month,items,totales,pagos_por_cuenta,next_offset:page.next_offset};
+  return {...result,pagos_por_cuenta};
 }
 const dueGroups = ['hoy','semana','vencidas','proximos'] as const;
 type DueGroupKey = typeof dueGroups[number];
@@ -349,9 +358,10 @@ export class CommitmentsController{
   @Get('installments')
   async monthly(@Param('space') space:string,@Query() query:Record<string,unknown>,@Req() req:Request,@Res({passthrough:true}) res:Response){
     res.setHeader('Cache-Control','no-store');const token=await this.token(req,res);
-    if(!validMonth(query.month)||Object.keys(query).some(k=>!['month','offset'].includes(k))||
+    if(!validMonth(query.month)||Object.keys(query).some(k=>!['month','offset','incluir_anteriores'].includes(k))||
+      (query.incluir_anteriores!==undefined && query.incluir_anteriores!=='true' && query.incluir_anteriores!=='false')||
       (query.offset!==undefined&&(typeof query.offset!=='string'||!/^\d{1,6}$/.test(query.offset)||Number(query.offset)>100000)))throw new BadRequestException('Mes o pagina invalida');
-    return this.forward(token,space,'monthly',undefined,Number(query.offset??0),undefined,query.month);
+    return this.forward(token,space,'monthly',undefined,Number(query.offset??0),undefined,query.month,query.incluir_anteriores==='true');
   }
   @Patch('commitments/:id')
   async pause(@Param('space') space:string,@Param('id') id:string,@Body() body:unknown,@Req() req:Request,@Res({passthrough:true}) res:Response){
@@ -432,7 +442,7 @@ export class CommitmentsController{
 
 
 
-  private async forward(token:string,rawSpace:string,kind:'index-import'|'index-values'|'commitments'|'installments'|'payments'|'payment-trend'|'monthly'|'detail'|'pause'|'drafts'|'confirm'|'skip'|'overview'|'amount'|'open-month'|'installment-detail',id:string|undefined,offset=0,body?:IndexCsv|IndexValue|Create|Pay|Confirm|{version:number}|{pausado:boolean;version:number}|AmountCorrection,month?:string){
+  private async forward(token:string,rawSpace:string,kind:'index-import'|'index-values'|'commitments'|'installments'|'payments'|'payment-trend'|'monthly'|'detail'|'pause'|'drafts'|'confirm'|'skip'|'overview'|'amount'|'open-month'|'installment-detail',id:string|undefined,offset=0,body?:IndexCsv|IndexValue|Create|Pay|Confirm|{version:number}|{pausado:boolean;version:number}|AmountCorrection,month?:string,includeArrears=false){
     if(!UUID.test(rawSpace))throw new BadRequestException('Espacio invalido');const space=rawSpace.toLowerCase();
     try{
       const base=new URL(process.env.API_BASE_URL??'http://127.0.0.1:8000'),local=['localhost','127.0.0.1','[::1]','api'].includes(base.hostname);
@@ -443,6 +453,7 @@ export class CommitmentsController{
       const params = new URLSearchParams();
       if (kind !== 'open-month') params.set('offset', String(offset));
       if (month !== undefined) params.set('month', month);
+      if (includeArrears) params.set('incluir_anteriores', 'true');
       const result=await fetch(new URL(`/spaces/${space}/${suffix}?${params}`,base),{method:kind==='pause'?'PATCH':body||kind==='open-month'?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(timeout),
         headers:{Accept:'application/json',Authorization:`Bearer ${token}`,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
       if (kind === 'index-import' && [409, 422].includes(result.status)) {
@@ -550,7 +561,7 @@ export class CommitmentsController{
       }
       if(kind==='detail'){const row=commitment(data,space);if(row.id!==id)throw new Error();return row;}
       if(kind==='overview')return dueOverview(data);
-      if(kind==='monthly')return monthlyPage(data,space,month!,offset);
+      if(kind==='monthly')return monthlyPage(data,space,month!,offset,includeArrears);
       if(body){
         if(kind==='commitments'){
           const row=commitment(data,space),input=body as Create;
