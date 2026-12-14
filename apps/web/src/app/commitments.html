@@ -123,6 +123,14 @@
     @if(monthError()){<p class="error" role="alert">{{ monthError() }}</p>}
     @if(monthLoading()){<p role="status">Cargando resumen mensual.</p>}
     @if(appliedMonth()) {
+      @if (previousBalances().length) {
+        <section aria-labelledby="previous-balances-title">
+          <h4 id="previous-balances-title">Pendiente de meses anteriores</h4>
+          @for (balance of previousBalances(); track balance.moneda) {
+            <p><strong>{{ monthAmount(balance.moneda, balance.pendiente) }}</strong></p>
+          }
+        </section>
+      }
       @for (total of monthTotals(); track total.moneda) {
         <div class="month-currency">
           <div class="month-progress">
@@ -137,7 +145,7 @@
               @if (usdDebtEquivalent(total.moneda, total.total); as usd) { <small class="debt-equivalent">≈ USD {{ usd }}</small> }</dd></div>
             <div class="month-stat stat-paid"><dt>Pagado</dt><dd>{{ monthAmount(total.moneda, total.pagado) }}
               @if (usdDebtEquivalent(total.moneda, total.pagado); as usd) { <small class="debt-equivalent">≈ USD {{ usd }}</small> }</dd></div>
-            <div class="month-stat stat-pending"><dt>Por pagar</dt><dd>{{ monthAmount(total.moneda, total.pendiente) }}
+            <div class="month-stat stat-pending"><dt>Por pagar del mes</dt><dd>{{ monthAmount(total.moneda, total.pendiente) }}
               @if (usdDebtEquivalent(total.moneda, total.pendiente); as usd) { <small class="debt-equivalent">≈ USD {{ usd }}</small> }</dd></div>
             <div class="month-stat" [class.stat-overdue]="total.vencido !== '0.00'">
               <dt>Vencido <small>Incluido en por pagar</small></dt><dd>{{ monthAmount(total.moneda, total.vencido) }}
@@ -179,9 +187,9 @@
                 @let payable = row.estado !== 'pagada' && row.estado !== 'no_aplica' && !row.estimado && !row.pendiente_ajuste;
                 <tr role="row" [attr.data-tone]="status.tone">
                   <th role="rowheader" scope="row" class="month-concept">
-                    {{ row.nombre }}<small>Cuota {{ row.numero }}@if (categoryLabel(row.categoria); as category) { · {{ category }} }</small>
+                    {{ row.nombre }}<small>Cuota {{ row.numero }}@if (row.vencimiento.slice(0, 7) < appliedMonth()) { · De un mes anterior }@if (categoryLabel(row.categoria); as category) { · {{ category }} }</small>
                   </th>
-                  <td role="cell" class="month-status"><span class="state-chip" [attr.data-tone]="status.tone">{{ status.label }}</span></td>
+                  <td role="cell" class="month-status"><span class="state-chip" [attr.data-tone]="status.tone">{{ status.label }}</span>@if (row.estado === 'parcial') { <small> · Pago parcial</small> }</td>
                   <td role="cell" data-label="Vencimiento"><time [attr.datetime]="row.vencimiento">{{ row.vencimiento.split('-').reverse().join('/') }}</time></td>
                   <td role="cell" data-label="Importe" class="numeric">{{ row.estado === 'no_aplica' ? '—' : monthAmount(row.moneda, row.importe) }}
                     @if (row.estado !== 'no_aplica') {
@@ -217,7 +225,7 @@
             </tbody>
           </table>
         </div>
-        <p class="month-footnote">El mes se determina por el vencimiento. Los pagos muestran la fecha y la cuenta que registraste.</p>
+        <p class="month-footnote">Cada cuota conserva su vencimiento original. Los saldos de meses anteriores se muestran por separado en el resumen.</p>
       }
       @if(monthNext()!==null){<button type="button" class="secondary" (click)="loadMonth(true)" [disabled]="monthLoading()||saving()||paying()">Ver más cuotas del mes</button>}
     }
@@ -246,7 +254,7 @@
       <summary>Ver todas las cuotas</summary>
     <ul class="record-grid">@for(item of installments();track item.id){<li [attr.data-tone]="monthStatus(item).tone">
       <strong>Cuota {{ item.numero }} @if(debt.total_cuotas!==null){<span>de {{ debt.total_cuotas }}</span>}</strong>
-      <p>{{ item.vencimiento.split('-').reverse().join('/') }} · {{ item.estado==='no_aplica'?'No aplica':item.pendiente_ajuste?'Pendiente de ajuste':item.estimado?'Monto estimado (sin confirmar)':item.estado==='pagada'?'Pagada':item.estado==='parcial'?'Pago parcial':'Pendiente' }}{{ item.vencida?' · Vencida':'' }}</p>
+      <p>{{ item.vencimiento.split('-').reverse().join('/') }} · {{ item.estado==='no_aplica'?'No aplica':item.pendiente_ajuste?'Pendiente de ajuste':item.estimado?'Monto estimado (sin confirmar)':item.estado==='pagada'?'Pagada':item.estado==='parcial'?'Pendiente · Pago parcial':'Pendiente' }}{{ item.vencida?' · Vencida':'' }}</p>
       @if (item.estado !== 'no_aplica') {
         <p>Importe de la cuota: {{ monthAmount(debt.moneda, item.importe) }}
           @if (usdDebtEquivalent(debt.moneda, item.importe); as usd) { <small class="debt-equivalent">≈ USD {{ usd }}</small> }
@@ -313,7 +321,8 @@
           }
           @if (!paymentAccounts().length) { <p>Necesitás una cuenta que opere en {{ debt.moneda }}.</p> }
           <label for="payment-date">Fecha de pago</label><input id="payment-date" name="paymentDate" type="date" [(ngModel)]="payDate" (ngModelChange)="payDirty=true" required [disabled]="paying()">
-          <label for="payment-amount">Importe pagado en {{ debt.moneda }}</label><input id="payment-amount" name="paymentAmount" inputmode="decimal" appMoneyInput [(ngModel)]="payAmount" (ngModelChange)="payDirty=true" required [disabled]="paying()">
+          <label for="payment-amount">Importe pagado en {{ debt.moneda }}</label><input id="payment-amount" aria-describedby="partial-payment-help" name="paymentAmount" inputmode="decimal" appMoneyInput [(ngModel)]="payAmount" (ngModelChange)="payDirty=true" required [disabled]="paying()">
+          <small id="partial-payment-help">Podés pagar una parte o el saldo completo. La cuota queda pendiente hasta cubrir el total.</small>
           @if (payAmount !== installment.pendiente) {
             <button type="button" class="secondary" (click)="payAmount = installment.pendiente; payDirty = true"
               [disabled]="paying() || saving() || detailLoading()">Usar saldo pendiente</button>
