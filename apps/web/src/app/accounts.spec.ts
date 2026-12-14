@@ -140,6 +140,53 @@ describe('Cuentas', () => {
     expect(component.expandedBalance()).toBeNull();
   });
 
+  it.each([
+    ['efectivo', 'ARS', ['ARS', 'USD']],
+    ['efectivo', 'USD', ['ARS', 'USD']],
+    ['efectivo', 'EUR', []],
+    ['banco', 'ARS', []],
+  ] as const)('ajusta saldo de %s en %s con las monedas esperadas', async (tipo, moneda, options) => {
+    const balance = vi.fn().mockResolvedValue({ totales: [
+      { moneda: 'ARS', saldo: '70000.00' }, { moneda: 'USD', saldo: '20.00' }, { moneda: 'EUR', saldo: '0.00' },
+    ].map(row => ({ ...row, ingresos: '0.00', gastos: '0.00' })), saldos_por_cuenta: [] });
+    const { fixture, component } = setup(balance);
+    await fixture.whenStable();
+    component.items.set([{ id: 'cash', espacio_id: 'space-1', nombre: 'Caja', tipo, moneda,
+      saldo_inicial: '100000.00' }]);
+    component.tab.set('accounts');
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('button[aria-label="Ajustar saldo de Caja"]').click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const form: HTMLFormElement = fixture.nativeElement.querySelector('form[aria-label="Ajuste de saldo de Caja"]');
+    const picker: HTMLSelectElement | null = form.querySelector('select[name="adjustmentCurrency"]');
+    expect(picker ? Array.from(picker.options, option => option.value) : []).toEqual(options);
+    if (!picker) return;
+    expect(picker.value).toBe(moneda);
+    const other = moneda === 'ARS' ? 'USD' : 'ARS';
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(form.textContent).toContain(moneda === 'ARS' ? 'ARS 70.000,00' : 'USD 20,00');
+    });
+    const target = form.querySelector<HTMLInputElement>('input')!;
+    target.value = '17';
+    target.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: '17' }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(form.textContent).toContain('Diferencia');
+    picker.value = other;
+    picker.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(target.value).toBe('');
+    expect(form.textContent).toContain(other === 'USD' ? 'USD 20,00' : 'ARS 70.000,00');
+    component.amountsHidden.set(true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('form[aria-label="Ajuste de saldo de Caja"]')).toBeNull();
+  });
+
   it('consulta solo el saldo de la cuenta abierta y respeta la privacidad', async () => {
     const balance = vi.fn().mockImplementation(async (_method, path: string) => ({
       totales: path.endsWith('?account=one') ? [

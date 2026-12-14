@@ -6,8 +6,8 @@ import { AuthSession } from './auth-session';
 describe('Ajustar saldo', () => {
   const balance = (saldo: string) => ({ totales: [{ moneda: 'ARS', saldo }] });
 
-  async function setup() {
-    const request = vi.fn().mockResolvedValue(balance('100.00'));
+  async function setup(dualCurrencyCash = false) {
+    const request = vi.fn().mockResolvedValue({ totales: [...balance('100.00').totales, { moneda: 'USD', saldo: '20.00' }] });
     TestBed.configureTestingModule({
       imports: [AccountBalanceAdjustment],
       providers: [{ provide: AuthSession, useValue: { accountRequest: request } }],
@@ -16,7 +16,8 @@ describe('Ajustar saldo', () => {
     fixture.componentRef.setInput('space', 's');
     fixture.componentRef.setInput('account', 'bank');
     fixture.componentRef.setInput('name', 'Banco');
-    fixture.componentRef.setInput('fixedCurrency', 'ARS');
+    fixture.componentRef.setInput('openingCurrency', 'ARS');
+    fixture.componentRef.setInput('dualCurrencyCash', dualCurrencyCash);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -37,6 +38,18 @@ describe('Ajustar saldo', () => {
     expect(request).toHaveBeenLastCalledWith('POST', '/api/spaces/s/accounts/bank' + endpoint,
       expect.objectContaining({ descripcion: 'Ajuste de saldo', moneda: 'ARS', importe }));
     expect(saved).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['17', '/expenses', '3.00'],
+    ['22,25', '/incomes', '2.25'],
+  ])('corrige solo el saldo USD al guardar %s', async (target, endpoint, importe) => {
+    const { component, request } = await setup(true);
+    component.selectCurrency('USD');
+    component.target.set(target);
+    await component.confirm();
+    expect(request).toHaveBeenLastCalledWith('POST', '/api/spaces/s/accounts/bank' + endpoint,
+      expect.objectContaining({ descripcion: 'Ajuste de saldo', moneda: 'USD', importe }));
   });
 
   it('pide confirmar otra vez si un movimiento cambió el saldo', async () => {
