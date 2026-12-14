@@ -57,6 +57,7 @@ export async function checkQuickExpense(page, space, stage) {
   const quick = page.getByRole('button', { name: '+ Gasto rápido', exact: true });
   const picker = page.getByLabel('Cuenta habitual');
   await quick.tap();
+  await quick.waitFor({ state: 'hidden' });
   await picker.selectOption(preferred);
   await page.getByRole('button', { name: 'Cerrar carga rápida' }).tap();
   await accountsActive.waitFor({ state: 'attached' });
@@ -102,5 +103,21 @@ export async function checkQuickExpense(page, space, stage) {
   stage('CTAS-75: verificar que Deshacer restaure el saldo inicial');
   await opening.waitFor();
   console.log('OK CTAS-75: saldo visible en ARS, 1.000,00 → 874,50 → 1.000,00.');
+  stage('CTAS-28: mostrar el acceso rápido solo al cerrar el formulario de gasto');
+  await menu.tap();
+  await page.getByRole('button', { name: 'Gastos', exact: true }).tap();
+  const editor = page.locator('app-expenses:not([hidden]) .expense-editor');
+  const summary = editor.locator(':scope > summary');
+  await editor.locator('#expense-amount').waitFor();
+  await quick.waitFor({ state: 'hidden' });
+  await summary.tap();
+  await quick.tap();
+  await quickInput.waitFor();
+  await quick.waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: 'Cerrar carga rápida' }).tap();
+  await quick.waitFor();
+  await summary.tap();
+  await quick.waitFor({ state: 'hidden' });
+
   console.log('OK CTAS-28: dos toques más el importe, cuenta habitual, regreso y Deshacer.');
 }
