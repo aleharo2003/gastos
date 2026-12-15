@@ -24,8 +24,9 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { DOCUMENT } from '@angular/common';
 import { UsdHolding } from './usd-holding';
 import { UsdSales } from './usd-sales';
-import { installmentLocalDate, watchInstallmentDay } from './installment-date';
+import { watchInstallmentDay } from './installment-date';
 import { UsdReference } from './usd-reference';
+import { UsdReferenceEditor } from './usd-reference-editor';
 import { AuthSession } from './auth-session';
 
 const accountTypes = {
@@ -44,7 +45,7 @@ type AccountBalance = { totales: BalanceAmount[] };
 type AccountBalances = AccountBalance & { saldos_por_cuenta: (BalanceAmount & { cuenta_id: string })[] };
 
 @Component({
-  selector: 'app-accounts', imports: [FormsModule, MoneyInput, AccountBalanceAdjustment, CategorySettings, SpaceExport, ExpenseImport, TodayCategoryReport, ExpenseTrend, Movements, Expenses, Planning, Incomes, Transfers, SavingsGoals, SavingsSummary, Commitments, DueOverview, ReminderPreferences, BudgetAlerts, UsdSales, UsdHolding],
+  selector: 'app-accounts', imports: [FormsModule, MoneyInput, AccountBalanceAdjustment, CategorySettings, SpaceExport, ExpenseImport, TodayCategoryReport, ExpenseTrend, Movements, Expenses, Planning, Incomes, Transfers, SavingsGoals, SavingsSummary, Commitments, DueOverview, ReminderPreferences, BudgetAlerts, UsdSales, UsdHolding, UsdReferenceEditor],
   providers: [UsdReference],
   templateUrl: './accounts.html', styleUrl: './accounts.css',
 })
@@ -259,7 +260,7 @@ export class Accounts implements OnInit {
   private readonly usdReference = inject(UsdReference);
   readonly displayedQuote = computed(() => {
     const sale = this.usdReference.lastSale();
-    const fromSale = !!sale && sale.space === this.space && this.referenceDate() !== installmentLocalDate();
+    const fromSale = !!sale && sale.space === this.space;
     const rate = fromSale ? sale.rate : this.referenceRate();
     const date = fromSale ? sale.date : this.referenceDate();
     return { rate, date, fromSale, formatted: formatUsdRate(rate) };

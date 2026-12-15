@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { Accounts } from './accounts';
 import { AuthSession } from './auth-session';
+import { installmentLocalDate } from './installment-date';
 
 describe('Cuentas', () => {
   function setup(balance = vi.fn().mockResolvedValue({ totales: [], saldos_por_cuenta: [] }),
@@ -14,8 +15,8 @@ describe('Cuentas', () => {
     return { fixture, request, component:fixture.componentInstance };
   }
   it('muestra la última venta en los dos inicios y en Deudas y actualiza al recibir una cotización', async () => {
-    const previous = { fecha: '2025-01-01', tasa: '1100.0000' };
-    const sale = { fecha: '2025-01-02', tasa: '1250.2500' };
+    const previous = { fecha: installmentLocalDate(), tasa: '1705.0000' };
+    const sale = { fecha: previous.fecha, tasa: '1715.0000' };
     const quote = vi.fn().mockResolvedValue({ cotizacion: previous, ultima_venta: sale });
     const { fixture, component } = setup(undefined, quote);
     await fixture.whenStable();
@@ -23,9 +24,10 @@ describe('Cuentas', () => {
       component.tab.set(tab);
       fixture.detectChanges();
       const panel = fixture.nativeElement.querySelector(tab === 'debts' ? '.debt-quote' : '[aria-labelledby="home-dollar-title"]');
-      expect(panel.textContent).toContain('1 USD = ARS 1.250,25');
+      expect(panel.textContent).toContain('1 USD = ARS 1.715');
       expect(panel.textContent).toContain('Última venta');
       expect(panel.querySelector('time').dateTime).toBe(sale.fecha);
+      if (tab === 'today') expect(panel.textContent).toContain('Actualizar cotización manualmente');
     }
     quote.mockResolvedValue({ cotizacion: { fecha: '2025-01-03', tasa: '1300.0000' } });
     component.exchangeHistoryChanged();
