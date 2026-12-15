@@ -9,8 +9,8 @@ from sqlalchemy.exc import IntegrityError
 
 from app.db.connection import create_migration_engine, create_runtime_engine
 from app.db.unit_of_work import runtime_transaction
-from app.expenses import ExpenseInput, create_expense
-from app.incomes import IncomeInput, account_balance, create_income
+from app.expenses import ExpenseInput, create_expense, list_expenses
+from app.incomes import IncomeInput, account_balance, create_income, list_incomes
 from app.movements import list_movements, parse_cursor, void_movement
 from app.payment_quote import PaymentQuote, resolve_payment_quote
 from app.usd_holdings import usd_holding
@@ -228,17 +228,35 @@ def check_fx_sales(runtime_url, migration_url):
             assert adjusted_balances() == {'ARS': '70000.00', 'USD': '20.00', 'EUR': '0.00'}
             adjustment = {'fecha': day.isoformat(), 'descripcion': 'Ajuste de saldo', 'moneda': 'USD'}
             expense = ExpenseInput(id=uuid4(), importe='3.00', **adjustment)
-            assert create_expense(s, owner, owner, cash, expense)['moneda'] == 'USD'
+            assert create_expense(s, owner, owner, cash, expense, adjustment=True)['moneda'] == 'USD'
             assert adjusted_balances() == {'ARS': '70000.00', 'USD': '17.00', 'EUR': '0.00'}
             income = IncomeInput(id=uuid4(), importe='5.25', **adjustment)
-            assert create_income(s, owner, owner, cash, income)['moneda'] == 'USD'
-            assert create_expense(s, owner, owner, cash, expense)['id'] == str(expense.id)
-            assert create_income(s, owner, owner, cash, income)['id'] == str(income.id)
+            assert create_income(s, owner, owner, cash, income, adjustment=True)['moneda'] == 'USD'
+            assert create_expense(s, owner, owner, cash, expense, adjustment=True)['id'] == str(expense.id)
+            assert create_income(s, owner, owner, cash, income, adjustment=True)['id'] == str(income.id)
             assert adjusted_balances() == {'ARS': '70000.00', 'USD': '22.25', 'EUR': '0.00'}
             changes = list_movements(s, owner, owner, filters | {
                 'cuenta': cash, 'tipo': None, 'moneda': 'USD', 'texto': 'Ajuste de saldo',
             }, None)
             assert {row['id'] for row in changes['items']} == {str(expense.id), str(income.id)}
+            assert all(row['ajuste_saldo'] for row in changes['items'])
+            assert changes['totales'][0]['gastos'] == changes['totales'][0]['ingresos'] == '0.00'
+            assert changes['totales'][0]['variacion_cuenta'] == '2.25'
+            assert list_expenses(s, owner, owner, cash)['items'] == []
+            assert list_incomes(s, owner, owner, cash)['items'] == []
+            totals = account_balance(s, owner, owner, cash)['totales'][1]
+            assert totals['saldo'] == '22.25' and totals['ajustes'] == '2.25'
+            assert totals['gastos'] == totals['ingresos'] == '0.00'
+
+            wallet = uuid4()
+            s.execute(text("""INSERT INTO public.cuentas(id,espacio_id,nombre,tipo,moneda,saldo_inicial)
+                VALUES (:a,:s,'Mercado Pago','billetera_virtual','ARS',1000)"""), {'a': wallet, 's': owner})
+            save_sale(s, owner, owner, SaleInput(
+                id=uuid4(), origen_id=cash, destino_id=wallet, fecha=day.isoformat(),
+                contraparte='Cambio efectivo', usd='10.00', ars='17150.00'))
+            assert adjusted_balances() == {'ARS': '70000.00', 'USD': '12.25', 'EUR': '0.00'}
+            wallet_totals = account_balance(s, owner, owner, wallet)['totales'][0]
+            assert wallet_totals['saldo'] == '18150.00' and wallet_totals['ingresos'] == '0.00'
             reverse = uuid4()
             s.execute(text("""INSERT INTO public.cuentas(id,espacio_id,nombre,tipo,moneda,saldo_inicial)
                 VALUES (:a,:s,'Caja USD para ajustar','efectivo','USD',20)"""), {'a': reverse, 's': owner})

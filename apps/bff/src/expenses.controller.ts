@@ -12,7 +12,7 @@ const MAX_CATEGORY_SUMMARY_ROWS = 3 * (MAX_MOVEMENT_CATEGORIES + 1);
 const TREND_MONTHS = 12;
 const MAX_TREND_ROWS = TREND_MONTHS * MAX_CATEGORY_SUMMARY_ROWS;
 const MAX_TREND_BYTES = 512 * 1024;
-type ExpenseInput = { id: string; fecha: string; descripcion: string; moneda: string; importe: string;
+type ExpenseInput = { ajuste_saldo?: true; id: string; fecha: string; descripcion: string; moneda: string; importe: string;
   cotizacion_pago?: PaymentQuote; confirmar_atipico?: boolean; categoria?: string | null; categorias_adicionales?: string[]; nota?: string | null; fecha_devengamiento?: string | null; fecha_vencimiento?: string | null };
 const expenseFields = ['id', 'fecha', 'descripcion', 'moneda', 'importe', 'categoria', 'categorias_adicionales', 'nota',
   'fecha_devengamiento', 'fecha_vencimiento'];
@@ -137,7 +137,8 @@ export class ExpensesController {
   async create(@Param('space') space: string, @Param('account') account: string, @Body() body: unknown, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
     response.setHeader('Cache-Control', 'no-store');
     const token = await this.token(request, response);
-    if (!valid(body) || Object.keys(body).some(key => !expenseFields.includes(key) && key !== 'confirmar_atipico' && key !== 'cotizacion_pago')) throw new BadRequestException('Gasto invalido');
+    if (!valid(body) || Object.keys(body).some(key => !expenseFields.includes(key) && key !== 'confirmar_atipico' && key !== 'cotizacion_pago' && key !== 'ajuste_saldo') ||
+        (body.ajuste_saldo !== undefined && body.ajuste_saldo !== true)) throw new BadRequestException('Gasto invalido');
     return this.forward(token, space, account, { ...body, id: body.id.toLowerCase(), descripcion: body.descripcion.trim() });
   }
 
@@ -218,10 +219,11 @@ export class ExpensesController {
       const summaryParams = new URLSearchParams(filters);
       if (account) summaryParams.set('account', account);
       const pendingPath = pending === 'pending' ? '/pending' : pending ? `/${pending}/pay-pending` : '';
+      const { ajuste_saldo, ...payload } = (body ?? {}) as Partial<ExpenseInput>;
       const result = await fetch(new URL(summary ? `/spaces/${space}/${summary}${summaryParams.size ? '?' + summaryParams : ''}` : `/spaces/${space}${account ? '/accounts/'+account : ''}/expenses${pendingPath || (voidTarget ? '/' + voidTarget.id + '/void' : similarId ? '/' + similarId + '/similar' : suggestion ? '/category-suggestion?' + filters.toString() : editId ? '/' + editId : '?offset=' + offset + (filters.size ? '&' + filters.toString() : ''))}`, base), {
         method: editId ? 'PATCH' : body || voidTarget ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(timeout),
-        headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
-        ...(body ? { body: JSON.stringify(body) } : {}),
+        headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}), ...(ajuste_saldo ? { 'X-Piggo-Balance-Adjustment': 'true' } : {}) },
+        ...(body ? { body: JSON.stringify(payload) } : {}),
       });
       if (result.status === 409) await movementConflict(result);
       if ([400, 401, 403, 404, 409, 422, 503].includes(result.status)) throw new HttpException('No se pudo completar la operacion', result.status);

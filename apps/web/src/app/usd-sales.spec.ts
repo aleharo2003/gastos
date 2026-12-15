@@ -29,7 +29,7 @@ describe('Análisis de contrapartes', () => {
     fixture.detectChanges();
     const destination: HTMLSelectElement = fixture.nativeElement.querySelector('#sale-destination');
     expect([...destination.options].find(option => option.value === 'cash')?.textContent).toContain('misma cuenta');
-    if (operation === 'venta') expect(component.destinations.map(account => account.id)).toEqual(['cash']);
+    if (operation === 'venta') expect(component.destinations.map(account => account.id)).toEqual(['cash', 'bank']);
     component.destination = 'cash';
     component.counterparty = 'Cambio';
     component.dollars = '2000';

@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, ForeignKeyConstraint, Index, Numeric, Text, Uuid, text
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, ForeignKeyConstraint, Index, Numeric, Text, Uuid, text
 from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base
 
@@ -30,6 +30,7 @@ class Ingreso(Base):
     descripcion: Mapped[str] = mapped_column(Text, nullable=False)
     moneda: Mapped[str] = mapped_column(Text, nullable=False)
     importe: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    ajuste_saldo: Mapped[bool] = mapped_column(Boolean, server_default=text('false'))
     categoria: Mapped[str | None] = mapped_column(Text, nullable=True)
     lote_importacion: Mapped[UUID | None] = mapped_column(Uuid)
     clave_importacion: Mapped[UUID | None] = mapped_column(Uuid)

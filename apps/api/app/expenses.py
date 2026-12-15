@@ -148,7 +148,7 @@ def edit_expense(session, user, space, account, expense_id, body):
         lock_catalog(session, space)
     row = session.execute(text('''SELECT * FROM public.gastos
         WHERE id=:id AND espacio_id=:s AND cuenta_id=:a FOR UPDATE'''), params).mappings().one_or_none()
-    if row is None:
+    if row is None or row.get('ajuste_saldo'):
         raise HTTPException(404, 'Gasto no disponible', headers=NO_STORE)
     if row['anulado_en'] is not None:
         raise HTTPException(409, 'El gasto está anulado', headers=NO_STORE)
@@ -256,7 +256,7 @@ def list_expenses(session, user, space, account, offset=0, filters=None):
     filters = filters or ExpenseFilters()
     if filters.desde and filters.hasta and filters.desde > filters.hasta:
         raise HTTPException(422, 'La fecha desde no puede superar hasta', headers=NO_STORE)
-    conditions = ['espacio_id=:s', 'anulado_en IS NULL']
+    conditions = ['espacio_id=:s', 'anulado_en IS NULL', 'NOT ajuste_saldo']
     if account is not None: conditions.append('cuenta_id=:a')
     params = {'s':space,'a':account,'offset':offset}
     for field, operator in [('desde','>='), ('hasta','<=')]:
@@ -321,15 +321,18 @@ def check_expense_anomaly(session, space, body, day):
         return
     average = session.execute(text("""
         SELECT avg(importe) FROM public.gastos
-        WHERE espacio_id=:s AND categoria=:category AND moneda=:currency AND fecha<=:day AND anulado_en IS NULL
+        WHERE espacio_id=:s AND categoria=:category AND moneda=:currency AND fecha<=:day AND anulado_en IS NULL AND NOT ajuste_saldo
     """), {'s': space, 'category': body.categoria, 'currency': body.moneda, 'day': day}).scalar_one()
     if average is not None and body.importe > 10 * average:
         raise HTTPException(409, {'codigo': 'importe_atipico'}, headers=NO_STORE)
 
 
-def create_expense(session, user, space, account, body, *, from_pending=False):
+def create_expense(session, user, space, account, body, *, from_pending=False, adjustment=False):
     require_account(session, user, space, account, write=True)
-    params = {'id':body.id,'s':space,'a':account,'u':user,'f':body.fecha,
+    if adjustment and (from_pending or body.descripcion != 'Ajuste de saldo' or body.cotizacion_pago
+                       or any(getattr(body, key) for key in OPTIONAL_EXPENSE_FIELDS)):
+        raise HTTPException(422, 'Ajuste de saldo inválido', headers=NO_STORE)
+    params = {'id':body.id,'s':space,'a':account,'u':user,'f':body.fecha,'adjustment':adjustment,
               'd':body.descripcion,'m':body.moneda,'i':body.importe,
               **{key: getattr(body, key) for key in OPTIONAL_EXPENSE_FIELDS}}
     if (body.categoria is not None or body.categorias_adicionales) and not from_pending:
@@ -346,17 +349,18 @@ def create_expense(session, user, space, account, body, *, from_pending=False):
     else:
         params.update(tasa_pago=existing['tasa_pago'], fuente_tasa_pago=existing['fuente_tasa_pago'])
     inserted = session.execute(text('''INSERT INTO public.gastos(id,espacio_id,cuenta_id,usuario_id,fecha,descripcion,moneda,importe,
-                              categoria,categorias_adicionales,nota,fecha_devengamiento,fecha_vencimiento,tasa_pago,fuente_tasa_pago)
-                            VALUES (:id,:s,:a,:u,:f,:d,:m,:i,:categoria,CAST(:categorias_adicionales AS text[]),:nota,:fecha_devengamiento,:fecha_vencimiento,:tasa_pago,:fuente_tasa_pago)
+                              categoria,categorias_adicionales,nota,fecha_devengamiento,fecha_vencimiento,tasa_pago,fuente_tasa_pago,ajuste_saldo)
+                            VALUES (:id,:s,:a,:u,:f,:d,:m,:i,:categoria,CAST(:categorias_adicionales AS text[]),:nota,:fecha_devengamiento,:fecha_vencimiento,:tasa_pago,:fuente_tasa_pago,:adjustment)
                             ON CONFLICT (id) DO NOTHING'''),params)
     if from_pending and inserted.rowcount != 1:
         raise HTTPException(409, 'Identificador usado para otro gasto', headers=NO_STORE)
     row = session.execute(text('SELECT * FROM public.gastos WHERE id=:id AND espacio_id=:s AND cuenta_id=:a'),
                           params).mappings().one_or_none()
-    if (row is None or str(row['usuario_id']) != str(user) or not matches_payment_quote(row, body.cotizacion_pago) or
+    if (row is None or str(row['usuario_id']) != str(user) or row['ajuste_saldo'] != adjustment
+            or not matches_payment_quote(row, body.cotizacion_pago) or
             any(row.get(key, [] if key == 'categorias_adicionales' else None) != getattr(body, key) for key in ('fecha','descripcion','moneda','importe',*OPTIONAL_EXPENSE_FIELDS))):
         raise HTTPException(409, 'Identificador usado para otro gasto', headers=NO_STORE)
-    if inserted.rowcount == 1:
+    if inserted.rowcount == 1 and not adjustment:
         record_budget_alerts(session, user, space, body.id, body.fecha, body.categoria)
     return public_expense(row)
 
@@ -454,13 +458,16 @@ def get_expenses(space: UUID, account: UUID, request: Request, response: Respons
 
 @router.post('/spaces/{space}/accounts/{account}/expenses')
 def post_expense(space: UUID, account: UUID, body: ExpenseInput, request: Request, response: Response):
-    return execute(request,response,space,lambda session,user: create_expense(session,user,space,account,body))
+    adjustment = request.headers.get('x-piggo-balance-adjustment') == 'true'
+    return execute(request, response, space, lambda session, user: create_expense(
+        session, user, space, account, body, adjustment=adjustment,
+    ))
 
 
 def category_suggestion(session, user, space, account, description):
     require_account(session, user, space, account)
     rows = session.execute(text('''SELECT descripcion, categoria FROM public.gastos
-        WHERE espacio_id=:s AND cuenta_id=:a AND anulado_en IS NULL AND categoria IS NOT NULL
+        WHERE espacio_id=:s AND cuenta_id=:a AND anulado_en IS NULL AND NOT ajuste_saldo AND categoria IS NOT NULL
         ORDER BY fecha DESC, id DESC LIMIT 500'''), {'s':space,'a':account}).mappings().all()
     available = {key for (kind, key), category in category_rows(session, space).items()
                  if kind == 'gasto' and category['activa']}
@@ -479,7 +486,7 @@ def list_similar_expenses(session,user,space,account,expense_id):
     source=session.execute(text('SELECT descripcion FROM public.gastos WHERE espacio_id=:s AND cuenta_id=:a AND id=:id AND anulado_en IS NULL'),params).scalar_one_or_none()
     if source is None:
         raise HTTPException(404,'Gasto no disponible',headers=NO_STORE)
-    result=session.execute(text('SELECT * FROM public.gastos WHERE espacio_id=:s AND cuenta_id=:a AND id<>:id AND anulado_en IS NULL ORDER BY fecha DESC, id DESC'),params,execution_options={'yield_per':200})
+    result=session.execute(text('SELECT * FROM public.gastos WHERE espacio_id=:s AND cuenta_id=:a AND id<>:id AND anulado_en IS NULL AND NOT ajuste_saldo ORDER BY fecha DESC, id DESC'),params,execution_options={'yield_per':200})
     items=[]
     try:
         for row in result.mappings():
@@ -532,7 +539,7 @@ def expense_summary(session, user, space, account=None, day=None):
         COALESCE(SUM(importe) FILTER (WHERE tasa_pago IS NOT NULL AND fecha>=:w AND fecha<:we),0) AS semana_usd_fijado,
         COALESCE(SUM(round(importe*tasa_pago,2)) FILTER (WHERE tasa_pago IS NOT NULL AND fecha>=:w AND fecha<:we),0) AS semana_ars_fijado
         FROM public.gastos
-        WHERE espacio_id=:s AND anulado_en IS NULL AND fecha>=LEAST(:f,:w) AND fecha<GREATEST(:u,:we)""" + account_filter + ' GROUP BY moneda'),
+        WHERE espacio_id=:s AND anulado_en IS NULL AND NOT ajuste_saldo AND fecha>=LEAST(:f,:w) AND fecha<GREATEST(:u,:we)""" + account_filter + ' GROUP BY moneda'),
         {'s':space,'a':account,'d':day,'f':first,'u':until,'w':week,'we':week_end}).mappings().all()
     return {'fecha':day.isoformat(), 'mes':day.strftime('%Y-%m'),'semana_desde':week.isoformat(),'semana_hasta':(week_end-timedelta(days=1)).isoformat(),
             'totales':[{'moneda':r['moneda'],'dia':format(r['dia'],'.2f'),'mes':format(r['mes'],'.2f'),'semana':format(r['semana'],'.2f')} | {
@@ -562,7 +569,7 @@ def expense_category_summary(session, user, space, account=None, day=None):
     rows = session.execute(text("""
         SELECT moneda, categoria, SUM(importe) AS total
         FROM public.gastos
-        WHERE espacio_id=:space AND anulado_en IS NULL AND fecha>=:start AND fecha<:end
+        WHERE espacio_id=:space AND anulado_en IS NULL AND NOT ajuste_saldo AND fecha>=:start AND fecha<:end
     """ + account_filter + """
         GROUP BY moneda, categoria
         ORDER BY moneda, total DESC, categoria NULLS LAST
@@ -596,7 +603,7 @@ def expense_trend(session, user, space, account=None, day=None):
     rows = session.execute(text("""
         SELECT to_char(fecha, 'YYYY-MM') AS mes, moneda, categoria, SUM(importe) AS total
         FROM public.gastos
-        WHERE espacio_id=:space AND anulado_en IS NULL AND fecha>=:start AND fecha<:end
+        WHERE espacio_id=:space AND anulado_en IS NULL AND NOT ajuste_saldo AND fecha>=:start AND fecha<:end
           AND (CAST(:account AS uuid) IS NULL OR cuenta_id=:account)
         GROUP BY 1, moneda, categoria ORDER BY 1, moneda, categoria
     """), {'space': space, 'start': months[0], 'end': months[-1], 'account': account}).mappings().all()
