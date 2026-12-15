@@ -8,7 +8,7 @@
     <button type="button" (click)="load()" [disabled]="loading()">Volver a intentar</button>
   }
   @if(!loading() && !error() && !items().length){<p role="status">No encontramos otros gastos con una descripción parecida en esta cuenta.</p>}
-  <ul>@for(item of items();track item.id){
+  <ul class="record-grid">@for(item of items();track item.id){
     <li>
       <strong>{{ item.descripcion }}</strong>
       <span>{{ item.fecha.split('-').reverse().join('/') }} · {{ categoryName(item.categoria) }}</span>

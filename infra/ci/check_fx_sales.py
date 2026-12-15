@@ -1,17 +1,20 @@
 """Prueba el saldo, la referencia histórica y los reintentos en la base desechable."""
+from datetime import timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 from app.db.connection import create_migration_engine, create_runtime_engine
 from app.db.unit_of_work import runtime_transaction
-from app.incomes import account_balance
+from app.expenses import ExpenseInput, create_expense
+from app.incomes import IncomeInput, account_balance, create_income
 from app.movements import list_movements, parse_cursor, void_movement
 from app.payment_quote import PaymentQuote, resolve_payment_quote
 from app.usd_holdings import usd_holding
-from app.usd_reference import ManualRate, save_rate
+from app.usd_reference import ManualRate, read_rate, save_rate
 from app.usd_offers import AcceptOffer, OfferInput, accept_offer, save_offer
 from app.usd_sales import SaleInput, list_sales, local_today, sale_analysis, save_sale
 
@@ -165,10 +168,94 @@ def check_fx_sales(runtime_url, migration_url):
             assert s.execute(text('SELECT estado FROM public.ofertas_usd WHERE venta_id=:id'),
                              {'id': accepted_sale_id}).scalar_one() == 'aceptada'
             print('OK: anulaciones, reintentos, dos saldos, costo promedio y referencias vigentes.', flush=True)
+        with runtime_transaction(runtime, usuario_id=owner, espacio_id=owner) as s:
+            cash, bank = uuid4(), uuid4()
+            s.execute(text("""INSERT INTO public.cuentas(id,espacio_id,nombre,tipo,moneda,saldo_inicial)
+                VALUES (:cash,:s,'Caja','efectivo','ARS',4000000),(:bank,:s,'Banco','banco','ARS',0)"""),
+                {'cash': cash, 'bank': bank, 's': owner})
+            buy_cash = SaleInput(id=uuid4(), origen_id=cash, destino_id=cash, tipo='compra',
+                                 fecha=day.isoformat(), contraparte='Cambio efectivo', usd='2000', ars='3400000')
+            sell_cash = SaleInput(id=uuid4(), origen_id=cash, destino_id=cash,
+                                  fecha=day.isoformat(), contraparte='Cambio efectivo', usd='2000', ars='3500000')
+
+            def cash_balances():
+                return {row['moneda']: row['saldo'] for row in account_balance(s, owner, owner, cash)['totales']}
+
+            assert save_sale(s, owner, owner, buy_cash)['tipo'] == 'compra'
+            assert cash_balances() == {'ARS': '600000.00', 'USD': '2000.00', 'EUR': '0.00'}
+            sale_cash = save_sale(s, owner, owner, sell_cash)
+            assert sale_cash['origen_id'] == sale_cash['destino_id'] == str(cash)
+            assert save_sale(s, owner, owner, sell_cash) == sale_cash
+            assert cash_balances() == {'ARS': '4100000.00', 'USD': '0.00', 'EUR': '0.00'}
+            assert 'ultima_venta' not in read_rate(s, owner, owner, day, include_last_sale=True)
+            next_day = day + timedelta(days=1)
+            expected_sale = {'tasa': sale_cash['tasa'], 'fecha': day.isoformat()}
+            assert set(read_rate(s, owner, owner, next_day)) == {'cotizacion'}
+            assert read_rate(s, owner, owner, next_day, include_last_sale=True)['ultima_venta'] == expected_sale
+            previous = ManualRate(fecha=(day - timedelta(days=1)).isoformat(), tasa='1600')
+            assert set(save_rate(s, owner, owner, previous, next_day)) == {'cotizacion'}
+            assert save_rate(s, owner, owner, previous, next_day, include_last_sale=True)['ultima_venta'] == expected_sale
+            same_account = list_movements(s, owner, owner, filters | {'cuenta': cash}, None)
+            assert {row['id'] for row in same_account['items']} == {str(buy_cash.id), str(sell_cash.id)}
+            void_movement(s, owner, owner, 'cambio', sell_cash.id)
+            assert read_rate(s, owner, owner, next_day, include_last_sale=True)['ultima_venta']['tasa'] == '3400.0080'
+            assert cash_balances() == {'ARS': '600000.00', 'USD': '2000.00', 'EUR': '0.00'}
+            try:
+                save_sale(s, owner, owner, sell_cash.model_copy(update={'id': uuid4(), 'origen_id': bank, 'destino_id': bank}))
+            except HTTPException as error:
+                assert error.status_code == 422
+            else:
+                raise AssertionError('El cambio interno aceptó una cuenta bancaria de moneda fija')
+        with runtime_transaction(runtime, usuario_id=owner, espacio_id=owner) as s:
+            cash = uuid4()
+            s.execute(text("""INSERT INTO public.cuentas(id,espacio_id,nombre,tipo,moneda,saldo_inicial)
+                VALUES (:a,:s,'Caja para ajustar','efectivo','ARS',100000)"""), {'a': cash, 's': owner})
+
+            def adjusted_balances():
+                return {row['moneda']: row['saldo'] for row in account_balance(s, owner, owner, cash)['totales']}
+
+            save_sale(s, owner, owner, SaleInput(
+                id=uuid4(), origen_id=cash, destino_id=cash, tipo='compra', fecha=day.isoformat(),
+                contraparte='Cambio efectivo', usd='20.00', ars='30000.00', confirmar_atipico=True))
+            assert adjusted_balances() == {'ARS': '70000.00', 'USD': '20.00', 'EUR': '0.00'}
+            adjustment = {'fecha': day.isoformat(), 'descripcion': 'Ajuste de saldo', 'moneda': 'USD'}
+            expense = ExpenseInput(id=uuid4(), importe='3.00', **adjustment)
+            assert create_expense(s, owner, owner, cash, expense)['moneda'] == 'USD'
+            assert adjusted_balances() == {'ARS': '70000.00', 'USD': '17.00', 'EUR': '0.00'}
+            income = IncomeInput(id=uuid4(), importe='5.25', **adjustment)
+            assert create_income(s, owner, owner, cash, income)['moneda'] == 'USD'
+            assert create_expense(s, owner, owner, cash, expense)['id'] == str(expense.id)
+            assert create_income(s, owner, owner, cash, income)['id'] == str(income.id)
+            assert adjusted_balances() == {'ARS': '70000.00', 'USD': '22.25', 'EUR': '0.00'}
+            changes = list_movements(s, owner, owner, filters | {
+                'cuenta': cash, 'tipo': None, 'moneda': 'USD', 'texto': 'Ajuste de saldo',
+            }, None)
+            assert {row['id'] for row in changes['items']} == {str(expense.id), str(income.id)}
+            reverse = uuid4()
+            s.execute(text("""INSERT INTO public.cuentas(id,espacio_id,nombre,tipo,moneda,saldo_inicial)
+                VALUES (:a,:s,'Caja USD para ajustar','efectivo','USD',20)"""), {'a': reverse, 's': owner})
+            save_sale(s, owner, owner, SaleInput(
+                id=uuid4(), origen_id=reverse, destino_id=reverse, fecha=day.isoformat(),
+                contraparte='Cambio efectivo', usd='10.00', ars='17500.00'))
+            create_expense(s, owner, owner, reverse, ExpenseInput(
+                id=uuid4(), importe='500.00', **(adjustment | {'moneda': 'ARS'})))
+            reverse_totals = {row['moneda']: row['saldo'] for row in account_balance(s, owner, owner, reverse)['totales']}
+            assert reverse_totals == {'ARS': '17000.00', 'USD': '10.00', 'EUR': '0.00'}
+
+        for account, unsupported in ((bank, 'USD'), (cash, 'EUR')):
+            try:
+                with runtime_transaction(runtime, usuario_id=owner, espacio_id=owner) as s:
+                    create_income(s, owner, owner, account, IncomeInput(
+                        id=uuid4(), importe='1.00', **(adjustment | {'moneda': unsupported})))
+            except IntegrityError as error:
+                assert error.orig.diag.constraint_name == 'moneda_de_cuenta'
+            else:
+                raise AssertionError('El ajuste aceptó una moneda incompatible')
+        print('OK: ajustes en USD sin cambiar ARS y sin duplicar movimientos.', flush=True)
         print('OK: cambios USD, saldos por moneda, referencia congelada, reintentos y costo promedio.', flush=True)
     finally:
         with migrator.begin() as c:
-            for table,column in (('ofertas_usd','espacio_id'), ('ventas_usd','espacio_id'), ('transferencias','espacio_id'), ('cuentas','espacio_id'), ('miembros_espacio','espacio_id'),
+            for table,column in (('ofertas_usd','espacio_id'), ('ventas_usd','espacio_id'), ('transferencias','espacio_id'), ('ingresos','espacio_id'), ('gastos','espacio_id'), ('cuentas','espacio_id'), ('miembros_espacio','espacio_id'),
                                  ('espacios','id'), ('perfiles','usuario_id')):
                 c.execute(text(f'DELETE FROM public.{table} WHERE {column}=:u'), {'u': owner})
         runtime.dispose()

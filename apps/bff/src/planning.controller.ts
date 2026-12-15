@@ -96,6 +96,11 @@ function validPushStatus(value: unknown): value is { active: boolean } {
   return record(value) && keys(value, ['active']) && typeof value.active === 'boolean';
 }
 
+function validLastSaleRate(value: unknown): boolean {
+  return record(value) && keys(value, ['fecha', 'tasa']) && rateDate(value.fecha)
+    && typeof value.tasa === 'string' && /^\d{1,14}\.\d{4}$/.test(value.tasa) && /[1-9]/.test(value.tasa);
+}
+
 function validManualRate(value: unknown): boolean {
   return record(value) && keys(value, ['fecha', 'tasa']) && rateDate(value.fecha)
     && typeof value.tasa === 'string' && /^(?:0|[1-9][0-9]{0,7})(?:\.[0-9]{1,4})?$/.test(value.tasa)
@@ -106,7 +111,7 @@ const saleFields = ['id','origen_id','destino_id','fecha','contraparte','usd','a
 const saleMoney = (value: unknown) => typeof value === 'string' && /^(?:0|[1-9][0-9]{0,11})\.[0-9]{2}$/.test(value) && value !== '0.00';
 function validSaleFields(data: Record<string, unknown>): boolean {
   return [data.id,data.origen_id,data.destino_id].every(id => typeof id === 'string' && UUID.test(id))
-    && data.origen_id !== data.destino_id && rateDate(data.fecha)
+    && rateDate(data.fecha)
     && (data.tipo === undefined || data.tipo === 'venta' || data.tipo === 'compra')
     && typeof data.contraparte === 'string' && data.contraparte.trim().length >= 1 && [...data.contraparte].length <= 160
     && !/[\x00-\x1f\x7f]/.test(data.contraparte) && saleMoney(data.usd) && saleMoney(data.ars);
@@ -132,7 +137,7 @@ function validOfferWrite(value: unknown): boolean {
   if ('oferta_id' in value) {
     return keys(value, ['oferta_id','origen_id','destino_id','fecha','usd','confirmar_mejor','confirmar_atipico'])
       && [value.oferta_id,value.origen_id,value.destino_id].every(id => typeof id === 'string' && UUID.test(id))
-      && value.origen_id !== value.destino_id && rateDate(value.fecha) && saleMoney(value.usd)
+      && rateDate(value.fecha) && saleMoney(value.usd)
       && typeof value.confirmar_mejor === 'boolean' && validConfirmation(value);
   }
   return keys(value, ['id','ronda','contraparte','tasa'])
@@ -316,7 +321,8 @@ export class PlanningController {
       : history
       ? (data: unknown) => record(data) && keys(data, ['mes', 'limites_categoria']) &&
           data.mes === month && (data.limites_categoria === null || validCategoryLimits(data.limites_categoria))
-      : usd ? (data: unknown) => record(data) && keys(data, ['cotizacion']) &&
+      : usd ? (data: unknown) => record(data) && keys(data, ['cotizacion', 'ultima_venta']) &&
+          (data.ultima_venta === undefined || validLastSaleRate(data.ultima_venta)) &&
           (data.cotizacion === null || validManualRate(data.cotizacion))
         : resource === 'spending-plan' ? validPlan : validReminderPreferences;
     if (!UUID.test(space) || (writing && !(push ? validPushWrite(body) : alerts ? validDismissBudgetAlert(body) : offers ? validOfferWrite(body) : sale ? record(body) && keys(body, [...saleFields,'confirmar_atipico']) && validConfirmation(body) && validSaleFields(body) : usd ? validManualRate(body) : validate(body))) ||
@@ -346,7 +352,8 @@ export class PlanningController {
       if (usd && month !== undefined) url.searchParams.set('fecha', String(month));
       const result=await fetch(url,{
         method:writing?(resource==='reminder-preferences'?'PUT':'POST'):'GET',redirect:'error',signal:AbortSignal.timeout(timeout),
-        headers:{Accept:'application/json',Authorization:`Bearer ${parts[1]}`,...(writing?{'Content-Type':'application/json'}:{})},
+        headers:{Accept:'application/json',Authorization:`Bearer ${parts[1]}`,
+          ...(usd?{'X-Piggo-Quote-Options':'last-sale'}:{}),...(writing?{'Content-Type':'application/json'}:{})},
         ...(writing?{body:JSON.stringify(body)}:{}),
       });
       if (result.status === 409) await movementConflict(result);

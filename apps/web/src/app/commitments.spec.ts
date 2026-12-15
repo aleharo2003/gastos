@@ -16,6 +16,26 @@ describe('Deudas fijas',()=>{
     if (reminder) f.componentRef.setInput('reminder', reminder);
     f.detectChanges();await f.whenStable();f.detectChanges();return {f,c:f.componentInstance,request,debt,quota};
   }
+  it('muestra el equivalente USD de la próxima cuota en la tarjeta y en Pagos', async () => {
+    const { f, c, debt, quota } = await setup();
+    const corrected = { ...debt, proxima_cuota: { importe: '150.00', estimada: false } };
+    f.componentRef.setInput('referenceRate', '1000');
+    c.items.set([corrected]);
+    c.selected.set(corrected);
+    c.installments.set([{ ...quota, importe: '150.00' }]);
+    c.quota.set({ ...quota, importe: '150.00' });
+    f.detectChanges();
+    for (const selector of ['.next-quota-amount', '.quota-payment-amount']) {
+      const amount = f.nativeElement.querySelector(selector);
+      expect(amount.textContent).toContain('ARS 150,00');
+      expect(amount.textContent).toContain('≈ USD 0,15');
+    }
+    c.hidden.set(true);
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('.next-quota-amount .debt-equivalent')).toBeNull();
+    expect(f.nativeElement.querySelector('.quota-payment-amount .debt-equivalent')).toBeNull();
+  });
+
   it.each([
     ['2026-11', '2026-12'],
     ['2026-10', '2026-10'],
@@ -39,7 +59,7 @@ describe('Deudas fijas',()=>{
     f.detectChanges();
     expect(c.appliedMonth()).toBe(expected);
     expect(c.month).toBe(expected);
-    expect(request).toHaveBeenCalledWith('GET', '/api/spaces/s/installments?month=' + expected + '&offset=0');
+    expect(request).toHaveBeenCalledWith('GET', '/api/spaces/s/installments?month=' + expected + '&offset=0&incluir_anteriores=true');
     expect(request).toHaveBeenCalledWith('GET', '/api/spaces/s/installment-drafts?offset=0');
     expect(request.mock.calls.every(([method]) => method === 'GET')).toBe(true);
   });
@@ -65,7 +85,7 @@ describe('Deudas fijas',()=>{
     await f.whenStable();
     f.detectChanges();
     expect(c.appliedMonth()).toBe('2026-12');
-    expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/s/installments?month=2026-12&offset=0');
+    expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/s/installments?month=2026-12&offset=0&incluir_anteriores=true');
     expect(back()).toBeUndefined();
   });
 
@@ -75,7 +95,7 @@ describe('Deudas fijas',()=>{
     f.detectChanges();
     await f.whenStable();
     expect(c.appliedMonth()).toBe('2026-11');
-    expect(f.nativeElement.querySelector('#payment-amount').value).toBe('100.00');
+    expect(f.nativeElement.querySelector('#payment-amount').value).toBe('100,00');
     expect(request.mock.calls.every(([method]) => method === 'GET')).toBe(true);
   });
   it('muestra saldos globales y actualiza el detalle fuera de la página visible', async () => {
@@ -150,7 +170,7 @@ describe('Deudas fijas',()=>{
     expect(c.draftMonth()).toBe('2026-11');
     c.draftValues[quota.id].amount = '120';
     await c.confirmDrafts();
-    expect(request).toHaveBeenCalledWith('GET', '/api/spaces/s/installments?month=2026-11&offset=0');
+    expect(request).toHaveBeenCalledWith('GET', '/api/spaces/s/installments?month=2026-11&offset=0&incluir_anteriores=true');
     expect(c.appliedMonth()).toBe('2026-11');
   });
 
@@ -298,6 +318,51 @@ describe('Deudas fijas',()=>{
     c.name='Casa';c.account='bank';c.amount='10';const task=c.save();f.destroy();finish({});await task;
     expect(c.notice()).toBe('');
   });
+  it('muestra la última cotización y los equivalentes en USD para cuotas en ARS', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-11T15:00:00Z'));
+    const { f, c, request, quota } = await setup();
+    expect(f.nativeElement.querySelector('.debt-quote').textContent).toContain('Cargá una cotización');
+    expect(f.nativeElement.querySelector('app-usd-reference-editor')).not.toBeNull();
+
+    request.mockResolvedValue({ mes: '2026-11', items: [
+      { ...quota, nombre: 'Casa', moneda: 'ARS', importe: '1500.00', pagado: '300.00', pendiente: '1200.00' },
+      { ...quota, id: 'dollars', nombre: 'Cuota USD', moneda: 'USD' },
+      { ...quota, id: 'skipped', nombre: 'No aplica', moneda: 'ARS', estado: 'no_aplica' },
+    ], totales: [
+      { moneda: 'ARS', cuotas: 1, cuotas_pagadas: 0, total: '1500.00', pagado: '300.00', pendiente: '1200.00', vencido: '1200.00' },
+    ], next_offset: null });
+    await c.loadMonth(false, '2026-11');
+    f.componentRef.setInput('referenceRate', '1500');
+    f.componentRef.setInput('referenceDate', '2026-12-10');
+    f.detectChanges();
+
+    const quote = f.nativeElement.querySelector('.debt-quote');
+    expect(quote.textContent).toContain('1 USD = ARS 1.500');
+    expect(quote.querySelector('time').textContent).toBe('10/12/2026');
+    expect(quote.textContent).toContain('Última disponible');
+    const rows: NodeListOf<HTMLTableRowElement> = f.nativeElement.querySelectorAll('.month-ledger tbody tr');
+    expect([...rows[0].querySelectorAll('.debt-equivalent')].map(el => el.textContent?.trim()))
+      .toEqual(['≈ USD 1,00', '≈ USD 0,20', '≈ USD 0,80']);
+    expect(rows[1].querySelector('.debt-equivalent')).toBeNull();
+    expect(rows[2].querySelector('.debt-equivalent')).toBeNull();
+    expect(f.nativeElement.querySelector('.stat-pending .debt-equivalent').textContent).toContain('USD 0,80');
+
+    request.mockResolvedValueOnce({ cotizacion: { fecha: '2026-12-11', tasa: '1600.0000' } });
+    await c.refreshDebtQuote();
+    expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/s/usd-reference', undefined);
+    f.componentRef.setInput('referenceRate', '1600');
+    f.componentRef.setInput('referenceDate', '2026-12-11');
+    f.detectChanges();
+    expect(quote.textContent).not.toContain('Última disponible');
+    expect(rows[0].querySelector('[data-label="Falta"]')?.textContent).toContain('USD 0,75');
+
+    window.dispatchEvent(new CustomEvent('gastos-privacy', { detail: true }));
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('.debt-quote')).toBeNull();
+    expect(f.nativeElement.querySelector('.debt-equivalent')).toBeNull();
+  });
+
   it('muestra totales por moneda y oculta importes con privacidad',async()=>{
     const {f,c,request,quota}=await setup();
     request.mockResolvedValue({mes:'2026-11',items:[{...quota,nombre:'Casa',moneda:'ARS',cuenta_id:'bank'}],
@@ -396,6 +461,51 @@ describe('Deudas fijas',()=>{
     await c.save();
     expect(request.mock.calls.find(([method]) => method === 'POST')?.[2])
       .toMatchObject({ primer_vencimiento: '2026-11-30' });
+  });
+
+  it('colorea la fila mensual y la tarjeta de cuota según el saldo y el vencimiento', async () => {
+    const { c, f, debt, quota } = await setup();
+    const states = [
+      { estado: 'pendiente', vencida: false, tone: 'pending' },
+      { estado: 'parcial', vencida: false, tone: 'pending' },
+      { estado: 'pendiente', vencida: true, tone: 'overdue' },
+      { estado: 'parcial', vencida: true, tone: 'overdue' },
+      { estado: 'pagada', vencida: false, tone: 'paid' },
+      { estado: 'no_aplica', vencida: false, tone: 'neutral' },
+    ];
+    const rows = states.map(({ estado, vencida }, i) => ({
+      ...quota, id: String(i), numero: i + 1, estado, vencida,
+      nombre: 'Casa', moneda: 'ARS', cuenta_id: 'bank',
+    }));
+    c.selected.set(debt);
+    c.monthItems.set(rows);
+    c.installments.set(rows);
+    f.detectChanges();
+
+    for (const selector of ['.month-ledger tbody tr', '.quota-list .record-grid > li']) {
+      const nodes = Array.from(f.nativeElement.querySelectorAll(selector)) as HTMLElement[];
+      expect(nodes.map(node => node.dataset['tone'])).toEqual(states.map(state => state.tone));
+    }
+  });
+
+  it('muestra el saldo anterior y permite pagar sobre la cuota original', async () => {
+    const { c, f, quota, request } = await setup();
+    const item = { ...quota, nombre: 'Casa', moneda: 'ARS', cuenta_id: 'bank', estado: 'parcial',
+      vencida: true, pagado: '30.00', pendiente: '70.00' };
+    request.mockResolvedValueOnce({ mes: '2026-12', items: [item], totales: [],
+      pendientes_anteriores: [{ moneda: 'ARS', pendiente: '70.00' }], next_offset: null });
+    c.month = '2026-12';
+    await c.loadMonth();
+    f.detectChanges();
+    const summary = f.nativeElement.querySelector('[aria-labelledby="previous-balances-title"]');
+    expect(summary.textContent).toContain('ARS 70,00');
+    const row = f.nativeElement.querySelector('.month-ledger tbody tr');
+    expect(row.textContent).toContain('De un mes anterior');
+    expect(row.textContent).toContain('Pendiente vencido');
+    expect(row.textContent).toContain('Pago parcial');
+    const open = vi.spyOn(c, 'openMonthly').mockResolvedValue();
+    row.querySelector('button').click();
+    expect(open).toHaveBeenCalledWith(item);
   });
 
   it('identifica estimados vencidos y conserva el estado del importe', async () => {

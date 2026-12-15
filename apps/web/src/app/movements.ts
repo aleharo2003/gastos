@@ -8,7 +8,7 @@ import { showAmount } from './expenses';
 
 type Movement = {
   id: string; fecha: string; tipo: 'gasto' | 'ingreso' | 'transferencia' | 'cambio'; descripcion: string;
-  moneda: string; importe: string; origen: string | null; destino: string | null; categoria?: string | null; nota?: string; anulado?: boolean;
+  moneda: string; importe: string; origen: string | null; destino: string | null; categoria?: string | null; categorias_adicionales?: string[]; nota?: string; anulado?: boolean;
   moneda_destino?: string; importe_destino?: string;
 };
 type Totals = { moneda: string; ingresos: string; gastos: string; transferencias: string; variacion_cuenta?: string;
@@ -219,6 +219,7 @@ export class Movements implements OnInit {
     const exportVersion = ++this.exportVersion;
     this.exportedRows.set(0);
     const params = filterParams(this.applied);
+    if (this.initialReport()) params.set('solo_principal', 'true');
     this.exporting.set(true);
     this.exportError.set('');
     try {
@@ -299,6 +300,7 @@ export class Movements implements OnInit {
     }
     const filters = more ? this.applied : { ...selectedFilters };
     const params = filterParams(filters);
+    if (this.initialReport()) params.set('solo_principal', 'true');
     if (cursor) params.set('cursor', cursor);
 
     const version = ++this.request;

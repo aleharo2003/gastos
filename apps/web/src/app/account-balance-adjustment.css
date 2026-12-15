@@ -1,0 +1,12 @@
+form { display: grid; gap: .65rem; margin-block-start: 1rem; padding: .875rem; background: var(--g-bg); border: 1px solid var(--g-border); border-radius: var(--piggo-radius-control); }
+p { margin: 0; overflow-wrap: anywhere; }
+label { display: grid; gap: .25rem; font-size: .875rem; font-weight: 700; }
+input, select, button { box-sizing: border-box; padding: .6rem .75rem; border: 1px solid var(--g-border); border-radius: var(--piggo-radius-control); font: inherit; }
+input, select { inline-size: 100%; min-inline-size: 0; background: var(--g-surface); color: var(--g-ink); }
+button { background: var(--piggo-action-background); color: var(--piggo-action-foreground); font-weight: 750; cursor: pointer; }
+button.secondary { background: var(--g-surface); color: var(--g-ink); }
+button:disabled { opacity: .6; cursor: default; }
+:where(input, select, button):focus-visible { outline: 3px solid var(--g-focus); outline-offset: 2px; }
+.adjustment-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.adjustment-error { color: var(--g-error); }
+small { color: var(--g-muted); }

@@ -5,6 +5,8 @@ import { CategoryCatalog } from './category-catalog';
 import { watchLocalMonth } from './installment-date';
 import { cents, money } from './money-reference';
 
+export type TrendFilters = { space: string; currency: string; from: string; to: string; categories: string[] };
+
 type Trend = { meses: string[]; items: { mes: string; moneda: string; categoria: string | null; total: string }[] };
 
 @Component({
@@ -17,6 +19,9 @@ export class ExpenseTrend implements OnChanges {
   @Input({ required: true }) space = '';
   @Input() account = '';
   @Input() revision = 0;
+  @Input() showStatistics = false;
+  @Input() restoredFilters: TrendFilters | null = null;
+  readonly filtersChanged = output<TrendFilters>();
   readonly openExpenses = output<{ desde: string; hasta: string; categoria: string; moneda: string }>();
   readonly data = signal<Trend | null>(null);
   readonly failed = signal(false);
@@ -65,6 +70,22 @@ export class ExpenseTrend implements OnChanges {
       }),
     }));
   });
+  readonly statistics = computed(() => {
+    const rows = this.chart();
+    const total = rows.reduce((sum, row) => sum + row.amount, 0n);
+    if (!total || !rows.length) return null;
+    const count = BigInt(rows.length);
+    const peak = rows.reduce((highest, row) => row.amount >= highest.amount ? row : highest);
+    return { total, average: (total + count / 2n) / count, peak };
+  });
+  private readonly monthFormatter = new Intl.DateTimeFormat('es-AR', {
+    month: 'long', year: 'numeric', timeZone: 'UTC',
+  });
+
+  monthName(month: string): string {
+    return this.monthFormatter.format(new Date(month + '-01T00:00:00Z'));
+  }
+
   private version = 0;
   private readonly auth = inject(AuthSession);
 
@@ -77,12 +98,34 @@ export class ExpenseTrend implements OnChanges {
   }
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['space'] || changes['account']) this.data.set(null);
-    if (changes['space']) this.selectedCategories.set([]);
-    void this.load();
+    if (changes['space']) {
+      const filters = this.restoredFilters?.space === this.space ? this.restoredFilters : null;
+      this.selectedCategories.set(filters?.categories ?? []);
+      this.from.set(filters?.from ?? '');
+      this.to.set(filters?.to ?? '');
+      if (filters) this.currency.set(filters.currency);
+    }
+    if (changes['space'] || changes['account'] || changes['revision']) void this.load();
   }
 
   toggleCategory(category: string, selected: boolean): void {
-    this.selectedCategories.update(items => selected ? [...items, category] : items.filter(item => item !== category));
+    this.selectedCategories.update(items => selected ? [...new Set([...items, category])] : items.filter(item => item !== category));
+    this.emitFilters();
+  }
+
+  clearCategories(): void {
+    this.selectedCategories.set([]);
+    this.emitFilters();
+  }
+
+  setCurrency(currency: string): void {
+    this.currency.set(currency);
+    this.emitFilters();
+  }
+
+  private emitFilters(): void {
+    this.filtersChanged.emit({ space: this.space, currency: this.currency(), from: this.from(), to: this.to(),
+      categories: this.selectedCategories() });
   }
 
   viewMonth(month: string, category = this.selectedCategories()[0] ?? ''): void {
@@ -99,11 +142,13 @@ export class ExpenseTrend implements OnChanges {
   setStart(month: string): void {
     if (month > this.end()) this.to.set(month);
     this.from.set(month);
+    this.emitFilters();
   }
 
   setEnd(month: string): void {
     if (month < this.start()) this.from.set(month);
     this.to.set(month);
+    this.emitFilters();
   }
 
   async load(): Promise<void> {

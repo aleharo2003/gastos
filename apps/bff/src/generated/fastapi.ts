@@ -1327,6 +1327,8 @@ export interface components {
         ExpenseInput: {
             /** Categoria */
             categoria?: string | null;
+            /** Categorias Adicionales */
+            categorias_adicionales?: string[];
             /**
              * Confirmar Atipico
              * @default false
@@ -1549,6 +1551,8 @@ export interface components {
         PendingExpenseInput: {
             /** Categoria */
             categoria?: string | null;
+            /** Categorias Adicionales */
+            categorias_adicionales?: string[];
             /**
              * Confirmar Atipico
              * @default false
@@ -1836,6 +1840,7 @@ export interface operations {
         parameters: {
             query?: {
                 account?: string | null;
+                por_cuenta?: boolean;
             };
             header?: never;
             path: {
@@ -2161,6 +2166,7 @@ export interface operations {
                 moneda?: ("ARS" | "USD" | "EUR") | null;
                 texto?: string;
                 aproximada?: boolean;
+                solo_principal?: boolean;
             };
             header?: never;
             path: {
@@ -3090,6 +3096,7 @@ export interface operations {
                 moneda?: ("ARS" | "USD" | "EUR") | null;
                 texto?: string;
                 aproximada?: boolean;
+                solo_principal?: boolean;
             };
             header?: never;
             path: {
@@ -3391,6 +3398,7 @@ export interface operations {
             query: {
                 month: string;
                 offset?: number;
+                incluir_anteriores?: boolean;
             };
             header?: never;
             path: {
@@ -3603,6 +3611,7 @@ export interface operations {
                 moneda?: ("ARS" | "USD" | "EUR") | null;
                 cuenta?: string | null;
                 categoria?: string | null;
+                solo_principal?: boolean;
                 categoria_ingreso?: string | null;
                 texto?: string;
                 anulados?: boolean;

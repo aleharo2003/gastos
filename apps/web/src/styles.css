@@ -45,6 +45,10 @@ input, select { font-size: 16px; }
   color: var(--workspace-panel-accent);
 }
 
+app-accounts:has(app-expenses:not([hidden]) :is(.expense-editor[open], .quick-expense)) .quick-expense-action {
+  display: none;
+}
+
 .expenses-panel {
   --workspace-panel-accent: var(--piggo-warning);
   --workspace-panel-surface: var(--piggo-warning-surface);
@@ -77,3 +81,58 @@ input, select { font-size: 16px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+app-commitments .debt-quote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: .5rem 1rem;
+  margin-block-end: .75rem;
+  padding: .75rem 1rem;
+  background: var(--g-surface);
+  border: 1px solid var(--g-border);
+  border-radius: var(--piggo-radius-control);
+}
+app-commitments .debt-quote p { margin: .2rem 0; }
+app-commitments .debt-quote button { width: auto; margin: 0 0 0 auto; }
+app-commitments .debt-quote app-usd-reference-editor { flex-basis: 100%; }
+app-commitments .debt-equivalent {
+  display: block;
+  margin-block-start: .2rem;
+  color: var(--g-muted);
+  font-size: .8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+ul.record-grid {
+  --record-card-width: 18rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: .75rem;
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.record-grid > li {
+  min-inline-size: 0;
+  margin-block: 0;
+  padding: .875rem;
+  overflow-wrap: anywhere;
+  background: var(--g-bg);
+  border: 1px solid color-mix(in srgb, var(--g-border) 52%, var(--g-bg));
+  border-radius: var(--piggo-radius-control);
+}
+
+.record-grid > li.account-card { background: var(--g-surface); border-radius: var(--piggo-radius-card); }
+
+@media (min-width: 768px) {
+  ul.record-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--record-card-width)), 1fr));
+  }
+}
+
+app-commitments :is(tr, li)[data-tone="pending"] { --debt-row-bg: var(--piggo-warning-surface); }
+app-commitments :is(tr, li)[data-tone="overdue"] { --debt-row-bg: var(--piggo-danger-surface); }
+app-commitments .month-ledger tbody tr { background: var(--debt-row-bg, transparent); }

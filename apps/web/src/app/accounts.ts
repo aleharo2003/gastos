@@ -1,7 +1,9 @@
 import { CategoryCatalog } from './category-catalog';
+import { AccountBalanceAdjustment } from './account-balance-adjustment';
 import { CategorySettings } from './category-settings';
 import { SpaceExport } from './space-export';
 import { ExpenseImport } from './expense-import';
+import { ExpenseTrend, type TrendFilters } from './expense-trend';
 import { TodayCategoryReport } from './today-category-report';
 import { Movements } from './movements';
 import { DueOverview } from './due-overview';
@@ -14,13 +16,15 @@ import { ReminderPreferences } from './reminder-preferences';
 import { BudgetAlerts } from './budget-alerts';
 import { Planning } from './planning';
 import { Expenses, normalizeAmount, showAmount } from './expenses';
-import { money, rateUnits, reference } from './money-reference';
+import { formatUsdRate, money, rateUnits, reference } from './money-reference';
 import { ChangeDetectorRef, Component, computed, DestroyRef, effect, inject, Input, OnInit, signal, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { MoneyInput } from './money-input';
 import { HttpErrorResponse } from '@angular/common/http';
 import { DOCUMENT } from '@angular/common';
 import { UsdHolding } from './usd-holding';
 import { UsdSales } from './usd-sales';
+import { installmentLocalDate, watchInstallmentDay } from './installment-date';
 import { UsdReference } from './usd-reference';
 import { AuthSession } from './auth-session';
 
@@ -35,10 +39,12 @@ type AccountProfile = {
 type Account = { id: string; espacio_id: string; nombre: string } & Partial<AccountProfile>;
 type NewAccount = { id: string; nombre: string } & AccountProfile;
 type Page = { items: Account[]; next_offset: number | null };
-type AccountBalance = { totales: { moneda: string; saldo: string }[] };
+type BalanceAmount = { moneda: string; saldo: string };
+type AccountBalance = { totales: BalanceAmount[] };
+type AccountBalances = AccountBalance & { saldos_por_cuenta: (BalanceAmount & { cuenta_id: string })[] };
 
 @Component({
-  selector: 'app-accounts', imports: [FormsModule, CategorySettings, SpaceExport, ExpenseImport, TodayCategoryReport, Movements, Expenses, Planning, Incomes, Transfers, SavingsGoals, SavingsSummary, Commitments, DueOverview, ReminderPreferences, BudgetAlerts, UsdSales, UsdHolding],
+  selector: 'app-accounts', imports: [FormsModule, MoneyInput, AccountBalanceAdjustment, CategorySettings, SpaceExport, ExpenseImport, TodayCategoryReport, ExpenseTrend, Movements, Expenses, Planning, Incomes, Transfers, SavingsGoals, SavingsSummary, Commitments, DueOverview, ReminderPreferences, BudgetAlerts, UsdSales, UsdHolding],
   providers: [UsdReference],
   templateUrl: './accounts.html', styleUrl: './accounts.css',
 })
@@ -70,9 +76,18 @@ export class Accounts implements OnInit {
   readonly createError = signal('');
   readonly notice = signal('');
   readonly next = signal<number | null>(null);
-  readonly tab = signal<'today' | 'expenses' | 'incomes' | 'movements' | 'accounts' | 'plan' | 'savings' | 'debts' | 'reminders' | 'usd'>(
+  readonly tab = signal<'today' | 'expenses' | 'incomes' | 'movements' | 'accounts' | 'plan' | 'savings' | 'debts' | 'reminders' | 'usd' | 'statistics'>(
     inject(DOCUMENT).defaultView?.matchMedia?.('(max-width: 767px)').matches ? 'expenses' : 'today',
   );
+  readonly sectionMenuOpen = signal(false);
+  readonly toggleMenu = (open: boolean) => !open;
+
+  closeSectionMenu(trigger: HTMLButtonElement): void {
+    if (!this.sectionMenuOpen()) return;
+    this.sectionMenuOpen.set(false);
+    trigger.focus();
+  }
+
   readonly showInactive = signal(false);
   readonly inactiveAccounts = signal<Account[]>([]);
   readonly inactiveOffset = signal<number | null>(0);
@@ -83,8 +98,38 @@ export class Accounts implements OnInit {
   readonly balance = signal<AccountBalance | null>(null);
   readonly balanceError = signal(false);
   readonly amountsHidden = signal(false);
-  readonly balances = signal<AccountBalance | null>(null);
+  readonly statisticsFilters = signal<TrendFilters | null>(null);
+  readonly balances = signal<AccountBalances | null>(null);
+  private readonly balancesByAccount = computed(() => {
+    const balances = new Map<string, BalanceAmount[]>();
+    for (const row of this.balances()?.saldos_por_cuenta ?? []) {
+      const entries = balances.get(row.cuenta_id);
+      if (entries) entries.push(row);
+      else balances.set(row.cuenta_id, [row]);
+    }
+    return balances;
+  });
+
+  visibleAccountBalances(account: Account): BalanceAmount[] {
+    return (this.balancesByAccount().get(account.id) ?? []).filter(
+      row => !account.moneda || row.moneda === account.moneda || row.saldo !== '0.00',
+    );
+  }
   readonly balancesError = signal(false);
+  readonly incomeAccountBalances = computed(() => {
+    const labels = new Map<string, string>();
+    if (this.tab() !== 'incomes') return labels;
+    for (const account of this.items()) {
+      const rows = this.visibleAccountBalances(account);
+      const text = this.amountsHidden() ? 'Saldo oculto'
+        : this.balancesError() ? 'Saldo no disponible'
+        : !this.balances() ? 'Cargando saldo…'
+        : rows.length ? rows.map(row => `${row.moneda} ${showAmount(row.saldo)}`).join(' / ')
+        : 'Saldo no disponible';
+      labels.set(account.id, text);
+    }
+    return labels;
+  });
   readonly balanceCurrency = signal<'ARS' | 'USD'>('ARS');
   readonly referenceRate = signal('');
   readonly referenceDate = signal('');
@@ -134,11 +179,16 @@ export class Accounts implements OnInit {
   async undoQuickExpense(): Promise<void> {
     await this.expenses?.undoSave();
     if (this.expenses?.error()) this.tab.set('expenses');
+    else if (this.tab() === 'accounts') void this.refreshDisplayedBalances();
   }
   @ViewChild(Incomes) incomes?: Incomes;
   openIncome(): void {
     this.tab.set('incomes');
     this.incomes?.openEntry();
+  }
+  incomeSaved(): void {
+    this.planRevision.update(this.incrementPlan);
+    if (this.tab() === 'incomes') void this.loadBalances();
   }
   @ViewChild(Transfers) transfers?: Transfers;
   async fundGoal(goal: GoalTransfer): Promise<void> {
@@ -160,7 +210,7 @@ export class Accounts implements OnInit {
     }
     this.transfers?.prepareGoal(goal);
   }
-  choose(id: string): void {
+  choose(id: string, destination: 'expenses' | 'incomes' = 'expenses'): void {
     const account = id === '' ? {id:'',espacio_id:this.space,nombre:'Todas las cuentas'} : this.items().find(row => row.id === id);
     if (!account) return;
     if (this.selected()[0]?.id !== id) {
@@ -170,11 +220,11 @@ export class Accounts implements OnInit {
       }
       this.selected.set([account]);
     }
-    this.error.set(''); this.tab.set('expenses');
+    this.error.set(''); this.tab.set(destination);
   }
   selectAccount(event: Event): void {
     const select = event.target as HTMLSelectElement;
-    this.choose(select.value);
+    this.choose(select.value, this.tab() === 'incomes' ? 'incomes' : 'expenses');
     select.value = this.selected()[0]?.id ?? '';
   }
   reviewEstimatedAmounts(): void {
@@ -201,11 +251,28 @@ export class Accounts implements OnInit {
   investmentDue = '';
   annualRate = '';
   readonly editingAccount = signal<Account | null>(null);
+  readonly adjustmentAccount = signal<string | null>(null);
   readonly renameError = signal('');
   readonly renaming = signal(false);
   editedName = '';
   private readonly auth = inject(AuthSession);
   private readonly usdReference = inject(UsdReference);
+  readonly displayedQuote = computed(() => {
+    const sale = this.usdReference.lastSale();
+    const fromSale = !!sale && sale.space === this.space && this.referenceDate() !== installmentLocalDate();
+    const rate = fromSale ? sale.rate : this.referenceRate();
+    const date = fromSale ? sale.date : this.referenceDate();
+    return { rate, date, fromSale, formatted: formatUsdRate(rate) };
+  });
+
+  exchangeHistoryChanged(): void {
+    this.planRevision.update(this.incrementPlan);
+    this.refreshReference();
+  }
+
+  private refreshReference(): void {
+    void this.usdReference.refresh(this.space).catch(() => {});
+  }
   private alive = true;
   private pending?: NewAccount;
   private balanceRequest = 0;
@@ -223,15 +290,21 @@ export class Accounts implements OnInit {
 
   constructor() {
     try { this.amountsHidden.set(localStorage.getItem('gastos.totals.hidden') === 'true'); } catch {}
+    const dayWatch = watchInstallmentDay(() => {
+      this.refreshReference();
+      return true;
+    });
     window.addEventListener('gastos-privacy', this.privacyListener);
     window.addEventListener('gastos-reference', this.rateListener);
     effect(() => {
-      if (this.tab() === 'accounts') void this.loadBalances();
+      const tab = this.tab();
+      if (tab === 'accounts' || tab === 'incomes') void this.loadBalances();
     });
     effect(() => {
       if (this.tab() !== 'accounts') this.closeBalance();
     });
     inject(DestroyRef).onDestroy(() => {
+      dayWatch.stop();
       this.alive = false;
       window.removeEventListener('gastos-privacy', this.privacyListener);
       window.removeEventListener('gastos-reference', this.rateListener);
@@ -272,10 +345,10 @@ export class Accounts implements OnInit {
     this.balances.set(null);
     this.balancesError.set(false);
     try {
-      const result = await this.auth.accountRequest<AccountBalance>(
-        'GET', `/api/spaces/${encodeURIComponent(this.space)}/account-balance`,
+      const result = await this.auth.accountRequest<AccountBalances>(
+        'GET', `/api/spaces/${encodeURIComponent(this.space)}/account-balance?por_cuenta=true`,
       );
-      if (!Array.isArray(result?.totales)) throw new Error('Saldos inválidos');
+      if (!Array.isArray(result?.totales) || !Array.isArray(result.saldos_por_cuenta)) throw new Error('Saldos inválidos');
       if (this.alive && request === this.balancesRequest) this.balances.set(result);
     } catch {
       if (this.alive && request === this.balancesRequest) this.balancesError.set(true);
@@ -320,7 +393,7 @@ export class Accounts implements OnInit {
     const reference = this.usdReference.current(this.space);
     this.referenceRate.set(reference?.rate ?? '');
     this.referenceDate.set(reference?.date ?? '');
-    void this.usdReference.refresh(this.space).catch(() => {});
+    this.refreshReference();
     void this.load();
   }
   private get path() { return `/api/spaces/${encodeURIComponent(this.space)}/accounts`; }
@@ -417,6 +490,15 @@ export class Accounts implements OnInit {
     this.renameError.set('');
   }
 
+  adjustmentSaved(): void {
+    this.adjustmentAccount.set(null);
+    this.notice.set('Ajuste registrado en Movimientos.');
+    this.planRevision.update(this.incrementPlan);
+    void this.refreshDisplayedBalances();
+    void this.expenses?.load();
+    void this.incomes?.load();
+  }
+
   async renameAccount(): Promise<void> {
     const account = this.editingAccount();
     const nombre = this.editedName.trim();
@@ -484,7 +566,6 @@ export class Accounts implements OnInit {
       this.notice.set('Cuenta guardada.');
       this.planRevision.update(this.incrementPlan);
       if (this.tab() === 'accounts') {
-        this.toggleBalance(row.id);
         void this.loadBalances();
       }
     } catch (error) {
@@ -498,7 +579,7 @@ export class Accounts implements OnInit {
     const amount = normalizeAmount(rawAmount.replace(/^-/, ''));
     const isZero = rawAmount === '' || /^-?0+(?:[.,]0{1,2})?$/.test(rawAmount);
     if (!isZero && !amount) {
-      this.createError.set('Ingresá el saldo inicial con hasta dos decimales y sin separador de miles.');
+      this.createError.set('Ingresá el saldo inicial con hasta dos decimales.');
       return null;
     }
     const profile: AccountProfile = {

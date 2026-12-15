@@ -46,8 +46,8 @@ class SaleInput(BaseModel):
 
     @model_validator(mode='after')
     def valid_sale(self):
-        if not all(key.int for key in (self.id, self.origen_id, self.destino_id)) or self.origen_id == self.destino_id:
-            raise ValueError('Elegí dos cuentas distintas')
+        if not all(key.int for key in (self.id, self.origen_id, self.destino_id)):
+            raise ValueError('Identificadores de operación o cuenta inválidos')
         if self.fecha > local_today():
             raise ValueError('La fecha de una operación registrada no puede ser futura')
         return self
@@ -78,13 +78,19 @@ def save_sale(session, user, space, body):
     current = get_sale(session, space, body.id)
     if current is None:
         accounts = session.execute(text("""
-            SELECT id, moneda FROM public.cuentas WHERE espacio_id=:s AND activa
+            SELECT id, moneda, tipo FROM public.cuentas WHERE espacio_id=:s AND activa
             AND id IN (:origin,:destination) ORDER BY id FOR SHARE
         """), {'s': space, 'origin': body.origen_id, 'destination': body.destino_id}).all()
-        codes = {row.id: row.moneda for row in accounts}
-        source, destination = ('ARS', 'USD') if body.tipo == 'compra' else ('USD', 'ARS')
-        if len(codes) != 2 or codes.get(body.origen_id) not in (None, source) or codes.get(body.destino_id) not in (None, destination):
-            raise HTTPException(422, 'Elegí una cuenta para USD y una cuenta para ARS', headers=NO_STORE)
+        if body.origen_id == body.destino_id:
+            same = accounts[0] if accounts else None
+            if same is None or not (same.moneda is None or (same.tipo == 'efectivo' and same.moneda in ('ARS', 'USD'))):
+                raise HTTPException(422, 'El cambio dentro de la misma cuenta requiere efectivo o una cuenta sin moneda fija',
+                                    headers=NO_STORE)
+        else:
+            codes = {row.id: row.moneda for row in accounts}
+            source, destination = ('ARS', 'USD') if body.tipo == 'compra' else ('USD', 'ARS')
+            if len(codes) != 2 or codes[body.origen_id] not in (None, source) or codes[body.destino_id] not in (None, destination):
+                raise HTTPException(422, 'Elegí una cuenta para USD y una cuenta para ARS', headers=NO_STORE)
         reference = effective_rate(session, space, body.fecha)['cotizacion']
         if reference and not body.confirmar_atipico:
             expected = body.usd * Decimal(reference['tasa'])

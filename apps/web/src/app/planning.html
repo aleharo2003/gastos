@@ -141,11 +141,11 @@
           <form (ngSubmit)="save()" #planForm="ngForm">
             <fieldset [disabled]="saving()||loading()">
               <legend>Límites globales</legend>
-              <label for="daily-limit">Límite diario</label><div class="money-input"><input id="daily-limit" name="daily" inputmode="decimal" [(ngModel)]="daily" (ngModelChange)="dirty=true" placeholder="Sin límite"><select name="dailyCurrency" aria-label="Moneda del límite diario" [(ngModel)]="dailyCurrency" (ngModelChange)="dirty=true"><option>USD</option><option>ARS</option></select></div>
-              <label for="weekly-limit">Límite semanal</label><div class="money-input"><input id="weekly-limit" name="weekly" inputmode="decimal" [(ngModel)]="weekly" (ngModelChange)="dirty=true" placeholder="Por ejemplo, 200"><select name="weeklyCurrency" aria-label="Moneda del límite semanal" [(ngModel)]="weeklyCurrency" (ngModelChange)="dirty=true"><option>USD</option><option>ARS</option></select></div>
+              <label for="daily-limit">Límite diario</label><div class="money-input"><input id="daily-limit" name="daily" inputmode="decimal" appMoneyInput [(ngModel)]="daily" (ngModelChange)="dirty=true" placeholder="Sin límite"><select name="dailyCurrency" aria-label="Moneda del límite diario" [(ngModel)]="dailyCurrency" (ngModelChange)="dirty=true"><option>USD</option><option>ARS</option></select></div>
+              <label for="weekly-limit">Límite semanal</label><div class="money-input"><input id="weekly-limit" name="weekly" inputmode="decimal" appMoneyInput [(ngModel)]="weekly" (ngModelChange)="dirty=true" placeholder="Por ejemplo, 200"><select name="weeklyCurrency" aria-label="Moneda del límite semanal" [(ngModel)]="weeklyCurrency" (ngModelChange)="dirty=true"><option>USD</option><option>ARS</option></select></div>
               <label for="monthly-limit">Límite mensual global</label>
               <div class="money-input">
-                <input id="monthly-limit" name="monthly" inputmode="decimal" [(ngModel)]="monthly"
+                <input id="monthly-limit" name="monthly" inputmode="decimal" appMoneyInput [(ngModel)]="monthly"
                   (ngModelChange)="dirty=true" placeholder="Sin límite">
                 <select name="monthlyCurrency" aria-label="Moneda del límite mensual global"
                   [(ngModel)]="monthlyCurrency" (ngModelChange)="dirty=true"><option>ARS</option><option>USD</option></select>
@@ -155,7 +155,7 @@
                 <div class="concept">
                   <label [for]="'cap-' + row.categoria">{{ categoryLabel(row.categoria) }}</label>
                   <div class="money-input">
-                    <input [id]="'cap-' + row.categoria" [name]="'cap-' + row.categoria" inputmode="decimal"
+                    <input [id]="'cap-' + row.categoria" [name]="'cap-' + row.categoria" inputmode="decimal" appMoneyInput
                       [(ngModel)]="row.importe" (ngModelChange)="dirty=true" required>
                     <select [name]="'currency-cap-' + row.categoria"
                       [attr.aria-label]="'Moneda del límite de ' + categoryLabel(row.categoria)"
@@ -181,13 +181,13 @@
               @for(row of draft.conceptos;track row.id;let i=$index){
                 <div class="concept">
                   <label [for]="'concept-'+row.id">Concepto {{ i+1 }}</label><input [id]="'concept-'+row.id" [name]="'concept-'+row.id" [(ngModel)]="row.concepto" (ngModelChange)="dirty=true" required maxlength="80" placeholder="Por ejemplo, verduras">
-                  <label [for]="'amount-'+row.id">Importe estimado</label><div class="money-input"><input [id]="'amount-'+row.id" [name]="'amount-'+row.id" inputmode="decimal" [(ngModel)]="row.importe" (ngModelChange)="dirty=true" required><select [name]="'currency-'+row.id" [attr.aria-label]="'Moneda del concepto '+(i+1)" [(ngModel)]="row.moneda" (ngModelChange)="dirty=true"><option>ARS</option><option>USD</option></select></div>
+                  <label [for]="'amount-'+row.id">Importe estimado</label><div class="money-input"><input [id]="'amount-'+row.id" [name]="'amount-'+row.id" inputmode="decimal" appMoneyInput [(ngModel)]="row.importe" (ngModelChange)="dirty=true" required><select [name]="'currency-'+row.id" [attr.aria-label]="'Moneda del concepto '+(i+1)" [(ngModel)]="row.moneda" (ngModelChange)="dirty=true"><option>ARS</option><option>USD</option></select></div>
                   <label [for]="'period-'+row.id">Frecuencia</label><select [id]="'period-'+row.id" [name]="'period-'+row.id" [(ngModel)]="row.frecuencia" (ngModelChange)="dirty=true"><option value="semana">Por semana</option><option value="mes">Por mes</option></select>
                   <button type="button" (click)="remove(row.id)" [attr.aria-label]="'Quitar concepto '+(i+1)">Quitar</button>
                 </div>
               }
               <button type="button" (click)="add()" [disabled]="draft.conceptos.length>=40">Agregar concepto</button>
-              <p>Hasta 40 conceptos. Usá coma o punto decimal, sin separador de miles. Esto no crea vencimientos ni gastos reales.</p>
+              <p>Hasta 40 conceptos. Usá coma para los decimales. Esto no crea vencimientos ni gastos reales.</p>
               <button type="submit" class="primary" [disabled]="planForm.invalid">{{ saving() ? 'Guardando…' : 'Guardar presupuesto y límites' }}</button>
               <button type="button" (click)="load()">Recargar plan guardado</button>
               @if(dirty){<p role="status">Tenés cambios sin guardar.</p>}

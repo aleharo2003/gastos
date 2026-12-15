@@ -35,18 +35,32 @@ async function addAccount(page, space, name, stage) {
 export async function checkQuickExpense(page, space, stage) {
   stage('CTAS-28: preparar dos cuentas sintéticas');
   const accounts = page.getByRole('button', { name: 'Cuentas', exact: true });
-  const accountsActive = accounts.and(page.locator('[aria-current="page"]'));
+  const menu = page.getByRole('button', { name: 'Menú de secciones' });
+  const accountsActive = page.locator('#workspace-sections button[aria-current="page"]').filter({ hasText: /^Cuentas$/ });
+  const collapsedMenu = menu.and(page.locator('[aria-expanded="false"]'));
+  await collapsedMenu.tap();
+  stage('CTAS-73: elegir Cuentas desde el menú móvil');
   await accounts.tap();
-  await accountsActive.waitFor();
+  stage('CTAS-73: verificar que el menú se cierre al elegir Cuentas');
+  await collapsedMenu.waitFor();
+  await accountsActive.waitFor({ state: 'attached' });
   const preferred = await addAccount(page, space, preferredName, stage);
   await addAccount(page, space, 'Efectivo alternativo CI', stage);
+  const balance = page.locator('.account-card').filter({
+    has: page.getByRole('heading', { name: preferredName, exact: true }),
+  }).locator('.account-balance').first();
+  const opening = balance.getByText('1.000,00', { exact: true });
+  stage('CTAS-75: ver moneda y saldo inicial en la tarjeta');
+  await balance.getByText('Saldo ARS', { exact: true }).waitFor();
+  await opening.waitFor();
   stage('CTAS-28: guardar y recuperar la preferencia');
   const quick = page.getByRole('button', { name: '+ Gasto rápido', exact: true });
   const picker = page.getByLabel('Cuenta habitual');
   await quick.tap();
+  await quick.waitFor({ state: 'hidden' });
   await picker.selectOption(preferred);
   await page.getByRole('button', { name: 'Cerrar carga rápida' }).tap();
-  await accountsActive.waitFor();
+  await accountsActive.waitFor({ state: 'attached' });
 
   stage('CTAS-28: medir y guardar con cuenta habitual');
   const beforeDate = argentinaDate();
@@ -67,7 +81,7 @@ export async function checkQuickExpense(page, space, stage) {
   const notice = page.getByRole('status').filter({ hasText: 'Gasto guardado.' });
   await notice.waitFor();
   const elapsed = Math.round(performance.now() - start);
-  await accountsActive.waitFor();
+  await accountsActive.waitFor({ state: 'attached' });
   const row = created.request().postDataJSON();
   assert.match(row.id, /^[a-f0-9-]{36}$/);
   assert.equal(row.moneda, 'ARS');
@@ -76,6 +90,9 @@ export async function checkQuickExpense(page, space, stage) {
   assert([beforeDate, argentinaDate()].includes(row.fecha), 'No se usó el día de Buenos Aires');
   console.log('CTAS-28: ' + elapsed + ' ms (Chromium táctil emulado, stack local; no certifica <5 s en un celular).');
 
+  stage('CTAS-75: ver el saldo actualizado tras guardar');
+  await balance.getByText('874,50', { exact: true }).waitFor();
+
   stage('CTAS-28: anular el movimiento guardado');
   const [undone] = await Promise.all([
     page.waitForResponse(response => postTo(response, path + '/' + row.id + '/void')),
@@ -83,5 +100,24 @@ export async function checkQuickExpense(page, space, stage) {
   ]);
   assert(undone.ok(), 'El API no confirmó la anulación');
   await page.getByRole('status').filter({ hasText: 'Gasto anulado.' }).waitFor();
+  stage('CTAS-75: verificar que Deshacer restaure el saldo inicial');
+  await opening.waitFor();
+  console.log('OK CTAS-75: saldo visible en ARS, 1.000,00 → 874,50 → 1.000,00.');
+  stage('CTAS-28: mostrar el acceso rápido solo al cerrar el formulario de gasto');
+  await menu.tap();
+  await page.getByRole('button', { name: 'Gastos', exact: true }).tap();
+  const editor = page.locator('app-expenses:not([hidden]) .expense-editor');
+  const summary = editor.locator(':scope > summary');
+  await editor.locator('#expense-amount').waitFor();
+  await quick.waitFor({ state: 'hidden' });
+  await summary.tap();
+  await quick.tap();
+  await quickInput.waitFor();
+  await quick.waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: 'Cerrar carga rápida' }).tap();
+  await quick.waitFor();
+  await summary.tap();
+  await quick.waitFor({ state: 'hidden' });
+
   console.log('OK CTAS-28: dos toques más el importe, cuenta habitual, regreso y Deshacer.');
 }

@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, ForeignKeyConstraint, Index, Numeric, Text, Uuid, UniqueConstraint, text
+from sqlalchemy import ARRAY, CheckConstraint, Date, DateTime, ForeignKey, ForeignKeyConstraint, Index, Numeric, Text, Uuid, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base
 
@@ -43,6 +43,7 @@ class Gasto(Base):
     importado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     nota: Mapped[str | None] = mapped_column(Text, nullable=True)
     categoria: Mapped[str | None] = mapped_column(Text, nullable=True)
+    categorias_adicionales: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'::text[]"))
 
 
 class GastoPendiente(Base):
@@ -68,5 +69,6 @@ class GastoPendiente(Base):
     moneda: Mapped[str] = mapped_column(Text)
     importe: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     categoria: Mapped[str | None] = mapped_column(Text)
+    categorias_adicionales: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'::text[]"))
     nota: Mapped[str | None] = mapped_column(Text)
     gasto_id: Mapped[UUID | None] = mapped_column(Uuid)

@@ -1,5 +1,6 @@
 import { Component, computed, DestroyRef, EventEmitter, inject, Input, OnChanges, Output, signal, SimpleChanges } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { MoneyInput } from './money-input';
 import { HttpErrorResponse } from '@angular/common/http';
 import { UsdReference } from './usd-reference';
 import { estimatedArs } from './payment-quote';
@@ -13,7 +14,7 @@ import type { CategoryLimit } from './planning-math';
 type CategorySpending = { desde: string; hasta: string; items: { categoria: string | null; moneda: string; total: string }[] };
 type CategoryLimitHistory = { mes: string; limites_categoria: CategoryLimit[] | null };
 type Summary={fecha:string;mes:string;semana_desde:string;semana_hasta:string;totales:CurrencyTotal[]};
-@Component({selector:'app-planning',imports:[FormsModule],templateUrl:'./planning.html',styleUrl:'./planning.css'})
+@Component({selector:'app-planning',imports: [FormsModule, MoneyInput],templateUrl:'./planning.html',styleUrl:'./planning.css'})
 export class Planning implements OnChanges {
   @Input({required:true}) space='';
   @Input() compact=true;

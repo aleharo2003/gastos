@@ -84,6 +84,14 @@ def check_commitments(runtime_url,migration_url):
         ]
         overdue=call(lambda s,u,w:monthly_installments(s,u,w,'2024-01',day=date(2024,2,1)))
         assert overdue['totales'][0]['vencido']=='70.00' and overdue['items'][0]['vencida']
+        def february():
+            return call(lambda s,u,w: monthly_installments(s,u,w,'2024-02',day=date(2024,2,1),incluir_anteriores=True))
+        carried = february()
+        assert carried['pendientes_anteriores'] == [{'moneda':'ARS','pendiente':'70.00'}]
+        assert [row['id'] for row in carried['items']] == [q1, q2]
+        assert carried['items'][0]['estado'] == 'parcial' and carried['items'][0]['vencimiento'] == '2024-01-31'
+        assert carried['totales'][0]['total'] == carried['totales'][0]['pendiente'] == '100.00'
+        assert carried['totales'][0]['pagado'] == '0.00' and 'pagos_por_cuenta' not in carried
         unpaid_month = call(lambda s,u,w:monthly_installments(s,u,w,'2024-02'))['items'][0]
         assert unpaid_month['cuenta_prevista'] == 'Banco'
         assert unpaid_month['vencimiento']=='2024-02-29' and 'ultimo_pago' not in unpaid_month
@@ -119,7 +127,9 @@ def check_commitments(runtime_url,migration_url):
             except HTTPException as e:assert e.status_code==409;return None
         with ThreadPoolExecutor(max_workers=2) as pool:results=list(pool.map(compete,range(2)))
         assert sum(r is not None for r in results)==1 and balance()=='909.00'
+        assert february()['pendientes_anteriores'] == [{'moneda':'ARS','pendiente':'10.00'}]
         pay(q1,payment(importe='10'))
+        assert 'pendientes_anteriores' not in february() and [row['id'] for row in february()['items']] == [q2]
         assert balance()=='899.00'
         assert cuotas(debt['id'])['items'][0]['estado']=='pagada'
         remaining=next(r for r in listed() if r['id']==debt['id'])
@@ -255,6 +265,7 @@ def check_commitments(runtime_url,migration_url):
         assert changed_amount['importe'] == '75.00' and correct('75') == changed_amount
         denied(lambda: correct('80'), 409)
         assert balance() == before_correction
+        assert listed(fixed['id'])[0]['proxima_cuota'] == {'importe': '75.00', 'estimada': False}
         # La primera página está ordenada por UUID y puede excluir este compromiso.
         [revision] = listed(UUID(fixed['id']))
         assert (revision['importe'], revision['total'], revision['pendiente'], revision['cuotas_ajustadas']) == (
@@ -276,6 +287,7 @@ def check_commitments(runtime_url,migration_url):
         pay(to_correct['id'], payment(importe='35'))
         denied(lambda: correct('80', version=revised['version']), 409)
         assert Decimal(before_correction) - Decimal(balance()) == Decimal('65.00')
+        assert listed(fixed['id'])[0]['proxima_cuota'] == {'importe': '100.00', 'estimada': False}
 
         invalid=body(importe='0.01', sistema_amortizacion='frances', tna='12')
         denied(lambda:create(invalid),422)
@@ -290,16 +302,20 @@ def check_commitments(runtime_url,migration_url):
             for _ in range(101):
                 create_commitment(session,actor,workspace,body(cuenta_id=summary_account,total_cuotas=1))
             return create_commitment(session,actor,workspace,body(
-                cuenta_id=summary_account,moneda='USD',importe='40',total_cuotas=1))
+                cuenta_id=summary_account,moneda='USD',importe='40',total_cuotas=1,primer_vencimiento='2024-02-15'))
 
         usd = call(seed_summary,summary_user,summary_user)
         usd_quota = cuotas(usd['id'],who=summary_user,space=summary_user)['items'][0]['id']
         pay(usd_quota,payment(cuenta_id=summary_account,importe='10'),summary_user,summary_user)
         expected = [{'moneda':'ARS','pendiente':'10100.00'},{'moneda':'USD','pendiente':'30.00'}]
+        scheduled = []
         for offset, size, next_offset in ((0,100,100),(100,2,None),(200,0,None)):
             page = call(lambda s,u,w:list_commitments(s,u,w,offset),summary_user,summary_user)
             assert len(page['items'])==size and page['next_offset']==next_offset
             assert page['totales']==expected
+            scheduled.extend(page['items'])
+        assert [row['proximo_vencimiento'] for row in scheduled] == ['2024-01-31'] * 101 + ['2024-02-15']
+        assert scheduled[-1]['id'] == usd['id']
         other_totals = call(lambda s,u,w:list_commitments(s,u,w),other,other)['totales']
         assert other_totals==[{'moneda':'ARS','pendiente':'300.00'}]
     finally:

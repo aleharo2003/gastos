@@ -124,7 +124,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   border-bottom: 1px solid color-mix(in srgb, var(--g-border) 30%, var(--g-surface));
 }
 .month-ledger thead { background: var(--g-soft); color: var(--g-ink); }
-.month-ledger tbody tr:nth-child(even) { background: var(--g-stripe); }
+.month-ledger tbody tr:where(:nth-child(even)) { background: var(--debt-row-bg, var(--g-stripe)); }
 .month-ledger tbody tr:last-child > * { border-block-end: 0; }
 .month-ledger .numeric { text-align: end; white-space: nowrap; }
 .month-ledger .balance { font-weight: 900; }
@@ -155,10 +155,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   margin-block: .45rem;
   padding: .75rem;
   border-radius: var(--piggo-radius-control);
-  background: var(--g-surface);
+  background: var(--debt-row-bg, var(--g-surface));
   overflow-wrap: anywhere;
 }
-.commitment-panel li.overdue { border-inline-start: 3px solid var(--g-error); }
+.commitment-panel li[data-tone="overdue"] { border-inline-start: 3px solid var(--g-error); }
 .quota-panel h4 { margin-block-end: .5rem; }
 .quota-panel .quota-list { padding: .55rem 0; }
 .quota-panel #commitments-payment-title { margin-block-start: .8rem; }
@@ -169,13 +169,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   .month-ledger { border: 0; overflow: visible; background: transparent; }
   .month-ledger :is(table, tbody) { display: block; }
   .month-ledger thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
-  .month-ledger tbody tr:nth-child(n) {
+  .month-ledger tbody tr {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: .45rem .65rem;
     padding: .8rem;
     margin-block-end: .55rem;
-    background: var(--g-surface);
+    background: var(--debt-row-bg, var(--g-surface));
     border: 1px solid color-mix(in srgb, var(--g-border) 50%, var(--g-bg));
     border-radius: var(--piggo-radius-control);
   }

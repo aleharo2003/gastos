@@ -1,8 +1,19 @@
 <main>
-  <header><div class="brand"><img src="brand/piggo/logo-aprobado.png" alt="Piggo · Tu futuro, gasto a gasto" width="112" height="112" fetchpriority="high"></div>
+  <header>
+    <div class="brand">
+      <span class="brand-icon">
+        <img src="brand/piggo/icon-192.png" alt="" width="192" height="192" fetchpriority="high">
+      </span>
+      <div class="brand-copy">
+        <span class="brand-name">Piggo</span>
+        <span class="brand-tagline">Tu futuro, gasto a gasto</span>
+      </div>
+    </div>
     <label class="theme-picker">Tema
       <select aria-label="Tema" [ngModel]="theme.mode()" (ngModelChange)="theme.set($event)">
-        <option value="system">Dispositivo</option><option value="light">Claro</option><option value="dark">Oscuro</option>
+        @for (option of theme.options; track option.id) {
+          <option [value]="option.id">{{ option.label }}</option>
+        }
       </select>
     </label>
   </header>

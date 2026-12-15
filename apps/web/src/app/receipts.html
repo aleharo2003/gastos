@@ -4,7 +4,7 @@
   @if(error()){<p class="error" role="alert">{{error()}}</p>}
   @if(notice()){<p role="status">{{notice()}}</p>}
   @if(busy()){<p role="status">Procesando comprobante…</p>}
-  <ul>@for(row of items();track row.id){
+  <ul class="record-grid">@for(row of items();track row.id){
     <li><span>{{row.nombre}}</span>
       @if(row.mime.startsWith('image/')){<button type="button" (click)="file(row,true)" [disabled]="busy()">Ver foto</button>}
       <button type="button" (click)="file(row)" [disabled]="busy()">{{row.mime==='application/pdf'?'Descargar PDF':'Descargar'}}</button>

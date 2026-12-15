@@ -9,3 +9,31 @@
 .trend-track span { display: block; height: 100%; background: var(--g-ink); border-radius: inherit; }
 .trend-breakdown { grid-column: 1 / -1; display: grid; gap: .4rem; padding: 0 0 .5rem .75rem; }
 .trend-breakdown li { grid-template-columns: minmax(6.5rem, 1fr) minmax(1rem, 1fr) auto; font-size: .875rem; }
+
+.trend-filters select {
+  padding: .5rem .75rem;
+  background: var(--g-surface);
+  color: var(--g-ink);
+  border: 1px solid var(--g-border);
+  border-radius: var(--piggo-radius-control);
+}
+.trend-statistics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: .75rem;
+  margin-block: 1rem;
+}
+.trend-statistics > div {
+  padding: .75rem 1rem;
+  background: var(--g-surface);
+  border: 1px solid var(--g-border);
+  border-radius: var(--piggo-radius-control);
+}
+.trend-statistics dt, .trend-statistics .peak-month { color: var(--g-muted); font-size: .875rem; }
+.trend-statistics dd { margin: 0; font-size: 1.15rem; font-weight: 750; overflow-wrap: anywhere; }
+.trend-statistics .peak-month { font-weight: 500; }
+@media (max-width: 480px) {
+  .trend-chart li, .trend-breakdown li { grid-template-columns: minmax(0, 1fr) minmax(0, auto); }
+  .trend-chart li > .trend-track { grid-column: 1 / -1; grid-row: 2; }
+  .trend-chart button { overflow-wrap: anywhere; }
+}

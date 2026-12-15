@@ -5,6 +5,43 @@ import { AuthSession } from './auth-session';
 import { CategorySettings } from './category-settings';
 
 describe('Administración de categorías', () => {
+  it('busca sin acentos y ofrece reactivar una categoría desde su edición', async () => {
+    const items = [
+      { id: 'education', tipo: 'gasto', nombre: 'Educación', activa: false, color: '#64748b' },
+      { id: 'food', tipo: 'gasto', nombre: 'Alimentos', activa: true, color: null },
+      { id: 'salary', tipo: 'ingreso', nombre: 'Sueldo', activa: true, color: null },
+    ];
+    const accountRequest = vi.fn().mockResolvedValue({ items });
+    TestBed.configureTestingModule({
+      imports: [CategorySettings],
+      providers: [{ provide: AuthSession, useValue: { accountRequest } }],
+    });
+    const fixture = TestBed.createComponent(CategorySettings);
+    fixture.componentRef.setInput('space', 'shared');
+    const initialLoad = vi.spyOn(fixture.componentInstance, 'load');
+    fixture.detectChanges();
+    await initialLoad.mock.results[0].value;
+    fixture.detectChanges();
+
+    const search: HTMLInputElement = fixture.nativeElement.querySelector('input[type="search"]');
+    search.value = 'educacion';
+    search.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const list: HTMLElement = fixture.nativeElement.querySelector('.category-list');
+    expect(list.textContent).toContain('Educación');
+    expect(list.textContent).toContain('Inactiva');
+    expect(list.textContent).not.toContain('Alimentos');
+    fixture.nativeElement.querySelector('[aria-label="Editar Educación"]').click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[aria-label="Reactivar Educación"]')).not.toBeNull();
+
+    const income: HTMLButtonElement = fixture.nativeElement.querySelector('.category-kinds button:last-child');
+    income.click();
+    fixture.detectChanges();
+    expect(income.getAttribute('aria-pressed')).toBe('true');
+    expect(list.textContent).toContain('Sueldo');
+  });
+
   it('confirma el guardado y permite reintentar solo la consulta del listado', async () => {
     const row = { id: 'new', tipo: 'gasto', nombre: 'Nafta', activa: true, color: '#64748b' };
     const accountRequest = vi.fn()

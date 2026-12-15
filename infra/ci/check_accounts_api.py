@@ -105,7 +105,7 @@ def check_accounts_api(runtime_url, migration_url):
             assert not any(item['moneda'] == 'USD' for item in report['ingresos'])
             void_expense(s, owner, owner, opening.id, paid.id)
             assert by_currency(account_balance(s, owner, owner, opening.id)['totales'])['USD']['saldo'] == '250.25'
-        wrong = paid.model_copy(update={'id': uuid4(), 'moneda': 'ARS'})
+        wrong = paid.model_copy(update={'id': uuid4(), 'moneda': 'EUR'})
         transfer = TransferInput(id=uuid4(), origen_id=account.id, destino_id=opening.id,
                                  fecha=paid.fecha.isoformat(), descripcion='Transferencia en pesos',
                                  moneda='ARS', importe='1.00')

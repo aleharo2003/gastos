@@ -4,10 +4,9 @@ from typing import Literal
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
-from sqlalchemy import text
 
 from app.accounts import NO_STORE
-from app.usd_reference import ManualRate, effective_rate
+from app.usd_reference import ManualRate, effective_rate, last_sale_rate
 
 
 class PaymentQuote(BaseModel):
@@ -37,10 +36,8 @@ def resolve_payment_quote(session, space, day, currency, choice):
     if source == 'manual':
         rate = choice.tasa
     elif source == 'ultima_venta':
-        rate = session.execute(text("""
-            SELECT tasa FROM public.ventas_usd WHERE espacio_id=:s AND tipo='venta' AND anulado_en IS NULL AND fecha<=:day AND tasa>0
-            ORDER BY fecha DESC, registrada_en DESC NULLS LAST, id DESC LIMIT 1
-        """), {'s': space, 'day': day}).scalar_one_or_none()
+        sale = last_sale_rate(session, space, day)
+        rate = sale['tasa'] if sale is not None else None
     else:
         quote = effective_rate(session, space, day)['cotizacion']
         rate = Decimal(quote['tasa']) if quote else None

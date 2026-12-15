@@ -7,7 +7,8 @@ import { Movements } from './movements';
 describe('Paginación de Movimientos', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  async function setup(accountRequest: ReturnType<typeof vi.fn>) {
+  async function setup(accountRequest: ReturnType<typeof vi.fn>,
+                       initialReport?: { desde: string; hasta: string; categoria: string; moneda: string }) {
     const callbacks: Array<() => void> = [];
     vi.stubGlobal('IntersectionObserver', class {
       constructor(callback: IntersectionObserverCallback) {
@@ -22,6 +23,7 @@ describe('Paginación de Movimientos', () => {
     });
     const fixture = TestBed.createComponent(Movements);
     fixture.componentRef.setInput('space', 'test-space');
+    if (initialReport) fixture.componentRef.setInput('initialReport', initialReport);
     const refresh = async () => {
       fixture.detectChanges();
       await fixture.whenStable();
@@ -37,6 +39,23 @@ describe('Paginación de Movimientos', () => {
       descripcion: 'Ingreso', moneda: 'ARS', importe: '1.00', origen: null, destino: 'Banco', categoria: 'sueldo',
     })),
     next_cursor, totales: [],
+  });
+
+  it('muestra las categorías adicionales en una única fila y conserva el filtro principal en informes', async () => {
+    const row = { id: 'one', fecha: '2026-11-02', tipo: 'gasto', descripcion: 'Comida de prueba',
+      moneda: 'ARS', importe: '1.00', origen: 'Banco', destino: null, categoria: 'alimentos',
+      categorias_adicionales: ['salud', 'transporte'] };
+    const request = vi.fn().mockImplementation(async (_method: string, path: string) =>
+      path.includes('/movements') ? { items: [row], next_cursor: null, totales: [] } : { items: [] });
+    const { fixture } = await setup(request, {
+      desde: '2026-11-01', hasta: '2026-11-30', categoria: 'alimentos', moneda: 'ARS',
+    });
+    expect(request.mock.calls.some(([, path]) => path.includes('solo_principal=true'))).toBe(true);
+    const rows = fixture.nativeElement.querySelectorAll('.movement-description');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].textContent).toContain('Alimentos');
+    expect(rows[0].textContent).toContain('Salud');
+    expect(rows[0].textContent).toContain('Transporte');
   });
 
   it('conserva categorías compatibles y descarta las incompatibles al cambiar el tipo', async () => {

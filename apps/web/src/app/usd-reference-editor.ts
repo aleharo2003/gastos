@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { MoneyInput } from './money-input';
 import { installmentLocalDate } from './installment-date';
 import { rateUnits } from './money-reference';
 import { AuthSession } from './auth-session';
@@ -10,14 +11,14 @@ const formatRate = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 4, us
 
 @Component({
   selector: 'app-usd-reference-editor',
-  imports: [FormsModule],
+  imports: [FormsModule, MoneyInput],
   template: `
     <details>
       <summary>Cargar cotización manual</summary>
       <form (ngSubmit)="save()">
         <label [for]="id() + '-rate'">Pesos por 1 USD</label>
         <input [id]="id() + '-rate'" name="rate" [(ngModel)]="rate" [disabled]="saving()"
-          inputmode="decimal" required maxlength="13" placeholder="Por ejemplo, 1700">
+          inputmode="decimal" appMoneyInput required placeholder="Por ejemplo, 1700">
         <label [for]="id() + '-date'">Fecha de la cotización</label>
         <input [id]="id() + '-date'" type="date" name="date" [(ngModel)]="date" [disabled]="saving()" required>
         <button type="submit" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Guardar cotización' }}</button>

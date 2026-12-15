@@ -15,7 +15,7 @@
       <h3 id="quick-expense-title">Carga rápida</h3>
       <label for="quick-expense-amount">Importe en {{ quickCurrency }}</label>
       @let validQuickAmount = !!normalizeAmount(quickAmount);
-      <input class="expense-amount" id="quick-expense-amount" type="text" inputmode="decimal"
+      <input class="expense-amount" id="quick-expense-amount" type="text" inputmode="decimal" appMoneyInput
         #quickAmountControl="ngModel" [(ngModel)]="quickAmount" placeholder="0,00" [disabled]="saving()"
         [attr.aria-invalid]="quickAmountControl.touched && quickAmount.trim() && !validQuickAmount ? 'true' : null"
         [attr.aria-describedby]="quickAmountControl.touched && quickAmount.trim() && !validQuickAmount ? 'quick-amount-error' : null">
@@ -51,14 +51,14 @@
   <form #expenseForm="ngForm" (ngSubmit)="save()">
     @if (editing) { <h4>Editar gasto · {{ accountName(editAccount) }}</h4> }
     <label for="expense-amount">Importe en {{ movementCurrency }}</label>
-    <input class="expense-amount" id="expense-amount" name="amount" inputmode="decimal" [(ngModel)]="amount"
+    <input class="expense-amount" id="expense-amount" name="amount" inputmode="decimal" appMoneyInput [(ngModel)]="amount"
       #amountControl="ngModel" required placeholder="0,00" [disabled]="saving()"
       [attr.aria-invalid]="amountControl.touched && amount.trim() && !normalizeAmount(amount) ? 'true' : null"
       [attr.aria-describedby]="amountControl.touched && amount.trim() && !normalizeAmount(amount) ? 'amount-error' : 'amount-help'">
     @if (amountControl.touched && amount.trim() && !normalizeAmount(amount)) {
-      <small id="amount-error" class="error">Ingresá un importe mayor que cero, sin separador de miles y con hasta dos decimales.</small>
+      <small id="amount-error" class="error">Ingresá un importe mayor que cero y con hasta dos decimales.</small>
     } @else {
-      <small id="amount-help">Sin separador de miles. Podés usar coma o punto para los decimales.</small>
+      <small id="amount-help">Usá coma para los decimales. Ejemplo 1.250,50.</small>
     }
     @if (!editing && recentExpenses().length) {
       <fieldset class="recent-expenses">
@@ -91,9 +91,9 @@
       </select>
       <small>Si falta una cuenta, cargá más cuentas desde el selector superior o agregala en Cuentas.</small>
     }
-    <label for="expense-category">Categoría <small>(opcional)</small></label>
-    <select id="expense-category" name="category" [(ngModel)]="category" (ngModelChange)="clearSuggestion()" [disabled]="saving()">
-      <option value="">Sin categoría</option>
+    <label for="expense-category">Categoría principal <small>(opcional)</small></label>
+    <select id="expense-category" name="category" [ngModel]="category" (ngModelChange)="selectPrimaryCategory($event)" [disabled]="saving()">
+      <option value="" [disabled]="additionalCategories.length > 0">Sin categoría</option>
       @for(c of selectableCategories; track c.id){<option [value]="c.id">{{ c.label }}</option>}
     </select>
     @if(!editing && !category){
@@ -106,6 +106,28 @@
         </div>
       }
       @if(suggestionNote()){<small role="status">{{ suggestionNote() }}</small>}
+    }
+    @if (category) {
+      <details class="expense-extra-categories">
+        <summary>Categorías adicionales @if (additionalCategories.length) { ({{ additionalCategories.length }}) }</summary>
+        <small>El importe se atribuye a la categoría principal.</small>
+        <label for="expense-additional-category">Agregar otra categoría</label>
+        <select id="expense-additional-category" #additionalCategory (change)="addAdditionalCategory(additionalCategory)"
+          [disabled]="saving() || additionalCategories.length >= 10">
+          <option value="">Elegí una categoría</option>
+          @for (item of additionalCategoryOptions; track item.id) {
+            <option [value]="item.id">{{ item.label }}</option>
+          }
+        </select>
+      </details>
+    }
+    @if (additionalCategories.length) {
+      <div class="expense-category-tags" aria-label="Categorías adicionales seleccionadas">
+        @for (id of additionalCategories; track id) {
+          <button type="button" class="secondary" [disabled]="saving()" (click)="removeAdditionalCategory(id)"
+            [attr.aria-label]="'Quitar ' + categoryName(id)">{{ categoryName(id) }} <span aria-hidden="true">×</span></button>
+        }
+      </div>
     }
     <div class="expense-date-currency">
       @if (!unpaid) { <div>
@@ -208,7 +230,10 @@
         <div><label for="filter-to">Hasta (inclusive)</label><input id="filter-to" name="filterTo" type="date" [(ngModel)]="filterTo" [disabled]="loading() || saving()"></div>
       </div>
       <label for="filter-category">Categoría</label>
-      <select id="filter-category" name="filterCategory" [(ngModel)]="filterCategory" [disabled]="loading() || saving()">
+      @if (filterCategory && filterCategory !== 'sin_categoria') {
+        <label><input type="checkbox" name="filterPrimaryOnly" [(ngModel)]="filterPrimaryOnly"> Solo categoría principal</label>
+      }
+      <select id="filter-category" name="filterCategory" [(ngModel)]="filterCategory" (ngModelChange)="filterPrimaryOnly = false" [disabled]="loading() || saving()">
         <option value="">Todas</option><option value="sin_categoria">Sin categoría</option>
         @for(c of categories; track c.id){<option [value]="c.id">{{ c.label }}</option>}
       </select>
@@ -220,10 +245,21 @@
       <button type="button" class="secondary" (click)="applyFilters(true)" [disabled]="loading() || saving()">Limpiar filtros</button>
     </form>
   </details>
+  @if (filteredTotals(); as totals) {
+    <section class="filtered-total" aria-labelledby="filtered-total-title">
+      <h4 id="filtered-total-title">Total gastado con estos filtros</h4>
+      @if (reportAmountsHidden()) { <strong>••••</strong> }
+      @else {
+        @for (row of totals; track row.moneda) {
+          <strong>{{ row.moneda }} {{ showAmount(row.total) }}</strong>
+        } @empty { <strong>0,00</strong> }
+      }
+    </section>
+  }
   <p id="expense-results" tabindex="-1">Buscando en todos los gastos de {{ account.nombre }}. {{ items().length }} resultados cargados{{ next() !== null ? '; hay más disponibles.' : '.' }}</p>
   @if (loading()) { <p role="status">Cargando gastos…</p> }
   @if (!items().length && !loading() && !error()) { <p>{{ appliedFilters() ? 'No hay gastos que coincidan. Probá ampliar las fechas o limpiar los filtros.' : 'Todavía no registraste gastos en esta cuenta.' }}</p> }
-  <ul class="expense-list">
+  <ul class="expense-list record-grid">
     @for (item of items(); track item.id) {
       <li class="expense-item">
         <details class="expense-details" [id]="'expense-details-' + item.id">
@@ -232,7 +268,9 @@
               <strong>{{ item.descripcion }}</strong>
               <span class="expense-meta">
                 <time [attr.datetime]="item.fecha">{{ item.fecha.split('-').reverse().join('/') }}</time>
-                <span>{{ categoryName(item.categoria) }}</span>
+                <span>{{ categoryName(item.categoria) }}
+                  @for (id of item.categorias_adicionales ?? []; track id) { · {{ categoryName(id) }} }
+                </span>
                 @if (item.coincidencia_aproximada) { <span class="approximate">Coincidencia aproximada</span> }
               </span>
             </span>

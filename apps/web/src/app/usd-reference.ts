@@ -1,13 +1,14 @@
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, signal } from '@angular/core';
 import { AuthSession } from './auth-session';
 import { rateUnits } from './money-reference';
 
 type SavedRate = { fecha: string; tasa: string };
-type ReferenceResponse = { cotizacion: SavedRate | null };
+type ReferenceResponse = { cotizacion: SavedRate | null; ultima_venta?: SavedRate };
 export type UsdRate = { rate: string; date: string };
 
 @Injectable({ providedIn: 'root' })
 export class UsdReference {
+  readonly lastSale = signal<(UsdRate & { space: string }) | null>(null);
   private readonly auth = inject(AuthSession);
   private readonly currentRates = new Map<string, UsdRate | null>();
   private readonly revisions = new Map<string, number>();
@@ -36,6 +37,8 @@ export class UsdReference {
     }
     if (this.revisions.get(space) !== revision) return;
     this.currentRates.set(space, saved ? { rate: saved.tasa.replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1'), date: saved.fecha } : null);
+    const sale = response.ultima_venta;
+    this.lastSale.set(sale ? { space, date: sale.fecha, rate: sale.tasa } : null);
     const current = this.current(space);
     window.dispatchEvent(new CustomEvent('gastos-reference', {
       detail: { space, rate: current?.rate ?? '', date: current?.date ?? '' },

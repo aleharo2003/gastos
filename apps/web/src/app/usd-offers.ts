@@ -1,9 +1,10 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, EventEmitter, Input, Output, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { MoneyInput } from './money-input';
 import { AnomalyCancelled, confirmAnomaly } from './confirm-anomaly';
 import { AuthSession } from './auth-session';
-import { type AccountOption, compatibleAccounts } from './account-currency';
+import { type AccountOption, exchangeDestinations, exchangeSources } from './account-currency';
 import { normalizeAmount } from './expenses';
 import { installmentLocalDate } from './installment-date';
 import { rateUnits } from './money-reference';
@@ -12,7 +13,7 @@ type Offer = { id: string; ronda: string; contraparte: string; fecha: string; ta
   referencia: string | null; fecha_referencia: string | null; estado: 'vigente' | 'aceptada' | 'rechazada' };
 
 @Component({
-  selector: 'app-usd-offers', imports: [FormsModule], templateUrl: './usd-offers.html',
+  selector: 'app-usd-offers', imports: [FormsModule, MoneyInput], templateUrl: './usd-offers.html',
   styles: [`details { margin-block:1rem; } form { display:grid; gap:.625rem; max-width:28rem; }
     button { justify-self:start; } li { margin-block:.75rem; }`],
 })
@@ -58,8 +59,13 @@ export class UsdOffers {
   private readonly auth = inject(AuthSession);
 
   private get path() { return `/api/spaces/${encodeURIComponent(this.space)}/usd-offers`; }
-  get sources() { return compatibleAccounts(this.accounts, 'USD'); }
-  get destinations() { return compatibleAccounts(this.accounts, 'ARS').filter(c => c.id !== this.source); }
+  get sources() { return exchangeSources(this.accounts, 'USD'); }
+  get destinations() { return exchangeDestinations(this.accounts, this.source, 'USD'); }
+
+  selectSource(id: string): void {
+    this.source = id;
+    if (!this.destinations.some(account => account.id === this.destination)) this.destination = '';
+  }
 
   private async list(more: boolean): Promise<void> {
     const offset = more ? this.offset() : 0;

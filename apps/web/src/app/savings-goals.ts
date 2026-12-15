@@ -1,5 +1,6 @@
 import { Component,DestroyRef,EventEmitter,inject,Input,OnChanges,Output,signal,SimpleChanges } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { MoneyInput } from './money-input';
 import { HttpErrorResponse } from '@angular/common/http';
 import { accountCurrency, type AccountOption } from './account-currency';
 import { AuthSession } from './auth-session';
@@ -9,7 +10,7 @@ export type Goal={id:string;espacio_id:string;cuenta_id:string;cuenta_nombre:str
   fecha_objetivo:string|null;archivada:boolean;version:number;saldo:string;acumulado:string;faltante:string;porcentaje:string;alcanzada:boolean;vencida:boolean};
 export type GoalTransfer={cuenta_id:string;cuenta_nombre:string;nombre:string;moneda:string;retirar:boolean};
 type Create={id:string;cuenta_id:string;nombre:string;moneda:string;objetivo:string;fecha_objetivo:string|null};
-@Component({selector:'app-savings-goals',imports:[FormsModule],templateUrl:'./savings-goals.html',styleUrl:'./savings-goals.css'})
+@Component({selector:'app-savings-goals',imports: [FormsModule, MoneyInput],templateUrl:'./savings-goals.html',styleUrl:'./savings-goals.css'})
 export class SavingsGoals implements OnChanges {
   @Input({required:true}) space='';
   @Input() accounts: AccountOption[] = [];

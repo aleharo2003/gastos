@@ -12,6 +12,15 @@ describe('Preferencia de tema', () => {
     expect(localStorage.getItem('gastos.theme')).toBe('system');
     expect(theme.mode()).toBe('system');
   });
+  it.each(['ocean', 'forest', 'christmas'])('recupera y guarda la paleta %s', palette => {
+    localStorage.setItem('gastos.theme', palette);
+    const theme = TestBed.inject(Theme);
+    expect(theme.mode()).toBe(palette);
+    expect(document.documentElement.dataset['theme']).toBe(palette);
+    theme.set('light');
+    theme.set(palette);
+    expect(localStorage.getItem('gastos.theme')).toBe(palette);
+  });
   it('ignora valores no admitidos', () => {
     localStorage.setItem('gastos.theme', 'invalid');
     const theme = TestBed.inject(Theme);

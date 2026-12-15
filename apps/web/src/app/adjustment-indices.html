@@ -33,7 +33,7 @@
 @if (loading()) { <p role="status">Cargando variaciones…</p> }
 @if (loaded() && !items().length && !loading()) { <p>Todavía no hay variaciones cargadas.</p> }
 @if (items().length) {
-  <ul aria-label="Variaciones cargadas">
+  <ul class="record-grid" aria-label="Variaciones cargadas">
     @for (item of items(); track item.indice + ':' + item.periodo) {
       <li><strong>{{ item.indice }}</strong> · {{ item.periodo }} · {{ item.variacion.replace('.', ',') }} %</li>
     }
