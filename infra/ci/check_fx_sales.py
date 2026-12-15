@@ -187,9 +187,9 @@ def check_fx_sales(runtime_url, migration_url):
             assert sale_cash['origen_id'] == sale_cash['destino_id'] == str(cash)
             assert save_sale(s, owner, owner, sell_cash) == sale_cash
             assert cash_balances() == {'ARS': '4100000.00', 'USD': '0.00', 'EUR': '0.00'}
-            assert 'ultima_venta' not in read_rate(s, owner, owner, day, include_last_sale=True)
-            next_day = day + timedelta(days=1)
             expected_sale = {'tasa': sale_cash['tasa'], 'fecha': day.isoformat()}
+            assert read_rate(s, owner, owner, day, include_last_sale=True)['ultima_venta'] == expected_sale
+            next_day = day + timedelta(days=1)
             assert set(read_rate(s, owner, owner, next_day)) == {'cotizacion'}
             assert read_rate(s, owner, owner, next_day, include_last_sale=True)['ultima_venta'] == expected_sale
             previous = ManualRate(fecha=(day - timedelta(days=1)).isoformat(), tasa='1600')
@@ -200,6 +200,14 @@ def check_fx_sales(runtime_url, migration_url):
             void_movement(s, owner, owner, 'cambio', sell_cash.id)
             assert read_rate(s, owner, owner, next_day, include_last_sale=True)['ultima_venta']['tasa'] == '3400.0080'
             assert cash_balances() == {'ARS': '600000.00', 'USD': '2000.00', 'EUR': '0.00'}
+            later_sale = save_sale(s, owner, owner, sell_cash.model_copy(update={'id': uuid4()}))
+            assert read_rate(s, owner, owner, day, include_last_sale=True)['ultima_venta']['tasa'] == later_sale['tasa']
+            before_quote = cash_balances()
+            manual = ManualRate(fecha=day.isoformat(), tasa='1800')
+            saved = save_rate(s, owner, owner, manual, day, include_last_sale=True)
+            assert saved == {'cotizacion': {'fecha': day.isoformat(), 'tasa': '1800.0000'}}
+            assert read_rate(s, owner, owner, day, include_last_sale=True) == saved
+            assert cash_balances() == before_quote
             try:
                 save_sale(s, owner, owner, sell_cash.model_copy(update={'id': uuid4(), 'origen_id': bank, 'destino_id': bank}))
             except HTTPException as error:

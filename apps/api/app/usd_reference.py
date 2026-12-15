@@ -48,37 +48,52 @@ def local_today():
     return datetime.now(ZoneInfo('America/Argentina/Buenos_Aires')).date()
 
 
-def effective_rate(session, space, day):
-    row = session.execute(text("""
-        SELECT fecha, tasa FROM (
-            SELECT fecha,tasa,1 AS prioridad FROM public.cotizaciones_manuales
+def reference_quote(session, space, day):
+    return session.execute(text("""
+        SELECT fecha, tasa, prioridad = 1 AS manual, registrada_en FROM (
+            SELECT fecha,tasa,1 AS prioridad,registrada_en FROM public.cotizaciones_manuales
             WHERE espacio_id=:space AND fecha<=:day
             UNION ALL
-            SELECT fecha,tasa,0 AS prioridad FROM public.cotizaciones_mercado
+            SELECT fecha,tasa,0 AS prioridad,NULL AS registrada_en FROM public.cotizaciones_mercado
             WHERE fecha<=:day AND tipo=COALESCE(
                 (SELECT tipo FROM public.preferencias_cotizacion WHERE espacio_id=:space), 'oficial')
         ) AS opciones ORDER BY fecha DESC, prioridad DESC LIMIT 1
     """), {'space': space, 'day': day}).mappings().one_or_none()
-    if row is None:
-        return {'cotizacion': None}
-    return {'cotizacion': {'fecha': row['fecha'].isoformat(), 'tasa': format(row['tasa'], '.4f')}}
+
+
+def public_rate(row):
+    return {'fecha': row['fecha'].isoformat(), 'tasa': format(row['tasa'], '.4f')} if row else None
+
+
+def effective_rate(session, space, day):
+    return {'cotizacion': public_rate(reference_quote(session, space, day))}
 
 
 def last_sale_rate(session, space, day):
     return session.execute(text("""
-        SELECT fecha, tasa FROM public.ventas_usd
+        SELECT fecha, tasa, registrada_en FROM public.ventas_usd
         WHERE espacio_id=:space AND tipo='venta' AND anulado_en IS NULL AND fecha<=:day AND tasa>0
         ORDER BY fecha DESC, registrada_en DESC NULLS LAST, id DESC LIMIT 1
     """), {'space': space, 'day': day}).mappings().one_or_none()
 
 
 def display_reference(session, space, day):
-    result = effective_rate(session, space, day)
-    quote = result['cotizacion']
-    if quote is None or quote['fecha'] != day.isoformat():
-        sale = last_sale_rate(session, space, day)
-        if sale is not None:
-            result['ultima_venta'] = {'fecha': sale['fecha'].isoformat(), 'tasa': format(sale['tasa'], '.4f')}
+    quote = reference_quote(session, space, day)
+    result = {'cotizacion': public_rate(quote)}
+    sale = last_sale_rate(session, space, day)
+    if sale is None:
+        return result
+    if quote and quote['manual']:
+        if quote['fecha'] > sale['fecha']:
+            return result
+        if quote['fecha'] == sale['fecha'] and (
+            sale['registrada_en'] is None
+            or (quote['registrada_en'] is not None and quote['registrada_en'] >= sale['registrada_en'])
+        ):
+            return result
+    if quote and quote['fecha'] == day and sale['fecha'] < day:
+        return result
+    result['ultima_venta'] = public_rate(sale)
     return result
 
 
@@ -90,10 +105,9 @@ def read_rate(session, user, space, day, *, include_last_sale=False):
 def save_rate(session, user, space, body, day, *, include_last_sale=False):
     require_member(session, user, space, write=True)
     session.execute(text("""
-        INSERT INTO public.cotizaciones_manuales (espacio_id, fecha, tasa)
-        VALUES (:space, :fecha, :tasa)
-        ON CONFLICT (espacio_id, fecha) DO UPDATE SET tasa=excluded.tasa
-        WHERE cotizaciones_manuales.tasa IS DISTINCT FROM excluded.tasa
+        INSERT INTO public.cotizaciones_manuales (espacio_id, fecha, tasa, registrada_en)
+        VALUES (:space, :fecha, :tasa, clock_timestamp())
+        ON CONFLICT (espacio_id, fecha) DO UPDATE SET tasa=excluded.tasa, registrada_en=clock_timestamp()
     """), {'space': space, **body.model_dump()})
     return display_reference(session, space, day) if include_last_sale else effective_rate(session, space, day)
 

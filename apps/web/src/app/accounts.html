@@ -19,7 +19,7 @@
     <button type="button" (click)="tab.set('usd'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'usd' ? 'page' : null">Cambio</button>
   </nav>
 </div>
-@if ((tab() === 'today' || tab() === 'expenses') && !amountsHidden()) {
+@if ((tab() === 'today' || tab() === 'expenses' || tab() === 'usd') && !amountsHidden()) {
   @let quote = displayedQuote();
   <section class="workspace-panel" aria-labelledby="home-dollar-title">
     <h3 id="home-dollar-title">Cotización USD</h3>
@@ -29,6 +29,9 @@
       @if (quote.date) { · <time [attr.datetime]="quote.date">{{ quote.date.split('-').reverse().join('/') }}</time> }
     } @else {
       <p>Sin cotización disponible.</p>
+    }
+    @if (tab() !== 'expenses') {
+      <app-usd-reference-editor [space]="space" id="home-usd-reference" [showMarketSettings]="false" />
     }
   </section>
 }

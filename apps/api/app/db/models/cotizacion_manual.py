@@ -1,8 +1,8 @@
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, Date, ForeignKey, Numeric, Uuid
+from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Numeric, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -17,3 +17,4 @@ class CotizacionManual(Base):
     )
     fecha: Mapped[date] = mapped_column(Date, primary_key=True)
     tasa: Mapped[Decimal] = mapped_column(Numeric(12, 4))
+    registrada_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
