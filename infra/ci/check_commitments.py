@@ -84,6 +84,14 @@ def check_commitments(runtime_url,migration_url):
         ]
         overdue=call(lambda s,u,w:monthly_installments(s,u,w,'2024-01',day=date(2024,2,1)))
         assert overdue['totales'][0]['vencido']=='70.00' and overdue['items'][0]['vencida']
+        def february():
+            return call(lambda s,u,w: monthly_installments(s,u,w,'2024-02',day=date(2024,2,1),incluir_anteriores=True))
+        carried = february()
+        assert carried['pendientes_anteriores'] == [{'moneda':'ARS','pendiente':'70.00'}]
+        assert [row['id'] for row in carried['items']] == [q1, q2]
+        assert carried['items'][0]['estado'] == 'parcial' and carried['items'][0]['vencimiento'] == '2024-01-31'
+        assert carried['totales'][0]['total'] == carried['totales'][0]['pendiente'] == '100.00'
+        assert carried['totales'][0]['pagado'] == '0.00' and 'pagos_por_cuenta' not in carried
         unpaid_month = call(lambda s,u,w:monthly_installments(s,u,w,'2024-02'))['items'][0]
         assert unpaid_month['cuenta_prevista'] == 'Banco'
         assert unpaid_month['vencimiento']=='2024-02-29' and 'ultimo_pago' not in unpaid_month
@@ -119,7 +127,9 @@ def check_commitments(runtime_url,migration_url):
             except HTTPException as e:assert e.status_code==409;return None
         with ThreadPoolExecutor(max_workers=2) as pool:results=list(pool.map(compete,range(2)))
         assert sum(r is not None for r in results)==1 and balance()=='909.00'
+        assert february()['pendientes_anteriores'] == [{'moneda':'ARS','pendiente':'10.00'}]
         pay(q1,payment(importe='10'))
+        assert 'pendientes_anteriores' not in february() and [row['id'] for row in february()['items']] == [q2]
         assert balance()=='899.00'
         assert cuotas(debt['id'])['items'][0]['estado']=='pagada'
         remaining=next(r for r in listed() if r['id']==debt['id'])

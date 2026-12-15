@@ -16,7 +16,7 @@ ordenadas por fecha e identificador. Los totales se muestran separados por moned
 - Cuotas completas: cantidad de cuotas con saldo cero.
 
 Vencido es un subconjunto de pendiente; no se suman entre sí.
-Las cuotas vencidas de meses anteriores se consultan eligiendo ese mes.
+En Deudas también aparece el saldo actual de las cuotas confirmadas de meses anteriores que siguen vencidas. Se agrupa por moneda, aparte de los totales del mes elegido. Cada pago se registra sobre la cuota original. Al saldarla, deja de aparecer en los meses siguientes y se conserva en el mes de su vencimiento.
 No es un informe de flujo de caja: para saber lo efectivamente gastado en un mes,
 usar las fechas de los gastos en Movimientos.
 
@@ -41,7 +41,7 @@ Se conservan los borradores de pago y se ocultan importes con el control de priv
 
 ## Contratos y validación
 
-- GET /spaces/{space}/installments?month=AAAA-MM&offset=0.
+- GET /spaces/{space}/installments?month=AAAA-MM&offset=0. Deudas agrega `incluir_anteriores=true` para incluir las cuotas vencidas en la misma paginación y recibir sus saldos en `pendientes_anteriores`.
 - GET /spaces/{space}/commitments/{id}.
 - BFF: mismas rutas bajo /api. Cache-Control: no-store.
 - Owner/editor/lector consultan según membresía; RLS mantiene el aislamiento.

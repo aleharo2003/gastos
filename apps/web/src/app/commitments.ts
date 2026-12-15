@@ -24,7 +24,7 @@ export type MonthlyItem=Installment & {nombre:string;moneda:string;cuenta_id:str
   cuenta_prevista?: string; ultimo_pago?: { fecha: string; cuenta: string }};
 export type MonthlyTotal={no_aplican?:number;borradores?:number;estimado?:string;moneda:string;cuotas:number;cuotas_pagadas:number;total:string;pagado:string;pendiente:string;vencido:string};
 type MonthlyAccountPayment = { moneda: string; cuenta_id: string | null; cuenta: string; importe: string };
-export type MonthlyPage={mes:string;items:MonthlyItem[];totales:MonthlyTotal[];pagos_por_cuenta?:MonthlyAccountPayment[];next_offset:number|null};
+export type MonthlyPage={mes:string;items:MonthlyItem[];totales:MonthlyTotal[];pendientes_anteriores?:OutstandingTotal[];pagos_por_cuenta?:MonthlyAccountPayment[];next_offset:number|null};
 type Create={sistema_amortizacion?:LoanSystem;tna?:string;indice_ajuste?:string;variable:boolean;id:string;cuenta_id:string;nombre:string;moneda:string;importe:string;categoria:string|null;primer_vencimiento:string;total_cuotas:number|null};
 export type InstallmentReminder = { month: string } & ({ action: 'importe' | 'ajuste' } | { action: 'pago'; quota: string });
 @Component({selector:'app-commitments',imports:[FormsModule,MoneyInput, PaymentQuoteEditor,Receipts,AdjustmentIndices,CommitmentPaymentTrend,UsdReferenceEditor],templateUrl:'./commitments.html',styleUrl:'./commitments.css'})
@@ -61,6 +61,7 @@ export class Commitments implements OnChanges{
   readonly appliedMonth=signal('');
   readonly monthItems=signal<MonthlyItem[]>([]);
   readonly monthTotals=signal<MonthlyTotal[]>([]);
+  readonly previousBalances = signal<OutstandingTotal[]>([]);
   readonly monthAccountPayments = signal<MonthlyAccountPayment[]>([]);
   readonly monthNext=signal<number|null>(null);
   readonly monthLoading=signal(false);
@@ -116,7 +117,7 @@ export class Commitments implements OnChanges{
     this.referenceError.set(false);
     this.draftMonth.set(this.reminder?.action === 'importe' ? this.reminder.month : '');
     this.draftVersion++;this.drafts.set([]);this.draftCount.set(0);this.draftsChanged.emit(0);this.draftNext.set(null);this.draftOffset=0;this.draftValues={};this.draftDirty=false;this.draftLoading.set(false);this.draftError.set('');
-    this.context++;this.detailVersion++;this.historyVersion++;this.monthVersion++;this.monthLoading.set(false);this.monthItems.set([]);this.monthTotals.set([]);this.monthAccountPayments.set([]);this.monthNext.set(null);this.appliedMonth.set('');this.monthError.set('');this.month=this.reminder?.month ?? this.localMonth;this.loading.set(false);this.saving.set(false);this.paying.set(false);
+    this.context++;this.detailVersion++;this.historyVersion++;this.monthVersion++;this.monthLoading.set(false);this.monthItems.set([]);this.monthTotals.set([]);this.previousBalances.set([]);this.monthAccountPayments.set([]);this.monthNext.set(null);this.appliedMonth.set('');this.monthError.set('');this.month=this.reminder?.month ?? this.localMonth;this.loading.set(false);this.saving.set(false);this.paying.set(false);
     this.detailLoading.set(false);this.historyLoading.set(false);this.items.set([]);this.outstanding.set(null);this.selected.set(null);this.quota.set(null);
     this.cancelAmountCorrection();
     this.createOpen.set(false);
@@ -300,10 +301,11 @@ export class Commitments implements OnChanges{
     const offset=more?this.monthNext():0;if(offset===null||(more&&this.monthLoading()))return;
     const version=++this.monthVersion,context=this.context;this.monthLoading.set(true);this.monthError.set('');
     try{
-      const page=await this.auth.accountRequest<MonthlyPage>('GET',this.path+'/installments?month='+month+'&offset='+offset);
+      const page=await this.auth.accountRequest<MonthlyPage>('GET',this.path+'/installments?month='+month+'&offset='+offset+'&incluir_anteriores=true');
       if(!this.alive||context!==this.context||version!==this.monthVersion)return;
       if(page.mes!==month||!Array.isArray(page.items)||!Array.isArray(page.totales))throw new Error('Resumen mensual inválido');
       this.appliedMonth.set(page.mes);this.monthTotals.set(page.totales);
+      this.previousBalances.set(page.pendientes_anteriores ?? []);
       this.monthAccountPayments.set(page.pagos_por_cuenta ?? []);
       this.monthItems.set([...new Map((more?[...this.monthItems(),...page.items]:page.items).map(row=>[row.id,row])).values()]);
       this.monthNext.set(page.next_offset);
@@ -430,8 +432,8 @@ export class Commitments implements OnChanges{
       label: item.vencida ? 'Por confirmar · Vencido' : 'Por confirmar',
       tone: item.vencida ? 'overdue' : 'pending',
     };
-    if (item.vencida) return { label: item.estado === 'parcial' ? 'Parcial vencido' : 'Vencido', tone: 'overdue' };
-    return { label: item.estado === 'parcial' ? 'Pago parcial' : 'Pendiente', tone: 'pending' };
+    if (item.vencida) return { label: item.estado === 'parcial' ? 'Pendiente vencido' : 'Vencido', tone: 'overdue' };
+    return { label: 'Pendiente', tone: 'pending' };
   }
   async openMonthly(item:MonthlyItem){
     if(!this.canLeave()||this.detailLoading()||this.saving())return;

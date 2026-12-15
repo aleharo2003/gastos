@@ -391,7 +391,7 @@ def post_payment(space:UUID,identifier:UUID,body:PaymentInput,request:Request,re
 def get_payments(space:UUID,identifier:UUID,request:Request,response:Response,offset:int=Query(default=0,ge=0,le=100000)):
     return execute(request,response,space,lambda s,u:list_payments(s,u,space,identifier,offset))
 
-def monthly_installments(session,user,space,month,offset=0,day=None):
+def monthly_installments(session,user,space,month,offset=0,day=None,*,incluir_anteriores=False):
     """Cuotas por mes de vencimiento; pagos acumulados aunque se paguen en otro mes."""
     if not isinstance(month,str) or not re.fullmatch(r'[0-9]{4}-(0[1-9]|1[0-2])',month) or month.startswith('0000'):
         raise HTTPException(422,'Mes invalido: usar AAAA-MM',headers=NO_STORE)
@@ -400,25 +400,32 @@ def monthly_installments(session,user,space,month,offset=0,day=None):
     day=day or commitment_local_date()
     require_member(session,user,space)
     # Una sola sentencia: resumen y pagina comparten la misma fotografia de pagos.
-    rows=session.execute(text("""WITH cuotas_mes AS (
+    rows=session.execute(text("""WITH candidatas AS (
         SELECT q.*,c.nombre,c.moneda,c.cuenta_id,c.categoria,cuenta.nombre AS cuenta_prevista
         FROM public.cuotas q JOIN public.compromisos c ON c.espacio_id=q.espacio_id AND c.id=q.compromiso_id
         JOIN public.cuentas cuenta ON cuenta.espacio_id=c.espacio_id AND cuenta.id=c.cuenta_id
-        WHERE q.espacio_id=:s AND q.vencimiento BETWEEN :first AND :last
+        WHERE q.espacio_id=:s AND (q.vencimiento BETWEEN :first AND :last
+            OR (:anteriores AND q.vencimiento<:first AND q.vencimiento<:day
+                AND NOT q.no_aplica AND NOT q.estimado AND NOT q.pendiente_ajuste))
     ), pagos_detalle AS (
-        SELECT p.cuota_id,g.id,g.fecha,g.cuenta_id,cuenta.nombre AS cuenta,q.moneda,g.importe
-        FROM cuotas_mes q
+        SELECT p.cuota_id,g.id,g.fecha,g.cuenta_id,cuenta.nombre AS cuenta,q.moneda,q.vencimiento,g.importe
+        FROM candidatas q
         JOIN public.pagos_cuota p ON p.espacio_id=q.espacio_id AND p.cuota_id=q.id
         JOIN public.gastos g ON g.espacio_id=p.espacio_id AND g.id=p.id
         JOIN public.cuentas cuenta ON cuenta.espacio_id=g.espacio_id AND cuenta.id=g.cuenta_id
     ), pagos AS (
         SELECT cuota_id,SUM(importe) AS pagado FROM pagos_detalle GROUP BY cuota_id
-    ), del_mes AS (
-        SELECT q.*,COALESCE(p.pagado,0) AS pagado FROM cuotas_mes q LEFT JOIN pagos p ON p.cuota_id=q.id
+    ), saldos AS (
+        SELECT q.*,COALESCE(p.pagado,0) AS pagado FROM candidatas q LEFT JOIN pagos p ON p.cuota_id=q.id
+    ), visibles AS (
+        SELECT * FROM saldos WHERE vencimiento>=:first OR importe>pagado
+    ), anteriores AS (
+        SELECT moneda, round(SUM(importe-pagado),2)::text AS pendiente
+        FROM visibles WHERE vencimiento<:first GROUP BY moneda
     ), por_cuenta AS (
         SELECT moneda,cuenta_id,cuenta,SUM(importe) AS importe,
                row_number() OVER (PARTITION BY moneda ORDER BY SUM(importe) DESC,cuenta,cuenta_id) AS posicion
-        FROM pagos_detalle GROUP BY moneda,cuenta_id,cuenta
+        FROM pagos_detalle WHERE vencimiento>=:first GROUP BY moneda,cuenta_id,cuenta
     ), cuentas_visibles AS (
         SELECT moneda,cuenta_id,cuenta,importe,posicion FROM por_cuenta WHERE posicion<=10
         UNION ALL
@@ -437,27 +444,29 @@ def monthly_installments(session,user,space,month,offset=0,day=None):
             SUM(CASE WHEN no_aplica THEN 0 ELSE importe END)::text AS total,SUM(pagado)::text AS pagado,
             SUM(CASE WHEN no_aplica THEN 0 ELSE importe-pagado END)::text AS pendiente,
             SUM(CASE WHEN NOT no_aplica AND vencimiento<:day THEN importe-pagado ELSE 0 END)::text AS vencido
-        FROM del_mes GROUP BY moneda),
+        FROM visibles WHERE vencimiento>=:first GROUP BY moneda),
     resumen AS (
         SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.moneda),'[]'::jsonb) AS totales FROM totales t)
     SELECT pagina.*,resumen.totales,resumen_cuentas.pagos_por_cuenta,
+           (SELECT jsonb_agg(to_jsonb(a) ORDER BY moneda) FROM anteriores a) AS pendientes_anteriores,
            ultimo.fecha AS ultima_fecha_pago,ultimo.cuenta AS ultima_cuenta_pago
     FROM resumen CROSS JOIN resumen_cuentas LEFT JOIN (
-        SELECT * FROM del_mes ORDER BY vencimiento,id LIMIT 101 OFFSET :offset
+        SELECT * FROM visibles ORDER BY vencimiento,id LIMIT 101 OFFSET :offset
     ) pagina ON true
     LEFT JOIN LATERAL (
         SELECT p.fecha,p.cuenta FROM pagos_detalle p WHERE p.cuota_id=pagina.id
         ORDER BY p.fecha DESC,p.id DESC LIMIT 1
     ) ultimo ON true
     ORDER BY pagina.vencimiento,pagina.id"""),
-        {'s':space,'first':first,'last':last,'day':day,'offset':offset}).mappings().all()
+        {'s':space,'first':first,'last':last,'day':day,'offset':offset,'anteriores':incluir_anteriores}).mappings().all()
     items=[row for row in rows if row['id'] is not None]
     totals=rows[0]['totales']
     # SUM de cuotas numeric(14,2) conserva escala; normalizar tambien el cero de CASE.
     for total in totals:
         for key in ('total','pagado','pendiente','vencido','estimado'):total[key]=format(Decimal(total[key]),'.2f')
     by_account = rows[0]['pagos_por_cuenta']
-    return {'mes':month,'totales':totals, **({'pagos_por_cuenta': by_account} if by_account else {}), 'items':[
+    previous = rows[0].get('pendientes_anteriores')
+    return {'mes':month,'totales':totals, **({'pendientes_anteriores': previous} if previous else {}), **({'pagos_por_cuenta': by_account} if by_account else {}), 'items':[
         public_installment(row,day)|{
             'nombre':row['nombre'],'moneda':row['moneda'],'cuenta_id':str(row['cuenta_id']),
             'categoria': row['categoria'], 'cuenta_prevista': row['cuenta_prevista'],
@@ -469,8 +478,9 @@ def monthly_installments(session,user,space,month,offset=0,day=None):
 @router.get('/spaces/{space}/installments')
 def get_monthly_installments(space:UUID,request:Request,response:Response,
                              month:str=Query(pattern=r'^[0-9]{4}-(0[1-9]|1[0-2])$'),
-                             offset:int=Query(default=0,ge=0,le=100000)):
-    return execute(request,response,space,lambda s,u:monthly_installments(s,u,space,month,offset))
+                             offset:int=Query(default=0,ge=0,le=100000), incluir_anteriores: bool = False):
+    return execute(request,response,space,lambda s,u:monthly_installments(s,u,space,month,offset,
+        incluir_anteriores=incluir_anteriores))
 
 
 @router.get('/spaces/{space}/commitments/{identifier}')

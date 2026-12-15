@@ -171,6 +171,17 @@ describe('Deudas y pagos HTTP',()=>{
       await request(app.getHttpServer()).get(url).set('Authorization','Bearer token').expect(502);
     }
   });
+  it('admite cuotas anteriores con saldo solo al pedirlas y conserva la fecha original', async () => {
+    const url = base + '/installments?month=2026-12&offset=0';
+    const item = {...installment, vencida:true, nombre:'Casa', cuenta_id:account, moneda:'USD'};
+    const page = {mes:'2026-12', items:[item], totales:[],
+      pendientes_anteriores:[{moneda:'USD', pendiente:'220.00'}], next_offset:null};
+    remote.mockImplementation(async () => new Response(JSON.stringify(page)));
+    await request(app.getHttpServer()).get(url + '&incluir_anteriores=true').set('Authorization','Bearer token').expect(200).expect(page);
+    expect(new URL(String(remote.mock.calls[0][0])).searchParams.get('incluir_anteriores')).toBe('true');
+    await request(app.getHttpServer()).get(url).set('Authorization','Bearer token').expect(502);
+  });
+
   it('rechaza meses invalidos y lee deudas fuera de la pagina visible',async()=>{
     for(const query of ['','?month=0000-01','?month=2026-13','?month=2026-1','?month=2026-11&offset=-1','?month=2026-11&extra=yes']){
       await request(app.getHttpServer()).get(base+'/installments'+query).set('Authorization','Bearer token').expect(400);
