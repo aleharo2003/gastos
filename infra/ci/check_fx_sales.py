@@ -44,7 +44,10 @@ def check_fx_sales(runtime_url, migration_url):
             assert totals['USD']['saldo'] == '75.00' and totals['USD']['gastos'] == '0.00'
             assert totals['ARS']['saldo'] == '42500.10' and totals['ARS']['ingresos'] == '0.00'
         with runtime_transaction(runtime, usuario_id=owner, espacio_id=owner) as s:
-            wrong = sale.model_copy(update={'id': uuid4(), 'origen_id': destination, 'destino_id': origin})
+            bank_ars = uuid4()
+            s.execute(text("""INSERT INTO public.cuentas(id,espacio_id,nombre,tipo,moneda,saldo_inicial)
+                VALUES (:a,:s,'Banco solo ARS','banco','ARS',0)"""), {'a': bank_ars, 's': owner})
+            wrong = sale.model_copy(update={'id': uuid4(), 'origen_id': bank_ars})
             try:
                 save_sale(s, owner, owner, wrong)
             except HTTPException as error:
