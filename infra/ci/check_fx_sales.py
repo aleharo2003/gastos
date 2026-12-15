@@ -253,7 +253,7 @@ def check_fx_sales(runtime_url, migration_url):
 
             wallet = uuid4()
             s.execute(text("""INSERT INTO public.cuentas(id,espacio_id,nombre,tipo,moneda,saldo_inicial)
-                VALUES (:a,:s,'Mercado Pago','billetera_virtual','ARS',1000)"""), {'a': wallet, 's': owner})
+                VALUES (:a,:s,'Mercado Pago','billetera','ARS',1000)"""), {'a': wallet, 's': owner})
             save_sale(s, owner, owner, SaleInput(
                 id=uuid4(), origen_id=cash, destino_id=wallet, fecha=day.isoformat(),
                 contraparte='Cambio efectivo', usd='10.00', ars='17150.00'))
