@@ -282,6 +282,9 @@
                 <dl>
                   @for (total of result.totales; track total.moneda) {
                     <div><dt>{{ total.moneda }}</dt><dd>{{ balanceAmount(total.saldo) }}</dd></div>
+                    @if (total.ajustes) {
+                      <div><dt>Ajustes {{ total.moneda }}</dt><dd>{{ balanceAmount(total.ajustes) }}</dd></div>
+                    }
                   }
                 </dl>
               } @else { <p>No hay saldos disponibles.</p> }

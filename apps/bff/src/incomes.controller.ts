@@ -6,7 +6,7 @@ import { boundedJson } from './token-verifier.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const INCOME_CATEGORIES = new Set(['sueldo', 'honorarios', 'venta', 'regalo', 'reintegro', 'otros_ingresos']);
-type IncomeInput = { id:string; fecha:string; descripcion:string; moneda:string; importe:string; categoria?: string | null };
+type IncomeInput = { ajuste_saldo?: true; id:string; fecha:string; descripcion:string; moneda:string; importe:string; categoria?: string | null };
 type Income = IncomeInput & {espacio_id:string; cuenta_id:string; cuenta_nombre?: string };
 function valid(value: unknown): value is IncomeInput {
   const row = value as IncomeInput;
@@ -30,7 +30,7 @@ function income(value:unknown, space:string, account?:string):Income {
     ...(row.cuenta_nombre === undefined ? {} : { cuenta_nombre: row.cuenta_nombre })};
 }
 export function validateBalance(value:unknown, byAccount = false) {
-  const data=value as {saldos_por_cuenta?: {cuenta_id: string; moneda: string; saldo: string}[]; totales:{moneda:string;ingresos:string;gastos:string;saldo:string;saldo_inicial?:string;transferencias_entrada?:string;transferencias_salida?:string}[]};
+  const data=value as {saldos_por_cuenta?: {cuenta_id: string; moneda: string; saldo: string}[]; totales:{moneda:string;ingresos:string;gastos:string;saldo:string;saldo_inicial?:string;ajustes?:string;transferencias_entrada?:string;transferencias_salida?:string}[]};
   if(!data || !Array.isArray(data.totales) || data.totales.length!==3)throw new Error();
   const seen=new Set<string>();
   const totales=data.totales.map(row=>{
@@ -46,9 +46,11 @@ export function validateBalance(value:unknown, byAccount = false) {
     }
     const initial = row.saldo_inicial === undefined ? '0.00' : row.saldo_inicial;
     if (typeof initial !== 'string' || initial.length > 80 || !/^-?(?:0|[1-9][0-9]*)\.[0-9]{2}$/.test(initial)) throw new Error();
+    const adjustments = row.ajustes ?? '0.00';
+    if (typeof adjustments !== 'string' || adjustments.length > 80 || !/^-?(?:0|[1-9][0-9]*)\.[0-9]{2}$/.test(adjustments)) throw new Error();
     const cents=(v:string)=>BigInt(v.replace('.',''));
-    if(cents(initial)+cents(row.ingresos)-cents(row.gastos)+cents(incoming)-cents(outgoing)!==cents(row.saldo))throw new Error();
-    return {moneda:row.moneda,ingresos:row.ingresos,gastos:row.gastos,saldo:row.saldo,...(row.saldo_inicial === undefined ? {} : {saldo_inicial:initial}),...(row.transferencias_entrada!==undefined?{transferencias_entrada:incoming}:{}),...(row.transferencias_salida!==undefined?{transferencias_salida:outgoing}:{})};
+    if(cents(initial)+cents(row.ingresos)-cents(row.gastos)+cents(incoming)-cents(outgoing)+cents(adjustments)!==cents(row.saldo))throw new Error();
+    return {moneda:row.moneda,ingresos:row.ingresos,gastos:row.gastos,saldo:row.saldo,...(row.ajustes === undefined ? {} : { ajustes: adjustments }),...(row.saldo_inicial === undefined ? {} : {saldo_inicial:initial}),...(row.transferencias_entrada!==undefined?{transferencias_entrada:incoming}:{}),...(row.transferencias_salida!==undefined?{transferencias_salida:outgoing}:{})};
   });
   if (!byAccount) return { totales };
   if (!Array.isArray(data.saldos_por_cuenta)) throw new Error();
@@ -132,7 +134,8 @@ export class IncomesController {
   async create(@Param('space') space:string, @Param('account') account:string, @Body() body:unknown, @Req() request:Request, @Res({passthrough:true}) response:Response) {
     response.setHeader('Cache-Control','no-store');
     const token=await this.token(request,response);
-    if(!valid(body) || Object.keys(body).some(k=>!['id','fecha','descripcion','moneda','importe','categoria'].includes(k)))throw new BadRequestException('Ingreso invalido');
+    if(!valid(body) || Object.keys(body).some(k=>!['id','fecha','descripcion','moneda','importe','categoria','ajuste_saldo'].includes(k)) ||
+        (body.ajuste_saldo !== undefined && body.ajuste_saldo !== true))throw new BadRequestException('Ingreso invalido');
     return this.forward(token,space,account,'create',{...body,id:body.id.toLowerCase(),descripcion:body.descripcion.trim()});
   }
 
@@ -186,10 +189,12 @@ export class IncomesController {
       const path = operation === 'balances-by-account' ? `/spaces/${space}/account-balance?por_cuenta=true` : operation==='savings' ? `/spaces/${space}/savings-summary?month=${month}&offset=${offset}` : operation==='balance'
         ? `/spaces/${space}/account-balance${account?'?account='+account:''}`
         : `/spaces/${space}${account?'/accounts/'+account:''}/incomes?offset=${offset}`;
+      const { ajuste_saldo, ...payload } = (body ?? {}) as Partial<IncomeInput>;
       const result=await fetch(new URL(path,base),{
         method:body?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(timeout),
-        headers:{Accept:'application/json',Authorization:`Bearer ${token}`,...(body?{'Content-Type':'application/json'}:{})},
-        ...(body?{body:JSON.stringify(body)}:{})
+        headers:{Accept:'application/json',Authorization:`Bearer ${token}`,...(body?{'Content-Type':'application/json'}:{}), ...(ajuste_saldo ? { 'X-Piggo-Balance-Adjustment': 'true' } : {}),
+          ...(operation === 'balance' || operation === 'balances-by-account' ? { 'X-Piggo-Balance-Breakdown': 'adjustments' } : {})},
+        ...(body?{body:JSON.stringify(payload)}:{})
       });
       if([400,401,403,404,409,422,503].includes(result.status))throw new HttpException('No se pudo completar la operacion',result.status);
       if(!result.ok)throw new Error();

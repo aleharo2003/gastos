@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
-from sqlalchemy import ARRAY, CheckConstraint, Date, DateTime, ForeignKey, ForeignKeyConstraint, Index, Numeric, Text, Uuid, UniqueConstraint, text
+from sqlalchemy import Boolean, ARRAY, CheckConstraint, Date, DateTime, ForeignKey, ForeignKeyConstraint, Index, Numeric, Text, Uuid, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base
 
@@ -36,6 +36,7 @@ class Gasto(Base):
     tasa_pago: Mapped[Decimal | None] = mapped_column(Numeric(20, 4))
     fuente_tasa_pago: Mapped[str | None] = mapped_column(Text)
     importe: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    ajuste_saldo: Mapped[bool] = mapped_column(Boolean, server_default=text('false'))
 
     anulado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     lote_importacion: Mapped[UUID | None] = mapped_column(Uuid)

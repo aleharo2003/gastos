@@ -24,11 +24,9 @@ export function exchangeSources(accounts: readonly AccountOption[], sourceCurren
 export function exchangeDestinations(
   accounts: readonly AccountOption[], sourceId: string, sourceCurrency: 'ARS' | 'USD',
 ) {
-  const source = accounts.find(account => account.id === sourceId);
   const destinationCurrency = sourceCurrency === 'ARS' ? 'USD' : 'ARS';
   return accounts.filter(account => {
     if (account.id === sourceId) return supportsInternalExchange(account);
-    if (source?.moneda && source.moneda !== sourceCurrency) return false;
-    return !account.moneda || account.moneda === destinationCurrency;
+    return account.moneda === destinationCurrency || supportsInternalExchange(account);
   });
 }

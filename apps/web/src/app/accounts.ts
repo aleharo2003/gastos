@@ -40,7 +40,7 @@ type AccountProfile = {
 type Account = { id: string; espacio_id: string; nombre: string } & Partial<AccountProfile>;
 type NewAccount = { id: string; nombre: string } & AccountProfile;
 type Page = { items: Account[]; next_offset: number | null };
-type BalanceAmount = { moneda: string; saldo: string };
+type BalanceAmount = { moneda: string; saldo: string; ajustes?: string };
 type AccountBalance = { totales: BalanceAmount[] };
 type AccountBalances = AccountBalance & { saldos_por_cuenta: (BalanceAmount & { cuenta_id: string })[] };
 
@@ -269,6 +269,7 @@ export class Accounts implements OnInit {
   exchangeHistoryChanged(): void {
     this.planRevision.update(this.incrementPlan);
     this.refreshReference();
+    void this.refreshDisplayedBalances();
   }
 
   private refreshReference(): void {

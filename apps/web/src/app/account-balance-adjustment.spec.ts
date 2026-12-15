@@ -36,7 +36,7 @@ describe('Ajustar saldo', () => {
     component.target.set(target);
     await component.confirm();
     expect(request).toHaveBeenLastCalledWith('POST', '/api/spaces/s/accounts/bank' + endpoint,
-      expect.objectContaining({ descripcion: 'Ajuste de saldo', moneda: 'ARS', importe }));
+      expect.objectContaining({ descripcion: 'Ajuste de saldo', ajuste_saldo: true, moneda: 'ARS', importe }));
     expect(saved).toHaveBeenCalledOnce();
   });
 
@@ -49,7 +49,7 @@ describe('Ajustar saldo', () => {
     component.target.set(target);
     await component.confirm();
     expect(request).toHaveBeenLastCalledWith('POST', '/api/spaces/s/accounts/bank' + endpoint,
-      expect.objectContaining({ descripcion: 'Ajuste de saldo', moneda: 'USD', importe }));
+      expect.objectContaining({ descripcion: 'Ajuste de saldo', ajuste_saldo: true, moneda: 'USD', importe }));
   });
 
   it('pide confirmar otra vez si un movimiento cambió el saldo', async () => {
