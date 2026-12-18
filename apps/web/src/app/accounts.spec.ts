@@ -38,6 +38,43 @@ describe('Cuentas', () => {
     expect(panel.textContent).not.toContain('Última venta');
   });
 
+  it('muestra pesos y dólares en Hoy, abre el detalle por cuenta y oculta los importes', async () => {
+    const balance = vi.fn().mockResolvedValue({
+      totales: [{ moneda: 'ARS', saldo: '1250.00' }, { moneda: 'USD', saldo: '35.50' }, { moneda: 'EUR', saldo: '0.00' }],
+      saldos_por_cuenta: [
+        { cuenta_id: 'cash', moneda: 'ARS', saldo: '1500.00' },
+        { cuenta_id: 'cash', moneda: 'USD', saldo: '35.50' },
+        { cuenta_id: 'bank', moneda: 'ARS', saldo: '-250.00' },
+      ],
+    });
+    const { fixture, component } = setup(balance);
+    component.tab.set('today');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    component.items.set([{ id: 'cash', espacio_id: 'space-1', nombre: 'Efectivo', moneda: 'ARS' }]);
+    component.inactiveAccounts.set([{ id: 'bank', espacio_id: 'space-1', nombre: 'Banco', moneda: 'ARS' }]);
+    fixture.detectChanges();
+    const panel: HTMLElement = fixture.nativeElement.querySelector('.today-balances');
+    expect(panel.querySelector('.today-balance-totals')?.textContent).toContain('ARS 1.250,00');
+    expect(panel.querySelector('.today-balance-totals')?.textContent).toContain('USD 35,50');
+    expect(panel.querySelector('.today-account-balances')).toBeNull();
+
+    const details = panel.querySelector('details')!;
+    details.open = true;
+    fixture.detectChanges();
+    const rows = panel.querySelectorAll('.today-account-balances li');
+    expect(rows[0].textContent).toContain('Efectivo');
+    expect(rows[0].textContent).toContain('35,50');
+    expect(rows[1].textContent).toContain('Banco');
+    expect(rows[1].textContent).toContain('-250,00');
+
+    component.amountsHidden.set(true);
+    fixture.detectChanges();
+    expect(panel.textContent).toContain('Importes ocultos');
+    expect(panel.textContent).not.toContain('35,50');
+    expect(panel.querySelector('.today-account-balances')).toBeNull();
+  });
+
   it('muestra los saldos al elegir destino en Ingresos y los actualiza al guardar', async () => {
     let saved = false;
     const balance = vi.fn().mockImplementation(async () => ({

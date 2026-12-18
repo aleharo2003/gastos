@@ -25,10 +25,6 @@ p, small { color: var(--g-muted); line-height: 1.45; }
   --panel-accent: var(--piggo-danger);
   --panel-background: var(--piggo-danger-surface);
 }
-.balances {
-  --panel-accent: var(--piggo-positive);
-  --panel-background: var(--piggo-positive-surface);
-}
 .budget-panel {
   --panel-accent: var(--piggo-planning);
   --panel-background: var(--piggo-planning-surface);

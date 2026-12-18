@@ -185,3 +185,39 @@ section{border-top:1px solid var(--g-border);padding-top:12px;margin-top:20px}h3
   --workspace-panel-accent: var(--piggo-info);
   --workspace-panel-surface: var(--piggo-info-surface);
 }
+
+.today-balance-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: .75rem;
+  margin: 0 0 1rem;
+}
+.today-balance-totals > div {
+  padding: .75rem 1rem;
+  border: 1px solid var(--g-border);
+  border-radius: var(--piggo-radius-control);
+  background: var(--g-surface);
+}
+.today-balance-totals dt { color: var(--g-muted); font-size: .875rem; }
+.today-balance-totals dd {
+  margin: .25rem 0 0;
+  font-size: clamp(1.125rem, 3vw, 1.5rem);
+  font-weight: 850;
+  overflow-wrap: anywhere;
+}
+.today-account-balances { list-style: none; padding: 0; margin: .625rem 0 0; }
+.today-account-balances li {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+  margin: 0;
+  background: transparent;
+  border-radius: 0;
+  border-block-end: 1px solid var(--g-border);
+  padding: .625rem .25rem;
+}
+.today-account-balances small { color: var(--g-muted); font-weight: 400; }
+.today-account-balances dl { margin: 0; }
+.today-account-balances dl div { display: flex; gap: .5rem; }
+.today-account-balances dd { margin: 0; font-weight: 750; }
