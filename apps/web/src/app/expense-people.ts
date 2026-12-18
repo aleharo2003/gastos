@@ -78,7 +78,8 @@ export class ExpensePersonPicker {
       (ngModelChange)="month = $event; load()" [disabled]="saving()">
     @if (error()) { <p role="alert">{{ error() }}</p> }
     @if (loading()) { <p role="status">Cargando gastos por persona…</p> }
-    @else if (report(); as result) {
+    @else if (report() && loadedMonth() === month) {
+      @let result = report()!;
       @if (amountsHidden()) { <p>Importes ocultos.</p> }
       @else if (result.totales?.length) {
         <p>Los gastos compartidos se reparten en partes iguales.</p>
@@ -120,6 +121,7 @@ export class ExpensePeople implements OnInit {
   readonly amountsHidden = input(false);
   readonly report = signal<PeopleReport | null>(null);
   readonly loading = signal(false);
+  readonly loadedMonth = signal<string | null>(null);
   readonly saving = signal(false);
   readonly error = signal('');
   month = installmentLocalDate().slice(0, 7);
@@ -153,9 +155,13 @@ export class ExpensePeople implements OnInit {
     this.loading.set(true);
     this.error.set('');
     try {
-      const query = this.month ? '?mes=' + encodeURIComponent(this.month) : '';
+      const month = this.month;
+      const query = month ? '?mes=' + encodeURIComponent(month) : '';
       const data = await this.auth.accountRequest<PeopleReport>('GET', this.path + query);
-      if (!this.destroy.destroyed && version === this.version) this.report.set(data);
+      if (!this.destroy.destroyed && version === this.version) {
+        this.report.set(data);
+        this.loadedMonth.set(month);
+      }
     } catch {
       if (!this.destroy.destroyed && version === this.version) this.error.set('No pudimos cargar las personas y sus gastos.');
     } finally {

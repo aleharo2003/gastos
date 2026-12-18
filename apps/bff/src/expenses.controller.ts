@@ -247,7 +247,7 @@ export class ExpensesController {
   }
 
   private async forward(token: string, rawSpace: string, rawAccount: string | undefined, body?: ExpenseInput | ExpenseEdit | PendingExpense | PendingPayment | ExpensePerson, offset = 0, editId?: string, filters = new URLSearchParams(), suggestion = false, similarId?:string, summary: 'expense-summary' | 'expense-category-summary' | 'expense-trend' | 'expense-people' | false = false, voidTarget?: { id: string }, pending?: string) {
-    if (!UUID.test(rawSpace) || (rawAccount !== undefined && !UUID.test(rawAccount)) || (rawAccount === undefined && !!(body || editId || suggestion || similarId || voidTarget))) throw new BadRequestException('Espacio invalido');
+    if (!UUID.test(rawSpace) || (rawAccount !== undefined && !UUID.test(rawAccount)) || (rawAccount === undefined && !!((body && summary !== 'expense-people') || editId || suggestion || similarId || voidTarget))) throw new BadRequestException('Espacio invalido');
     const space = rawSpace.toLowerCase();
     const account = rawAccount?.toLowerCase();
     try {
