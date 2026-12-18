@@ -94,7 +94,7 @@ describe('Gastos HTTP', () => {
     await request(app.getHttpServer()).post(path).set('Authorization','Bearer token').send({...payload,categoria:'inventada'}).expect(400);
   });
   it('rechaza filtros desconocidos, repetidos o demasiado largos',async()=>{
-    for(const query of ['categoria=inventada','texto=a&texto=b','usuario_id=other','moneda=XXX','texto='+ 'x'.repeat(161)]) {
+    for(const query of ['categoria=inventada','texto=a&texto=b','usuario_id=other','moneda=XXX','tipo=desconocido','tipo=gasto&tipo=deuda','texto='+ 'x'.repeat(161)]) {
       await request(app.getHttpServer()).get(path+'?'+query).set('Authorization','Bearer token').expect(400);
     }
     expect(fetchMock).not.toHaveBeenCalled();
@@ -105,6 +105,16 @@ describe('Gastos HTTP', () => {
     await request(app.getHttpServer()).get(path).query({texto:'serbesa',aproximada:'true'}).set('Authorization','Bearer token').expect(200).expect(page);
     const url=new URL(String(fetchMock.mock.calls[0][0]));expect(url.searchParams.get('aproximada')).toBe('true');
     expect(url.searchParams.get('texto')).toBe('serbesa');
+  });
+  it('reenvía el filtro de deudas junto con fechas y conserva su total', async () => {
+    const result = { items: [{ ...row, pago_cuota: true }], next_offset: null,
+      totales: [{ moneda: 'ARS', total: '1234.56' }] };
+    fetchMock.mockResolvedValue(new Response(JSON.stringify(result)));
+    await request(app.getHttpServer()).get(path).query({ tipo: 'deuda', desde: '2026-11-01' })
+      .set('Authorization', 'Bearer token').expect(200).expect(result);
+    const url = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(url.searchParams.get('tipo')).toBe('deuda');
+    expect(url.searchParams.get('desde')).toBe('2026-11-01');
   });
   it('rechaza modo invalido o repetido y etiqueta remota mal formada',async()=>{
     await request(app.getHttpServer()).get(path+'?aproximada=maybe').set('Authorization','Bearer token').expect(400);

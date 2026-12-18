@@ -8,7 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from app.accounts import AccountInput,create_account
 from app.incomes import IncomeInput,create_income,account_balance
-from app.expenses import ExpenseInput,ExpenseEdit,create_expense,edit_expense
+from app.expenses import ExpenseInput,ExpenseEdit,ExpenseFilters,create_expense,edit_expense,list_expenses
 from app.commitments import CommitmentInput,PaymentInput,create_commitment,list_commitments,list_installments,pay_installment,list_payments,monthly_installments,due_overview,skip_installment,today_overview
 from app.commitments import InstallmentAmountInput, commitment_payment_trend, correct_installment_amount, installment_detail
 from app.db.connection import create_runtime_engine,create_migration_engine
@@ -69,6 +69,27 @@ def check_commitments(runtime_url,migration_url):
         original=payment()
         with ThreadPoolExecutor(max_workers=2) as pool:results=list(pool.map(lambda _:pay(q1,original),range(2)))
         assert results[0]==results[1] and balance()=='970.00'
+
+        def check_expense_kinds(session, user, space):
+            with session.begin_nested() as savepoint:
+                expense = ExpenseInput(id=uuid4(), fecha='2026-11-17', descripcion='Compra diaria',
+                                       moneda='ARS', importe='12.50')
+                create_expense(session, user, space, bank, expense)
+                for account in (bank, None):
+                    for kind, identifier, total in (
+                        ('gasto', expense.id, '12.50'),
+                        ('deuda', original.id, '30.00'),
+                    ):
+                        result = list_expenses(session, user, space, account, filters=ExpenseFilters(tipo=kind))
+                        assert [row['id'] for row in result['items']] == [str(identifier)]
+                        assert bool(result['items'][0].get('pago_cuota')) == (kind == 'deuda')
+                        assert result['totales'] == [{'moneda': 'ARS', 'total': total}]
+                result = list_expenses(session, user, space, bank,
+                                       filters=ExpenseFilters(tipo='gasto', texto='Compra', aproximada=False))
+                assert result['totales'] == [{'moneda': 'ARS', 'total': '12.50'}]
+                savepoint.rollback()
+
+        call(check_expense_kinds)
         partial=cuotas(debt['id'])['items'][0]
         assert (partial['pagado'],partial['pendiente'],partial['estado'])==('30.00','70.00','parcial')
         linked_quota=call(lambda s,u,w:installment_detail(s,u,w,q1),reader)

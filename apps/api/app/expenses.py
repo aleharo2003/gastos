@@ -231,6 +231,9 @@ def public_expense(row):
     return result | public_payment_quote(row)
 
 
+ExpenseKind = Literal['gasto', 'deuda']
+
+
 class ExpenseFilters(BaseModel):
     model_config = ConfigDict(extra='forbid')
     desde: date | None = None
@@ -240,6 +243,7 @@ class ExpenseFilters(BaseModel):
     texto: str = ''
     aproximada: bool = True
     solo_principal: bool = False
+    tipo: ExpenseKind | None = None
 
     @field_validator('texto')
     @classmethod
@@ -272,12 +276,17 @@ def list_expenses(session, user, space, account, offset=0, filters=None):
         params['categoria'] = filters.categoria
     if filters.moneda:
         conditions.append('moneda=:moneda'); params['moneda'] = filters.moneda
-    include_totals = offset == 0 and any((filters.desde, filters.hasta, filters.categoria, filters.moneda, filters.texto))
+    debt_payment = '''EXISTS (SELECT 1 FROM public.pagos_cuota p WHERE p.id=public.gastos.id
+                       AND p.espacio_id=public.gastos.espacio_id)'''
+    if filters.tipo:
+        conditions.append(debt_payment if filters.tipo == 'deuda' else 'NOT ' + debt_payment)
+    include_totals = offset == 0 and any(
+        (filters.desde, filters.hasta, filters.categoria, filters.moneda, filters.texto, filters.tipo)
+    )
     where = ' FROM public.gastos WHERE ' + ' AND '.join(conditions)
-    statement = '''SELECT *,
+    statement = f'''SELECT *,
         (SELECT nombre FROM public.cuentas WHERE id=public.gastos.cuenta_id AND espacio_id=public.gastos.espacio_id) AS cuenta_nombre,
-        EXISTS (SELECT 1 FROM public.pagos_cuota p WHERE p.id=public.gastos.id
-                AND p.espacio_id=public.gastos.espacio_id) AS pago_cuota
+        {debt_payment} AS pago_cuota
         ''' + where + ' ORDER BY fecha DESC, id DESC'
     if not filters.texto:
         rows = session.execute(text(statement + ' LIMIT 101 OFFSET :offset'), params).mappings().all()
@@ -450,9 +459,9 @@ def get_expenses(space: UUID, account: UUID, request: Request, response: Respons
                  categoria: ExpenseFilter | None = None,
                  moneda: Literal['ARS','USD','EUR'] | None = None,
                  texto: str = Query(default='', max_length=160, pattern=r'^[^\x00-\x1f\x7f]*$'),
-                 aproximada: bool = True, solo_principal: bool = False):
+                 aproximada: bool = True, solo_principal: bool = False, tipo: ExpenseKind | None = None):
     return execute(request,response,space,lambda session,user: list_expenses(session,user,space,account,offset,
-        ExpenseFilters(desde=desde,hasta=hasta,categoria=categoria,moneda=moneda,texto=texto,aproximada=aproximada,solo_principal=solo_principal)),
+        ExpenseFilters(desde=desde,hasta=hasta,categoria=categoria,moneda=moneda,texto=texto,aproximada=aproximada,solo_principal=solo_principal,tipo=tipo)),
         repeatable_read=True)
 
 
@@ -512,9 +521,9 @@ def get_all_expenses(space: UUID, request: Request, response: Response,
                      categoria: ExpenseFilter | None = None,
                  moneda: Literal['ARS','USD','EUR'] | None = None,
                  texto: str = Query(default='', max_length=160, pattern=r'^[^\x00-\x1f\x7f]*$'),
-                 aproximada: bool = True, solo_principal: bool = False):
+                 aproximada: bool = True, solo_principal: bool = False, tipo: ExpenseKind | None = None):
     return execute(request,response,space,lambda session,user: list_expenses(session,user,space,None,offset,
-        ExpenseFilters(desde=desde,hasta=hasta,categoria=categoria,moneda=moneda,texto=texto,aproximada=aproximada,solo_principal=solo_principal)),
+        ExpenseFilters(desde=desde,hasta=hasta,categoria=categoria,moneda=moneda,texto=texto,aproximada=aproximada,solo_principal=solo_principal,tipo=tipo)),
         repeatable_read=True)
 
 

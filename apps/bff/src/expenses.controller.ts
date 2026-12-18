@@ -101,13 +101,14 @@ export class ExpensesController {
     if (offset !== undefined && (typeof offset !== 'string' || !/^\d{1,6}$/.test(offset) || Number(offset) > 100000)) throw new BadRequestException('Pagina invalida');
     const filters = new URLSearchParams();
     for (const key of Object.keys(query)) {
-      if (!['offset','desde','hasta','categoria','moneda','texto','aproximada','solo_principal'].includes(key)) throw new BadRequestException('Filtro invalido');
+      if (!['offset','desde','hasta','categoria','moneda','texto','aproximada','solo_principal','tipo'].includes(key)) throw new BadRequestException('Filtro invalido');
       if (key === 'offset') continue;
       const value = query[key];
       if (typeof value !== 'string' || value.length > 160 || /[\x00-\x1f\x7f]/.test(value)) throw new BadRequestException('Filtro invalido');
       if (['desde','hasta'].includes(key) && !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new BadRequestException('Fecha invalida');
       if (key === 'categoria' && value !== 'sin_categoria' && !isExpenseCategory(value)) throw new BadRequestException('Categoria invalida');
       if (key === 'moneda' && !['ARS','USD','EUR'].includes(value)) throw new BadRequestException('Moneda invalida');
+      if (key === 'tipo' && !['gasto', 'deuda'].includes(value)) throw new BadRequestException('Tipo de gasto inválido');
       if (['aproximada', 'solo_principal'].includes(key) && !['true','false'].includes(value)) throw new BadRequestException('Modo de busqueda invalido');
       filters.set(key,value);
     }

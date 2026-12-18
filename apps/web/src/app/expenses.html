@@ -231,6 +231,12 @@
   <details class="filters" [open]="!!appliedFilters()">
     <summary>Filtrar gastos {{ appliedFilters() ? '· Filtros aplicados' : '' }}</summary>
     <form #filtersForm="ngForm" (ngSubmit)="applyFilters()">
+      <label for="filter-kind">Tipo de movimiento</label>
+      <select id="filter-kind" name="filterKind" [(ngModel)]="filterKind" [disabled]="loading() || saving()">
+        <option value="">Gastos y pagos de deudas</option>
+        <option value="gasto">Solo gastos</option>
+        <option value="deuda">Solo pagos de deudas</option>
+      </select>
       <label for="filter-text">Buscar en la descripción</label>
       <input id="filter-text" name="filterText" type="search" [(ngModel)]="filterText" maxlength="160" placeholder="Por ejemplo, cerveza" [disabled]="loading() || saving()">
       <label class="search-mode" for="filter-approximate">
@@ -260,7 +266,7 @@
   </details>
   @if (filteredTotals(); as totals) {
     <section class="filtered-total" aria-labelledby="filtered-total-title">
-      <h4 id="filtered-total-title">Total gastado con estos filtros</h4>
+      <h4 id="filtered-total-title">{{ filteredTotalLabel() }}</h4>
       @if (reportAmountsHidden()) { <strong>••••</strong> }
       @else {
         @for (row of totals; track row.moneda) {
@@ -284,6 +290,7 @@
                 <span>{{ categoryName(item.categoria) }}
                   @for (id of item.categorias_adicionales ?? []; track id) { · {{ categoryName(id) }} }
                 </span>
+                @if (item.pago_cuota) { <span>Pago de deuda</span> }
                 @if (item.coincidencia_aproximada) { <span class="approximate">Coincidencia aproximada</span> }
               </span>
             </span>
