@@ -11,7 +11,7 @@ DECLARE
     related text[] := ARRAY[
         'miembros_espacio', 'cuentas', 'ingresos', 'gastos', 'transferencias',
         'compromisos', 'cuotas', 'pagos_cuota', 'variaciones_indice', 'metas_ahorro',
-        'planes_gasto', 'comprobantes', 'categorias_movimientos', 'preferencias_avisos', 'gastos_pendientes', 'cotizaciones_manuales', 'preferencias_cotizacion', 'ventas_usd', 'ofertas_usd'
+        'planes_gasto', 'comprobantes', 'categorias_movimientos', 'preferencias_avisos', 'gastos_pendientes', 'cotizaciones_manuales', 'preferencias_cotizacion', 'ventas_usd', 'ofertas_usd', 'personas_gastos'
     ];
 BEGIN
     IF to_regclass('public.gastos_pendientes') IS NULL THEN
@@ -25,6 +25,9 @@ BEGIN
     END IF;
     IF to_regclass('public.ventas_usd') IS NULL THEN
         related := array_remove(related, 'ventas_usd');
+    END IF;
+    IF to_regclass('public.personas_gastos') IS NULL THEN
+        related := array_remove(related, 'personas_gastos');
     END IF;
     IF to_regclass('public.ofertas_usd') IS NULL THEN
         related := array_remove(related, 'ofertas_usd');

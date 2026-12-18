@@ -36,6 +36,7 @@
       } @else {
         <p>Cuenta · {{ account.nombre }}</p>
       }
+      <app-expense-person-picker [space]="space" [(selected)]="quickPeople" [disabled]="saving()" />
       <fieldset class="recent-expenses">
         <legend>Elegí una categoría para guardar</legend>
         <div class="quick-expense-categories">
@@ -139,6 +140,7 @@
         }
       </div>
     }
+    <app-expense-person-picker [space]="space" [(selected)]="selectedPeople" [disabled]="saving()" />
     <div class="expense-date-currency">
       @if (!unpaid) { <div>
         <label for="expense-date">Fecha de pago</label>

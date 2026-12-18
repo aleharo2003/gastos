@@ -24,6 +24,23 @@ describe('Gastos HTTP', () => {
     vi.stubGlobal('fetch', fetchMock);
   });
   afterEach(async () => { await app.close(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+  it('guarda una persona del espacio y consulta sus gastos por mes', async () => {
+    const endpoint = `/api/spaces/${space}/expense-people`;
+    const person = { id: randomUUID(), nombre: 'Persona A' };
+    const report = { personas: [person], mes: '2026-11',
+      totales: [{ persona_id: person.id, moneda: 'ARS', total: '5.51' }] };
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(person)))
+      .mockResolvedValueOnce(new Response(JSON.stringify(report)));
+
+    await request(app.getHttpServer()).post(endpoint).set('Authorization', 'Bearer token')
+      .send(person).expect(200).expect(person);
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe(`https://api.example/spaces/${space}/expense-people`);
+    expect(options).toMatchObject({ method: 'POST', body: JSON.stringify(person) });
+    await request(app.getHttpServer()).get(endpoint + '?mes=2026-11')
+      .set('Authorization', 'Bearer token').expect(200).expect(report);
+  });
+
   it('consulta un mes anterior y rechaza meses inválidos', async () => {
     const path = `/api/spaces/${space}/expense-category-summary`;
     const report = { desde: '2024-02-01', hasta: '2024-02-29', items: [] };

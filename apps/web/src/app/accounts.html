@@ -157,6 +157,7 @@
 }
 @if (tab() === 'statistics') {
   <h3 class="statistics-title">Estadísticas</h3>
+  <app-expense-people class="workspace-panel statistics-panel" [space]="space" [amountsHidden]="amountsHidden()" />
   @if (amountsHidden()) {
     <p>Importes ocultos. Podés mostrarlos desde Gastos.</p>
   } @else {
