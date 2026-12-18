@@ -91,6 +91,7 @@ footer { text-align: center; padding-block: 16px; }
   box-shadow: var(--piggo-shadow-card);
   padding: .75rem;
 }
+.preferences:not([open]) > .preferences-panel { display: none; }
 .preferences-panel label { margin: 0 0 .375rem; }
 .preferences select { inline-size: 100%; }
 .workspace { max-width: 860px; margin: 24px auto; padding: 24px; }
