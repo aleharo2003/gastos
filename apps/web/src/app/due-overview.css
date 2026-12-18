@@ -40,6 +40,11 @@ p, small { color: var(--g-muted); line-height: 1.45; }
 .totals, li strong { font-variant-numeric: tabular-nums; }
 ul { list-style: none; padding: 0; margin-bottom: 0; }
 li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 10px 0; border-top: 1px solid var(--panel-border); overflow-wrap: anywhere; }
+.groups .record-grid > li {
+  padding: .75rem;
+  row-gap: .625rem;
+}
+.groups .record-grid > li > div { min-inline-size: 0; }
 .month li { align-items: center; }
 .month-amounts { display: flex; flex-wrap: wrap; gap: 6px; }
 .month-amounts span { padding: 4px 10px; border-radius: var(--piggo-radius-control); }
