@@ -30,23 +30,49 @@ def tables_for(revisions):
     return tuple(table for table in TABLES if table not in introduced or head >= introduced[table])
 
 
+class BackupConfigError(ValueError):
+    """Error que puede mostrarse sin exponer configuración ni datos."""
+
+
+def check_context(cursor, space: UUID) -> list[str]:
+    cursor.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+    cursor.execute("""
+        SELECT current_user='app_backup' AND session_user=current_user
+            AND NOT (rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole OR rolreplication OR rolinherit)
+            AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member=pg_roles.oid)
+        FROM pg_roles WHERE rolname=current_user
+    """)
+    if cursor.fetchone() != (True,):
+        raise BackupConfigError('Se requiere el rol app_backup')
+    cursor.execute('SELECT version_num FROM public.alembic_version')
+    revisions = sorted(row[0] for row in cursor)
+    if not revisions:
+        raise BackupConfigError('La base no tiene una revisión de Alembic')
+    cursor.execute("""
+        SELECT count(*) = 1 AND COALESCE(bool_and(id = %s), false)
+        FROM (SELECT id FROM public.espacios LIMIT 2) AS visibles
+    """, (space,))
+    if cursor.fetchone() != (True,):
+        raise BackupConfigError('El rol debe poder leer solamente el espacio configurado')
+    return revisions
+
+
+def check_access(connection, space: UUID) -> int:
+    """Verificar acceso sin extraer filas de las tablas del respaldo."""
+    with connection.transaction(), connection.cursor() as cursor:
+        tables = tables_for(check_context(cursor, space))
+        for table in tables:
+            cursor.execute('SELECT row_security_active(%s::regclass)', ('public.' + table,))
+            if cursor.fetchone() != (True,):
+                raise BackupConfigError('Una tabla del respaldo no tiene RLS activa para app_backup')
+            cursor.execute(sql.SQL('SELECT * FROM public.{} LIMIT 0').format(sql.Identifier(table)))
+        return len(tables)
+
+
 def snapshot(connection, space: UUID) -> bytes:
     """Leer una instantánea estable con un rol de solo lectura y alcance fijo."""
     with connection.transaction(), connection.cursor() as cursor:
-        cursor.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
-        cursor.execute("""
-            SELECT current_user='app_backup' AND session_user=current_user
-                AND NOT (rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole OR rolreplication OR rolinherit)
-                AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member=pg_roles.oid)
-            FROM pg_roles WHERE rolname=current_user
-        """)
-        if cursor.fetchone() != (True,):
-            raise ValueError('Se requiere el rol app_backup')
-        cursor.execute('SELECT version_num FROM public.alembic_version')  # Acceso concedido a este identificador técnico.
-        revisions = sorted(row[0] for row in cursor)
-        cursor.execute('SELECT id FROM public.espacios')
-        if cursor.fetchall() != [(space,)]:
-            raise ValueError('El rol debe poder leer solamente el espacio configurado')
+        revisions = check_context(cursor, space)
         header = {
             'format': FORMAT, 'space': str(space), 'revisions': revisions,
             'created_at': datetime.now(UTC).isoformat(),
@@ -158,7 +184,32 @@ def read_archive(path: Path, key: str) -> bytes:
     return decrypt_archive(token, key)
 
 
+def check_configuration() -> None:
+    required = ('PIGGO_BACKUP_SPACE_ID', 'PIGGO_BACKUP_DATABASE_URL', 'PIGGO_BACKUP_KEY', 'PGSSLROOTCERT')
+    missing = [name for name in required if not os.environ.get(name, '').strip()]
+    if missing:
+        raise BackupConfigError('Falta configuración: ' + ', '.join(missing))
+    if not Path(os.environ['PGSSLROOTCERT']).is_file():
+        raise BackupConfigError('No se encontró el certificado CA de PostgreSQL')
+    try:
+        space = UUID(os.environ['PIGGO_BACKUP_SPACE_ID'])
+        Fernet(os.environ['PIGGO_BACKUP_KEY'])
+    except ValueError:
+        raise BackupConfigError('Revisá el UUID del espacio y el formato de la clave Fernet') from None
+    with connect(os.environ['PIGGO_BACKUP_DATABASE_URL'], sslmode='verify-full', connect_timeout=10,
+                 options='-c statement_timeout=10000') as connection:
+        total = check_access(connection, space)
+    message = f'Configuración de respaldo verificada. Tablas accesibles: {total}. No se generó ninguna copia.'
+    print(message)
+    if summary_path := os.environ.get('GITHUB_STEP_SUMMARY'):
+        with Path(summary_path).open('a', encoding='utf-8') as summary:
+            summary.write(message + '\n')
+
+
 def main(args: list[str]) -> None:
+    if args == ['check']:
+        check_configuration()
+        return
     mode, filename = args
     path = Path(filename)
     key = os.environ['PIGGO_BACKUP_KEY']
@@ -195,6 +246,9 @@ def main(args: list[str]) -> None:
 if __name__ == '__main__':
     try:
         main(sys.argv[1:])
+    except BackupConfigError as failure:
+        print(f'Falló la configuración: {failure}', file=sys.stderr)
+        sys.exit(1)
     except Exception as failure:
         print(f'Falló el resguardo o la restauración ({type(failure).__name__}).', file=sys.stderr)
         sys.exit(1)
