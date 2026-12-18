@@ -21,6 +21,7 @@ body {
 button, input, select, summary { touch-action: manipulation; }
 button, select, input:not([type=checkbox]) { min-height: var(--piggo-touch-target); }
 input, select { font-size: 16px; }
+input:is([type="date"], [type="month"]):enabled:not([readonly]) { cursor: pointer; }
 
 .workspace .workspace-panel {
   --panel-surface: var(--workspace-panel-surface, var(--g-surface));

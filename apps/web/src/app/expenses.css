@@ -16,7 +16,7 @@ summary:focus-visible{outline:3px solid var(--g-focus);outline-offset:2px}
 
 .category-suggestion{background:var(--g-success);padding:.85rem;border-radius:.6rem}.category-suggestion p{margin:0}.category-suggestion small{display:block;margin-top:.5rem}
 
-.expense-editor{border:1px solid var(--g-border);background:var(--g-soft);border-radius:14px;padding:12px;margin:16px 0}.expense-editor summary{color:var(--g-accent)}.expense-editor form{padding-top:12px}
+.expense-editor{border:1px solid var(--g-border);background:var(--g-soft);border-radius:14px;padding:12px;margin:16px 0}.expense-editor form{padding-top:12px}
 
 
 
@@ -112,7 +112,6 @@ li.expense-item { display: block; background: var(--g-surface); padding: 0; }
 }
 
 .expense-extra-categories { margin-block: 0.75rem; }
-.expense-extra-categories summary { cursor: pointer; font-weight: 600; }
 .expense-category-tags { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block: 0.5rem; }
 .expense-category-tags button { width: auto; min-height: 44px; margin: 0; }
 
@@ -128,3 +127,33 @@ li.expense-item { display: block; background: var(--g-surface); padding: 0; }
 }
 .filtered-total h4 { margin: 0; }
 .filtered-total strong { font-variant-numeric: tabular-nums; }
+
+.expense-disclosure > summary {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  padding: .5rem .25rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--g-ink);
+}
+.expense-disclosure > summary::after { content: none; }
+.expense-disclosure > summary:hover .expense-disclosure-title { text-decoration: underline; }
+.expense-disclosure:not(.expense-editor) { border-block-start: 1px solid var(--g-border); }
+.expense-disclosure[open] > summary { border-block-end: 1px solid var(--g-border); }
+.expense-disclosure-title { flex: 1; min-inline-size: 0; }
+.expense-disclosure-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 1.875rem;
+  block-size: 1.875rem;
+  border-radius: 50%;
+  background: var(--piggo-warning-surface);
+  color: var(--piggo-warning);
+  font-size: 1.125rem;
+  font-weight: 800;
+  line-height: 1;
+}
+.expense-disclosure-icon::before { content: '+'; }
+.expense-disclosure[open] > summary .expense-disclosure-icon::before { content: '−'; }

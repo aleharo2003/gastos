@@ -14,6 +14,11 @@ const passwordResetErrors = {
 @Component({
   selector: 'app-root', imports: [FormsModule, Accounts, InstallPiggo],
   templateUrl: './app.html', styleUrl: './app.css',
+  host: {
+    '(click)': 'openDatePicker($event)',
+    '(beforeinput)': 'restrictWholeNumber($event)',
+    '(paste)': 'restrictWholeNumberPaste($event)',
+  },
 })
 export class App implements OnInit {
   protected readonly theme = inject(Theme);
@@ -54,6 +59,33 @@ export class App implements OnInit {
       }
     }
     void this.auth.initialize();
+  }
+
+  protected openDatePicker(event: MouseEvent): void {
+    const field = event.target;
+    if (event.defaultPrevented || !(field instanceof HTMLInputElement) ||
+      (field.type !== 'date' && field.type !== 'month') ||
+      field.matches(':disabled, [readonly]') || typeof field.showPicker !== 'function') return;
+
+    // Some browsers restrict which native pickers can be opened programmatically.
+    try { field.showPicker(); } catch {}
+  }
+
+  protected restrictWholeNumber(event: InputEvent): void {
+    const text = event.data ?? event.dataTransfer?.getData('text/plain');
+    if (event.inputType?.startsWith('insert') && typeof text === 'string') {
+      this.allowDigitsOnly(event, text);
+    }
+  }
+
+  protected restrictWholeNumberPaste(event: ClipboardEvent): void {
+    if (event.clipboardData) this.allowDigitsOnly(event, event.clipboardData.getData('text/plain'));
+  }
+
+  private allowDigitsOnly(event: Event, text: string): void {
+    if (event.target instanceof HTMLInputElement && event.target.type === 'number' && /\D/.test(text)) {
+      event.preventDefault();
+    }
   }
 
   protected startRecovery(): void {

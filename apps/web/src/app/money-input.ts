@@ -48,6 +48,11 @@ export class MoneyInput implements ControlValueAccessor {
   setDisabledState(disabled: boolean): void { this.element.disabled = disabled; }
 
   beforeInput(event: InputEvent): void {
+    if (event.cancelable && event.inputType?.startsWith('insert') &&
+      typeof event.data === 'string' && /[^\d.,-]/.test(event.data)) {
+      event.preventDefault();
+      return;
+    }
     const { selectionStart: caret, selectionEnd, value } = this.element;
     if (caret === null || caret !== selectionEnd || !event.cancelable || value !== this.rendered) return;
     const backward = event.inputType === 'deleteContentBackward' && value[caret - 1] === '.';
@@ -72,6 +77,12 @@ export class MoneyInput implements ControlValueAccessor {
   private commit(value: string, caret: number, incremental: boolean): void {
     const candidate = canonical(value, incremental);
     const normalized = candidate.replace(/^(-?)\.(?=\d*$)/, (_point, sign: string) => sign + '0.');
+    if (!editableAmount.test(normalized)) {
+      this.element.value = this.rendered;
+      const position = Math.min(caret, this.rendered.length);
+      this.element.setSelectionRange(position, position);
+      return;
+    }
     const previous = this.element.value;
     const formatted = display(normalized);
     let tokens = value.slice(0, caret).replaceAll('.', '').length;

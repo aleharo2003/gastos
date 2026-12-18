@@ -190,12 +190,12 @@
         @if (accountType === 'tarjeta_credito') {
           <div>
             <label for="account-statement">Día de cierre</label>
-            <input id="account-statement" name="statementDay" type="number" min="1" max="31" step="1"
+            <input id="account-statement" name="statementDay" type="number" inputmode="numeric" min="1" max="31" step="1"
               [(ngModel)]="statementDay" required [disabled]="saving()">
           </div>
           <div>
             <label for="card-due-day">Día de vencimiento</label>
-            <input id="card-due-day" name="cardDueDay" type="number" min="1" max="31" step="1"
+            <input id="card-due-day" name="cardDueDay" type="number" inputmode="numeric" min="1" max="31" step="1"
               [(ngModel)]="cardDueDay" required [disabled]="saving()">
           </div>
         }
@@ -206,7 +206,7 @@
           </div>
           <div>
             <label for="investment-rate">Tasa anual (%)</label>
-            <input id="investment-rate" name="annualRate" inputmode="decimal" [(ngModel)]="annualRate"
+            <input id="investment-rate" name="annualRate" inputmode="decimal" appMoneyInput [(ngModel)]="annualRate"
               maxlength="8" required [disabled]="saving()">
           </div>
         }

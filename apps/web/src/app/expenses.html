@@ -23,7 +23,7 @@
         [attr.aria-invalid]="quickAmountControl.touched && quickAmount.trim() && !validQuickAmount ? 'true' : null"
         [attr.aria-describedby]="quickAmountControl.touched && quickAmount.trim() && !validQuickAmount ? 'quick-amount-error' : null">
       @if (quickAmountControl.touched && quickAmount.trim() && !validQuickAmount) {
-        <small id="quick-amount-error" class="error">Usá un importe mayor que cero, sin separador de miles y con hasta dos decimales.</small>
+        <small id="quick-amount-error" class="error">Usá un importe mayor que cero, con hasta dos decimales.</small>
       }
       @if (!account.id) {
         <label for="quick-expense-account">Cuenta habitual</label>
@@ -49,10 +49,11 @@
       <button type="button" class="secondary" [disabled]="saving()" (click)="closeQuickEntry()">Cerrar carga rápida</button>
     </section>
   }
-  <details class="expense-editor" [hidden]="quickOpen()" [open]="editorOpen" (toggle)="editorOpen = editorPanel.open" #editorPanel>
+  <details class="expense-editor expense-disclosure" [hidden]="quickOpen()" [open]="editorOpen" (toggle)="editorOpen = editorPanel.open" #editorPanel>
     <summary id="expense-entry-title">
       @if (!editing) { <img class="piggo-mascot mascot-registration" src="brand/piggo/mascota-registro.png" alt="" width="160" height="120"> }
-      {{ editing ? 'Editar gasto' : 'Registrar gasto' }}
+      <span class="expense-disclosure-title">{{ editing ? 'Editar gasto' : 'Registrar gasto' }}</span>
+      <span class="expense-disclosure-icon" aria-hidden="true"></span>
     </summary>
   <form #expenseForm="ngForm" (ngSubmit)="save()">
     @if (editing) { <h4>Editar gasto · {{ accountName(editAccount) }}</h4> }
@@ -114,8 +115,11 @@
       @if(suggestionNote()){<small role="status">{{ suggestionNote() }}</small>}
     }
     @if (category) {
-      <details class="expense-extra-categories">
-        <summary>Categorías adicionales @if (additionalCategories.length) { ({{ additionalCategories.length }}) }</summary>
+      <details class="expense-extra-categories expense-disclosure">
+        <summary>
+          <span class="expense-disclosure-title">Categorías adicionales @if (additionalCategories.length) { ({{ additionalCategories.length }}) }</span>
+          <span class="expense-disclosure-icon" aria-hidden="true"></span>
+        </summary>
         <small>El importe se atribuye a la categoría principal.</small>
         <label for="expense-additional-category">Agregar otra categoría</label>
         <select id="expense-additional-category" #additionalCategory (change)="addAdditionalCategory(additionalCategory)"
@@ -151,8 +155,11 @@
     @if (!editing) {
       <label><input type="checkbox" name="unpaid" [(ngModel)]="unpaid" [disabled]="saving()"> Todavía no lo pagué</label>
     }
-    <details class="expense-optional" [open]="!!editing || unpaid">
-      <summary>{{ unpaid ? 'Vencimiento, fecha del gasto y nota' : 'Fechas y nota opcionales' }}</summary>
+    <details class="expense-optional expense-disclosure" [open]="!!editing || unpaid">
+      <summary>
+        <span class="expense-disclosure-title">{{ unpaid ? 'Vencimiento, fecha del gasto y nota' : 'Fechas y nota opcionales' }}</span>
+        <span class="expense-disclosure-icon" aria-hidden="true"></span>
+      </summary>
       <div class="expense-date-currency">
         <div>
           <label for="expense-incurred-date">Fecha del gasto</label>
