@@ -40,7 +40,8 @@ describe('Cuentas', () => {
 
   it('muestra pesos y dólares en Hoy, abre el detalle por cuenta y oculta los importes', async () => {
     const balance = vi.fn().mockResolvedValue({
-      totales: [{ moneda: 'ARS', saldo: '1250.00' }, { moneda: 'USD', saldo: '35.50' }, { moneda: 'EUR', saldo: '0.00' }],
+      totales: [{ moneda: 'ARS', saldo: '1250.00' }, { moneda: 'USD', saldo: '35.50' }, { moneda: 'EUR', saldo: '0.00' }]
+        .map(row => ({ ...row, ingresos: '0.00', gastos: '0.00' })),
       saldos_por_cuenta: [
         { cuenta_id: 'cash', moneda: 'ARS', saldo: '1500.00' },
         { cuenta_id: 'cash', moneda: 'USD', saldo: '35.50' },
