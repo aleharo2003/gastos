@@ -101,6 +101,17 @@ export class Accounts implements OnInit {
   readonly amountsHidden = signal(false);
   readonly statisticsFilters = signal<TrendFilters | null>(null);
   readonly balances = signal<AccountBalances | null>(null);
+  readonly todayBalanceTotals = computed(() => (this.balances()?.totales ?? [])
+    .filter(row => row.moneda === 'ARS' || row.moneda === 'USD' || row.saldo !== '0.00'));
+  readonly todayBalanceAccounts = computed(() => {
+    const active = this.items();
+    const activeIds = new Set(active.map(account => account.id));
+    return [
+      ...active.map(account => ({ account, inactive: false })),
+      ...this.inactiveAccounts().filter(account => !activeIds.has(account.id))
+        .map(account => ({ account, inactive: true })),
+    ];
+  });
   private readonly balancesByAccount = computed(() => {
     const balances = new Map<string, BalanceAmount[]>();
     for (const row of this.balances()?.saldos_por_cuenta ?? []) {
@@ -180,7 +191,7 @@ export class Accounts implements OnInit {
   async undoQuickExpense(): Promise<void> {
     await this.expenses?.undoSave();
     if (this.expenses?.error()) this.tab.set('expenses');
-    else if (this.tab() === 'accounts') void this.refreshDisplayedBalances();
+    else if (this.tab() === 'accounts' || this.tab() === 'today') void this.refreshDisplayedBalances();
   }
   @ViewChild(Incomes) incomes?: Incomes;
   openIncome(): void {
@@ -237,6 +248,7 @@ export class Accounts implements OnInit {
     this.planRevision.update(this.incrementPlan);
     void this.expenses?.load();
     void this.commitments?.refreshPayments();
+    if (this.tab() === 'today') void this.loadBalances();
   }
   readonly draftCount=signal(0);
   readonly planRevision=signal(0);
@@ -294,13 +306,14 @@ export class Accounts implements OnInit {
     try { this.amountsHidden.set(localStorage.getItem('gastos.totals.hidden') === 'true'); } catch {}
     const dayWatch = watchInstallmentDay(() => {
       this.refreshReference();
+      if (this.tab() === 'today') void this.loadBalances();
       return true;
     });
     window.addEventListener('gastos-privacy', this.privacyListener);
     window.addEventListener('gastos-reference', this.rateListener);
     effect(() => {
       const tab = this.tab();
-      if (tab === 'accounts' || tab === 'incomes') void this.loadBalances();
+      if (tab === 'accounts' || tab === 'incomes' || tab === 'today') void this.loadBalances();
     });
     effect(() => {
       if (this.tab() !== 'accounts') this.closeBalance();

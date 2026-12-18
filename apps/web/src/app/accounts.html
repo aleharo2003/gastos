@@ -29,6 +29,64 @@
   </nav>
 </aside>
 <div class="workspace-content">
+@if (tab() === 'today') {
+  <section class="workspace-panel accounts-panel today-balances" aria-labelledby="today-balance-title">
+    <h3 id="today-balance-title">Saldos de hoy</h3>
+    @if (amountsHidden()) {
+      <p>Importes ocultos.</p>
+    } @else if (balancesError()) {
+      <p role="alert">No pudimos cargar los saldos.</p>
+      <button type="button" class="secondary" (click)="loadBalances()">Reintentar</button>
+    } @else if (balances()) {
+      <dl class="today-balance-totals">
+        @for (row of todayBalanceTotals(); track row.moneda) {
+          <div>
+            <dt>{{ row.moneda === 'ARS' ? 'Pesos' : row.moneda === 'USD' ? 'Dólares' : row.moneda }}</dt>
+            <dd>{{ row.moneda }} {{ balanceAmount(row.saldo) }}</dd>
+          </div>
+        }
+      </dl>
+    } @else {
+      <p role="status">Cargando saldos…</p>
+    }
+
+    <details #todayDetails [hidden]="amountsHidden() || !balances()" (toggle)="todayDetails.open && loadInactive()">
+      <summary>Ver saldo por cuenta</summary>
+      @if (todayDetails.open && !amountsHidden() && balances()) {
+        <ul class="today-account-balances">
+          @for (entry of todayBalanceAccounts(); track entry.account.id) {
+            <li>
+              <strong>{{ entry.account.nombre }} @if (entry.inactive) { <small>· Inactiva</small> }</strong>
+              <dl>
+                @for (row of visibleAccountBalances(entry.account); track row.moneda) {
+                  <div><dt>{{ row.moneda }}</dt><dd>{{ balanceAmount(row.saldo) }}</dd></div>
+                } @empty {
+                  <div><dt>Saldo</dt><dd>Sin movimientos</dd></div>
+                }
+              </dl>
+            </li>
+          }
+        </ul>
+        @if (loading() || inactiveLoading()) { <p role="status">Cargando cuentas…</p> }
+        @if (!todayBalanceAccounts().length && !loading() && !inactiveLoading() && !error() && inactiveRetry() === null) {
+          <p>Todavía no tenés cuentas.</p>
+        }
+        @if (error()) {
+          <p role="alert">{{ error() }}</p>
+        }
+        @if (next() !== null || error()) {
+          <button type="button" class="secondary" (click)="load(next() !== null && items().length > 0)" [disabled]="loading()">Cargar cuentas</button>
+        }
+        @if (inactiveRetry() !== null) {
+          <p role="alert">No pudimos cargar las cuentas inactivas.</p>
+          <button type="button" class="secondary" (click)="loadInactive(inactiveRetry() === true)" [disabled]="inactiveLoading()">Reintentar cuentas inactivas</button>
+        } @else if (inactiveOffset() !== null && !inactiveLoading()) {
+          <button type="button" class="secondary" (click)="loadInactive(inactiveOffset() !== 0)">Cargar más cuentas inactivas</button>
+        }
+      }
+    </details>
+  </section>
+}
 @if ((tab() === 'today' || tab() === 'expenses' || tab() === 'usd') && !amountsHidden()) {
   @let quote = displayedQuote();
   <section class="workspace-panel exchange-panel" aria-labelledby="home-dollar-title">
@@ -75,7 +133,7 @@
 <app-due-overview class="workspace-panel debts-panel" [space]="space" [active]="tab() === 'today'" [hidden]="tab() !== 'today'"
   [accounts]="items()" [moreAccounts]="next() !== null" [accountsLoading]="loading()"
   (loadAccounts)="load(true)" (paymentSaved)="duePaymentSaved()" (openDebts)="tab.set('debts')" (reviewEstimates)="reviewEstimatedAmounts()"
-  (refreshRequested)="budget.loadCategoryUsage()">
+  (refreshRequested)="budget.loadCategoryUsage(); loadBalances()">
   <div category-alerts>
     @if (tab() === 'today' && budget.categoryAlerts().length) {
       <section class="budget-alerts" aria-labelledby="today-budget-alerts-title">

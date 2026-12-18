@@ -278,9 +278,8 @@ describe('Pagos desde Hoy', () => {
     expect(panel.querySelector('progress')?.value).toBe(25);
   });
 
-  it('muestra saldos, usa la referencia del espacio y respeta la privacidad', async () => {
+  it('usa la referencia del espacio en el presupuesto y respeta la privacidad', async () => {
     const { fixture, component } = await setup();
-    expect(fixture.nativeElement.textContent).toContain('-35,50');
     expect(component.budgetUsage('diario')?.spent).toBeNull();
     window.dispatchEvent(new CustomEvent('gastos-reference', { detail: { space: 'other', rate: '150' } }));
     expect(component.budgetUsage('diario')?.spent).toBeNull();
@@ -290,7 +289,6 @@ describe('Pagos desde Hoy', () => {
     expect(fixture.nativeElement.textContent).toContain('Límite superado');
     window.dispatchEvent(new CustomEvent('gastos-privacy', { detail: true }));
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).not.toContain('-35,50');
     expect(fixture.nativeElement.textContent).not.toContain('150,00');
     expect(fixture.nativeElement.textContent).not.toContain('Límite superado');
   });

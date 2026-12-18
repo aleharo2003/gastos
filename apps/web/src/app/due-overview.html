@@ -134,14 +134,6 @@
       </section>
     }
     <div class="groups context">
-      <section class="card balances" aria-labelledby="due-balances-title">
-        <h4 id="due-balances-title">Saldo de tus cuentas</h4>
-        <ul>
-          @for (total of data.saldos; track total.moneda) {
-            <li><span>{{ total.moneda }}</span><strong>{{ amount(total.saldo) }}</strong></li>
-          }
-        </ul>
-      </section>
       <section class="card budget-panel" aria-labelledby="due-budget-title">
         <h4 id="due-budget-title">Presupuesto</h4>
         @if (data.presupuesto.limites.diario || data.presupuesto.limites.semanal || data.presupuesto.limites.mensual) {
