@@ -576,7 +576,7 @@ export class Expenses implements OnInit {
     this.clearSuggestion();
     this.saving.set(true);
     let saved = false;
-    let refreshHistory = this.filteredTotals() !== null;
+    let refreshHistory = false;
     try {
       const editing = this.editing;
       const row = original
@@ -624,7 +624,7 @@ export class Expenses implements OnInit {
     if (saved && this.alive && this.reportOpen) void this.loadCategoryReport();
     if(saved && this.alive && this.hasActiveFilters()) {
       this.items.set([]); this.next.set(null); await this.load();
-    } else if (refreshHistory && this.alive) {
+    } else if (this.alive && (refreshHistory || (saved && this.filteredTotals() !== null))) {
       await this.load();
     }
   }
