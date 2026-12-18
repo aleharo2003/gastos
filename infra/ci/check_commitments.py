@@ -113,6 +113,13 @@ def check_commitments(runtime_url,migration_url):
                 ]
                 save_person(session, user, space, ExpensePersonInput(id=people[0].id, nombre='Persona editada'))
                 assert {'id': str(people[0].id), 'nombre': 'Persona editada'} in list_people(session, user, space)['personas']
+                updated = edit_expense(session, user, space, bank, shared.id, ExpenseEdit(
+                    original=shared, nuevo=shared.model_copy(update={'personas': []}),
+                ))
+                assert not updated.get('personas')
+                assert list_people(session, user, space, '2026-11')['totales'] == [
+                    {'persona_id': None, 'moneda': 'ARS', 'total': '23.51'},
+                ]
                 savepoint.rollback()
 
         call(check_expense_kinds)
