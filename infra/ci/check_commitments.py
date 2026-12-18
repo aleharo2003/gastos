@@ -8,6 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from app.accounts import AccountInput,create_account
 from app.incomes import IncomeInput,create_income,account_balance
+from app.expense_people import ExpensePersonInput, list_people, save_person
 from app.expenses import ExpenseInput,ExpenseEdit,ExpenseFilters,create_expense,edit_expense,expense_summary,list_expenses
 from app.commitments import CommitmentInput,PaymentInput,create_commitment,list_commitments,list_installments,pay_installment,list_payments,monthly_installments,due_overview,skip_installment,today_overview
 from app.commitments import InstallmentAmountInput, commitment_payment_trend, correct_installment_amount, installment_detail
@@ -97,6 +98,21 @@ def check_commitments(runtime_url,migration_url):
                 assert expense_summary(session, user, space, bank, date(2026, 11, 17))['totales'] == (
                     overview['presupuesto']['gastos']
                 )
+                people = [
+                    ExpensePersonInput(id=UUID(int=1), nombre='Persona A'),
+                    ExpensePersonInput(id=UUID(int=2), nombre='Persona B'),
+                ]
+                for person in people:
+                    save_person(session, user, space, person)
+                shared = ExpenseInput(id=uuid4(), fecha='2026-11-17', descripcion='Compartido',
+                                      moneda='ARS', importe='11.01', personas=[people[1].id, people[0].id])
+                create_expense(session, user, space, bank, shared)
+                report = list_people(session, user, space, '2026-11')
+                assert [(r['persona_id'], r['total']) for r in report['totales']] == [
+                    (None, '12.50'), (str(people[0].id), '5.51'), (str(people[1].id), '5.50'),
+                ]
+                save_person(session, user, space, ExpensePersonInput(id=people[0].id, nombre='Persona editada'))
+                assert {'id': str(people[0].id), 'nombre': 'Persona editada'} in list_people(session, user, space)['personas']
                 savepoint.rollback()
 
         call(check_expense_kinds)

@@ -522,6 +522,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/expense-people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get People */
+        get: operations["get_people_spaces__space__expense_people_get"];
+        put?: never;
+        /** Post Person */
+        post: operations["post_person_spaces__space__expense_people_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/expense-summary": {
         parameters: {
             query?: never;
@@ -1360,6 +1378,18 @@ export interface components {
             moneda: "ARS" | "USD" | "EUR";
             /** Nota */
             nota?: string | null;
+            /** Personas */
+            personas?: string[];
+        };
+        /** ExpensePersonInput */
+        ExpensePersonInput: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Nombre */
+            nombre: string;
         };
         /** GoalEdit */
         GoalEdit: {
@@ -1581,6 +1611,8 @@ export interface components {
             moneda: "ARS" | "USD" | "EUR";
             /** Nota */
             nota?: string | null;
+            /** Personas */
+            personas?: string[];
         };
         /** PendingExpensePayment */
         PendingExpensePayment: {
@@ -3000,6 +3032,74 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_people_spaces__space__expense_people_get: {
+        parameters: {
+            query?: {
+                mes?: string | null;
+            };
+            header?: never;
+            path: {
+                space: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_person_spaces__space__expense_people_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                space: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpensePersonInput"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
