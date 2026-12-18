@@ -48,13 +48,15 @@ describe('Cuentas', () => {
         { cuenta_id: 'bank', moneda: 'ARS', saldo: '-250.00' },
       ],
     });
-    const { fixture, component } = setup(balance);
+    const { fixture, component, request } = setup(balance);
     component.tab.set('today');
     fixture.detectChanges();
     await fixture.whenStable();
     component.items.set([{ id: 'cash', espacio_id: 'space-1', nombre: 'Efectivo', moneda: 'ARS' }]);
-    component.inactiveAccounts.set([{ id: 'bank', espacio_id: 'space-1', nombre: 'Banco', moneda: 'ARS' }]);
     fixture.detectChanges();
+    request.mockResolvedValueOnce({
+      items: [{ id: 'bank', espacio_id: 'space-1', nombre: 'Banco', moneda: 'ARS' }], next_offset: null,
+    });
     const panel: HTMLElement = fixture.nativeElement.querySelector('.today-balances');
     expect(panel.querySelector('.today-balance-totals')?.textContent).toContain('ARS 1.250,00');
     expect(panel.querySelector('.today-balance-totals')?.textContent).toContain('USD 35,50');
@@ -62,6 +64,8 @@ describe('Cuentas', () => {
 
     const details = panel.querySelector('details')!;
     details.open = true;
+    details.dispatchEvent(new Event('toggle'));
+    await fixture.whenStable();
     fixture.detectChanges();
     const rows = panel.querySelectorAll('.today-account-balances li');
     expect(rows[0].textContent).toContain('Efectivo');
