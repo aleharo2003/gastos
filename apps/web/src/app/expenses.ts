@@ -17,6 +17,9 @@ import { progress } from './planning-math';
 
 type ExpenseDetails = { nota?: string | null; fecha_devengamiento?: string | null; fecha_vencimiento?: string | null };
 type Expense = ExpenseDetails & SavedQuote & { id: string; espacio_id: string; cuenta_id: string; fecha: string; descripcion: string; moneda: string; importe: string; categoria?: string | null; categorias_adicionales?: string[]; coincidencia_aproximada?: boolean; cuenta_nombre?: string; pago_cuota?: boolean };
+type ExpenseKind = '' | 'gasto' | 'deuda';
+const defaultExpenseKind = 'gasto';
+const defaultExpenseFilters = 'tipo=' + defaultExpenseKind;
 type FilterTotal = { moneda: string; total: string };
 type CategoryTotal = FilterTotal & { categoria: string | null };
 type CategoryReport = { desde: string; hasta: string; items: CategoryTotal[] };
@@ -294,7 +297,7 @@ export class Expenses implements OnInit {
     this.filterCurrency = filters.moneda;
     this.filterText = '';
     this.filterPrimaryOnly = true;
-    this.filterKind = '';
+    this.filterKind = defaultExpenseKind;
     await this.applyFilters();
     if (this.alive) document.getElementById('expense-results')?.focus();
   }
@@ -302,10 +305,12 @@ export class Expenses implements OnInit {
   filterApproximate = true;
   filterPrimaryOnly = false;
   filterFrom = ''; filterTo = ''; filterCategory = ''; filterCurrency = ''; filterText = '';
-  filterKind: '' | 'gasto' | 'deuda' = '';
-  readonly appliedFilters = signal('');
+  filterKind: ExpenseKind = defaultExpenseKind;
+  readonly appliedFilters = signal(defaultExpenseFilters);
+  readonly hasActiveFilters = computed(() => this.appliedFilters() !== defaultExpenseFilters);
+  readonly appliedKind = computed(() => new URLSearchParams(this.appliedFilters()).get('tipo'));
   readonly filteredTotalLabel = computed(() => {
-    const kind = new URLSearchParams(this.appliedFilters()).get('tipo');
+    const kind = this.appliedKind();
     if (kind === 'gasto') return 'Total de gastos sin deudas';
     if (kind === 'deuda') return 'Total pagado en deudas';
     return 'Total gastado con estos filtros';
@@ -315,7 +320,7 @@ export class Expenses implements OnInit {
   receiptOutsideList() { return !!this.receiptExpense() && !this.items().some(r=>r.id===this.receiptExpense()); }
   async applyFilters(clear = false) {
     if(this.loading() || this.saving())return;
-    if(clear){this.filterPrimaryOnly=false;this.filterApproximate=true;this.filterFrom='';this.filterTo='';this.filterCategory='';this.filterCurrency='';this.filterText='';this.filterKind='';}
+    if(clear){this.filterPrimaryOnly=false;this.filterApproximate=true;this.filterFrom='';this.filterTo='';this.filterCategory='';this.filterCurrency='';this.filterText='';this.filterKind=defaultExpenseKind;}
     if(this.filterFrom && this.filterTo && this.filterFrom>this.filterTo){this.error.set('La fecha Desde no puede ser posterior a Hasta.');return;}
     const params=new URLSearchParams();
     for(const [key,value] of Object.entries({desde:this.filterFrom,hasta:this.filterTo,categoria:this.filterCategory,moneda:this.filterCurrency,texto:this.filterText.trim(),tipo:this.filterKind})) {
@@ -507,8 +512,8 @@ export class Expenses implements OnInit {
     try {
       const page = await this.auth.accountRequest<{items: Expense[]; next_offset: number|null; totales?: FilterTotal[]}>('GET', `${this.path}?offset=${offset}${this.appliedFilters() ? '&' + this.appliedFilters() : ''}`);
       if (!this.alive || version !== this.historyVersion) return;
-      if (!more && this.appliedFilters()) this.filteredTotals.set(page.totales ?? null);
-      if (!more && !this.appliedFilters()) this.recentPage.set(page.items);
+      if (!more) this.filteredTotals.set(page.totales ?? null);
+      if (!more && !this.hasActiveFilters()) this.recentPage.set(page.items);
       const rows = more ? [...this.items(), ...page.items] : page.items;
       this.items.set([...new Map(rows.map(row => [row.id, row])).values()]);
       this.next.set(page.next_offset);
@@ -604,7 +609,7 @@ export class Expenses implements OnInit {
       this.lastSaved.set(row.id); this.savedAccount=row.cuenta_id;
       if (!editing) this.offerUndo(row);
       this.summaryRevision.update(n=>n+1); this.summaryChanged.emit();
-      if(this.appliedFilters()){this.notice.set('Guardado. La lista respeta los filtros; el gasto puede quedar fuera de los resultados.');}
+      if(this.hasActiveFilters()){this.notice.set('Guardado. La lista respeta los filtros; el gasto puede quedar fuera de los resultados.');}
       if (quick) this.quickSaved.emit();
     } catch (error) {
       if (error instanceof AnomalyCancelled) return;
@@ -617,9 +622,9 @@ export class Expenses implements OnInit {
         : 'No pudimos confirmar el guardado. Reintentá sin cambiar los datos para evitar duplicar esta solicitud.');
     } finally { if (this.alive) this.saving.set(false); }
     if (saved && this.alive && this.reportOpen) void this.loadCategoryReport();
-    if(saved && this.alive && this.appliedFilters()) {
+    if(saved && this.alive && this.hasActiveFilters()) {
       this.items.set([]); this.next.set(null); await this.load();
-    } else if (refreshHistory && this.alive) {
+    } else if (this.alive && (refreshHistory || (saved && this.filteredTotals() !== null))) {
       await this.load();
     }
   }

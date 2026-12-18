@@ -11,11 +11,13 @@ describe('Gastos', () => {
     fixture.componentRef.setInput('space','space');fixture.componentRef.setInput('account',account);fixture.detectChanges();
     return {fixture,request,component:fixture.componentInstance};
   }
-  it('muestra el total según el tipo aplicado y restaura todos al limpiar', async () => {
+  it('muestra el total según el tipo aplicado y vuelve a Solo gastos al limpiar', async () => {
     const { fixture, request, component } = setup();
     await fixture.whenStable();
     const kind: HTMLSelectElement = fixture.nativeElement.querySelector('#filter-kind');
-    expect([...kind.options].map(option => option.value)).toEqual(['', 'gasto', 'deuda']);
+    expect([...kind.options].map(option => option.value)).toEqual(['gasto', 'deuda', '']);
+    expect(kind.value).toBe('gasto');
+    expect(request).toHaveBeenCalledWith('GET', '/api/spaces/space/accounts/account/expenses?offset=0&tipo=gasto');
     const cases = [
       ['gasto', '1200.50', '1.200,50', 'Total de gastos sin deudas'],
       ['deuda', '2150.00', '2.150,00', 'Total pagado en deudas'],
@@ -33,7 +35,7 @@ describe('Gastos', () => {
     }
     await component.applyFilters(true);
     fixture.detectChanges();
-    expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/space/accounts/account/expenses?offset=0');
+    expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/space/accounts/account/expenses?offset=0&tipo=gasto');
     expect(fixture.nativeElement.querySelector('.filtered-total')).toBeNull();
   });
   it('normaliza sin float ni redondeo',()=>{
@@ -353,7 +355,7 @@ describe('Gastos', () => {
     component.filterText = 'otro filtro';
     await component.viewCategoryExpenses(component.reportGroups()[0].rows[1]);
     expect(request).toHaveBeenLastCalledWith(
-      'GET', '/api/spaces/space/accounts/account/expenses?offset=0&desde=2026-11-01&hasta=2026-11-30&categoria=sin_categoria&moneda=ARS',
+      'GET', '/api/spaces/space/accounts/account/expenses?offset=0&desde=2026-11-01&hasta=2026-11-30&categoria=sin_categoria&moneda=ARS&tipo=gasto',
     );
   });
   it('renueva el reporte actual al cambiar de mes y conserva un mes histórico', async () => {

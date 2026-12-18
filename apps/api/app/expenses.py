@@ -13,6 +13,7 @@ from app.budget_alerts import record_budget_alerts
 from app.payment_quote import PaymentQuote, matches_payment_quote, public_payment_quote, resolve_payment_quote
 from app.accounts import execute, require_member, NO_STORE
 from app.expense_search import ExpenseSearch
+from app.expense_classification import DEBT_PAYMENT
 from app.category_suggestions import suggest_category
 from app.movement_categories import ExpenseFilter, ExpenseKey, category_rows, lock_catalog, require_active_category
 from app.similar_expenses import similarity
@@ -276,17 +277,15 @@ def list_expenses(session, user, space, account, offset=0, filters=None):
         params['categoria'] = filters.categoria
     if filters.moneda:
         conditions.append('moneda=:moneda'); params['moneda'] = filters.moneda
-    debt_payment = '''EXISTS (SELECT 1 FROM public.pagos_cuota p WHERE p.id=public.gastos.id
-                       AND p.espacio_id=public.gastos.espacio_id)'''
     if filters.tipo:
-        conditions.append(debt_payment if filters.tipo == 'deuda' else 'NOT ' + debt_payment)
+        conditions.append(DEBT_PAYMENT if filters.tipo == 'deuda' else 'NOT ' + DEBT_PAYMENT)
     include_totals = offset == 0 and any(
         (filters.desde, filters.hasta, filters.categoria, filters.moneda, filters.texto, filters.tipo)
     )
     where = ' FROM public.gastos WHERE ' + ' AND '.join(conditions)
     statement = f'''SELECT *,
         (SELECT nombre FROM public.cuentas WHERE id=public.gastos.cuenta_id AND espacio_id=public.gastos.espacio_id) AS cuenta_nombre,
-        {debt_payment} AS pago_cuota
+        {DEBT_PAYMENT} AS pago_cuota
         ''' + where + ' ORDER BY fecha DESC, id DESC'
     if not filters.texto:
         rows = session.execute(text(statement + ' LIMIT 101 OFFSET :offset'), params).mappings().all()
@@ -537,7 +536,7 @@ def expense_summary(session, user, space, account=None, day=None):
     week = day - timedelta(days=day.weekday())
     week_end = week + timedelta(days=7)
     account_filter = ' AND cuenta_id=:a' if account is not None else ''
-    rows = session.execute(text("""SELECT moneda,
+    rows = session.execute(text(f"""SELECT moneda,
         COALESCE(SUM(importe) FILTER (WHERE fecha=:d),0) AS dia,
         COALESCE(SUM(importe) FILTER (WHERE fecha>=:f AND fecha<:u),0) AS mes,
         COALESCE(SUM(importe) FILTER (WHERE fecha>=:w AND fecha<:we),0) AS semana,
@@ -548,7 +547,7 @@ def expense_summary(session, user, space, account=None, day=None):
         COALESCE(SUM(importe) FILTER (WHERE tasa_pago IS NOT NULL AND fecha>=:w AND fecha<:we),0) AS semana_usd_fijado,
         COALESCE(SUM(round(importe*tasa_pago,2)) FILTER (WHERE tasa_pago IS NOT NULL AND fecha>=:w AND fecha<:we),0) AS semana_ars_fijado
         FROM public.gastos
-        WHERE espacio_id=:s AND anulado_en IS NULL AND NOT ajuste_saldo AND fecha>=LEAST(:f,:w) AND fecha<GREATEST(:u,:we)""" + account_filter + ' GROUP BY moneda'),
+        WHERE espacio_id=:s AND anulado_en IS NULL AND NOT ajuste_saldo AND NOT {DEBT_PAYMENT} AND fecha>=LEAST(:f,:w) AND fecha<GREATEST(:u,:we)""" + account_filter + ' GROUP BY moneda'),
         {'s':space,'a':account,'d':day,'f':first,'u':until,'w':week,'we':week_end}).mappings().all()
     return {'fecha':day.isoformat(), 'mes':day.strftime('%Y-%m'),'semana_desde':week.isoformat(),'semana_hasta':(week_end-timedelta(days=1)).isoformat(),
             'totales':[{'moneda':r['moneda'],'dia':format(r['dia'],'.2f'),'mes':format(r['mes'],'.2f'),'semana':format(r['semana'],'.2f')} | {
@@ -575,10 +574,10 @@ def expense_category_summary(session, user, space, account=None, day=None):
     start = day.replace(day=1)
     end = date(day.year + 1, 1, 1) if day.month == 12 else date(day.year, day.month + 1, 1)
     account_filter = ' AND cuenta_id=:account' if account is not None else ''
-    rows = session.execute(text("""
+    rows = session.execute(text(f"""
         SELECT moneda, categoria, SUM(importe) AS total
         FROM public.gastos
-        WHERE espacio_id=:space AND anulado_en IS NULL AND NOT ajuste_saldo AND fecha>=:start AND fecha<:end
+        WHERE espacio_id=:space AND anulado_en IS NULL AND NOT ajuste_saldo AND NOT {DEBT_PAYMENT} AND fecha>=:start AND fecha<:end
     """ + account_filter + """
         GROUP BY moneda, categoria
         ORDER BY moneda, total DESC, categoria NULLS LAST
@@ -609,10 +608,10 @@ def expense_trend(session, user, space, account=None, day=None):
     day = day or datetime.now(ZoneInfo('America/Argentina/Buenos_Aires')).date()
     latest = day.year * 12 + day.month - 1
     months = [date(number // 12, number % 12 + 1, 1) for number in range(latest - 11, latest + 2)]
-    rows = session.execute(text("""
+    rows = session.execute(text(f"""
         SELECT to_char(fecha, 'YYYY-MM') AS mes, moneda, categoria, SUM(importe) AS total
         FROM public.gastos
-        WHERE espacio_id=:space AND anulado_en IS NULL AND NOT ajuste_saldo AND fecha>=:start AND fecha<:end
+        WHERE espacio_id=:space AND anulado_en IS NULL AND NOT ajuste_saldo AND NOT {DEBT_PAYMENT} AND fecha>=:start AND fecha<:end
           AND (CAST(:account AS uuid) IS NULL OR cuenta_id=:account)
         GROUP BY 1, moneda, categoria ORDER BY 1, moneda, categoria
     """), {'space': space, 'start': months[0], 'end': months[-1], 'account': account}).mappings().all()

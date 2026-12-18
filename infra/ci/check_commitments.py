@@ -8,7 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from app.accounts import AccountInput,create_account
 from app.incomes import IncomeInput,create_income,account_balance
-from app.expenses import ExpenseInput,ExpenseEdit,ExpenseFilters,create_expense,edit_expense,list_expenses
+from app.expenses import ExpenseInput,ExpenseEdit,ExpenseFilters,create_expense,edit_expense,expense_summary,list_expenses
 from app.commitments import CommitmentInput,PaymentInput,create_commitment,list_commitments,list_installments,pay_installment,list_payments,monthly_installments,due_overview,skip_installment,today_overview
 from app.commitments import InstallmentAmountInput, commitment_payment_trend, correct_installment_amount, installment_detail
 from app.db.connection import create_runtime_engine,create_migration_engine
@@ -75,6 +75,9 @@ def check_commitments(runtime_url,migration_url):
                 expense = ExpenseInput(id=uuid4(), fecha='2026-11-17', descripcion='Compra diaria',
                                        moneda='ARS', importe='12.50')
                 create_expense(session, user, space, bank, expense)
+                adjustment = ExpenseInput(id=uuid4(), fecha='2026-11-17', descripcion='Ajuste de saldo',
+                                          moneda='ARS', importe='900.00')
+                create_expense(session, user, space, bank, adjustment, adjustment=True)
                 for account in (bank, None):
                     for kind, identifier, total in (
                         ('gasto', expense.id, '12.50'),
@@ -87,6 +90,13 @@ def check_commitments(runtime_url,migration_url):
                 result = list_expenses(session, user, space, bank,
                                        filters=ExpenseFilters(tipo='gasto', texto='Compra', aproximada=False))
                 assert result['totales'] == [{'moneda': 'ARS', 'total': '12.50'}]
+                overview = today_overview(session, user, space, date(2026, 11, 17))
+                assert overview['presupuesto']['gastos'] == [
+                    {'moneda': 'ARS', 'dia': '12.50', 'semana': '12.50', 'mes': '12.50'},
+                ]
+                assert expense_summary(session, user, space, bank, date(2026, 11, 17))['totales'] == (
+                    overview['presupuesto']['gastos']
+                )
                 savepoint.rollback()
 
         call(check_expense_kinds)
@@ -132,7 +142,7 @@ def check_commitments(runtime_url,migration_url):
             'saldos_negativos': '200.00',
         }
         assert overview['presupuesto']=={'limites':{'diario':None,'semanal':None},
-            'gastos':[{'moneda':'ARS','dia':'30.00','semana':'30.00','mes':'30.00'}]}
+            'gastos':[]}
         tomorrow=call(lambda s,u,w:due_overview(s,u,w,date(2024,2,1)))
         assert tomorrow['grupos']['vencidas']['items'][0]['id']==q1
         denied(lambda:pay(q1,payment(id=original.id,importe='31')),409)

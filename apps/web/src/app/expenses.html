@@ -228,14 +228,14 @@
       }
     </details>
   }
-  <details class="filters" [open]="!!appliedFilters()">
-    <summary>Filtrar gastos {{ appliedFilters() ? '· Filtros aplicados' : '' }}</summary>
+  <details class="filters" [open]="hasActiveFilters()">
+    <summary>Filtrar gastos {{ hasActiveFilters() ? '· Filtros aplicados' : '' }}</summary>
     <form #filtersForm="ngForm" (ngSubmit)="applyFilters()">
       <label for="filter-kind">Tipo de movimiento</label>
       <select id="filter-kind" name="filterKind" [(ngModel)]="filterKind" [disabled]="loading() || saving()">
-        <option value="">Gastos y pagos de deudas</option>
         <option value="gasto">Solo gastos</option>
         <option value="deuda">Solo pagos de deudas</option>
+        <option value="">Gastos y pagos de deudas</option>
       </select>
       <label for="filter-text">Buscar en la descripción</label>
       <input id="filter-text" name="filterText" type="search" [(ngModel)]="filterText" maxlength="160" placeholder="Por ejemplo, cerveza" [disabled]="loading() || saving()">
@@ -275,9 +275,9 @@
       }
     </section>
   }
-  <p id="expense-results" tabindex="-1">Buscando en todos los gastos de {{ account.nombre }}. {{ items().length }} resultados cargados{{ next() !== null ? '; hay más disponibles.' : '.' }}</p>
+  <p id="expense-results" tabindex="-1">{{ appliedKind() === 'deuda' ? 'Pagos de deudas' : appliedKind() === 'gasto' ? 'Gastos sin deudas' : 'Gastos y pagos de deudas' }} · {{ account.nombre }}. {{ items().length }} resultados cargados{{ next() !== null ? '; hay más disponibles.' : '.' }}</p>
   @if (loading()) { <p role="status">Cargando gastos…</p> }
-  @if (!items().length && !loading() && !error()) { <p>{{ appliedFilters() ? 'No hay gastos que coincidan. Probá ampliar las fechas o limpiar los filtros.' : 'Todavía no registraste gastos en esta cuenta.' }}</p> }
+  @if (!items().length && !loading() && !error()) { <p>{{ hasActiveFilters() ? 'No hay resultados que coincidan. Probá ampliar las fechas o limpiar los filtros.' : 'Todavía no registraste gastos en esta cuenta.' }}</p> }
   <ul class="expense-list record-grid">
     @for (item of items(); track item.id) {
       <li class="expense-item">

@@ -47,7 +47,7 @@ describe('Filtros y categorías',()=>{
     const url=new URL(request.mock.calls.at(-1)![1],'https://local.test');
     expect(url.searchParams.get('texto')).toBe('10% & cerveza');expect(url.searchParams.get('offset')).toBe('100');
     expect(url.searchParams.get('categoria')).toBe('alimentos');
-    await c.applyFilters(true);expect(request.mock.calls.at(-1)![1]).toMatch(/\?offset=0$/);
+    await c.applyFilters(true);expect(request.mock.calls.at(-1)![1]).toMatch(/\?offset=0&tipo=gasto$/);
   });
   it('conserva modo aplicado al paginar y permite buscar solo el texto',async()=>{
     const {request,c}=await setup();c.filterText='serbesa';await c.applyFilters();
@@ -56,7 +56,7 @@ describe('Filtros y categorías',()=>{
     expect(new URL(request.mock.calls.at(-1)![1],'https://local.test').searchParams.get('aproximada')).toBe('true');
     await c.applyFilters();
     expect(new URL(request.mock.calls.at(-1)![1],'https://local.test').searchParams.get('aproximada')).toBe('false');
-    await c.applyFilters(true);expect(c.filterApproximate).toBe(true);expect(request.mock.calls.at(-1)![1]).toMatch(/\?offset=0$/);
+    await c.applyFilters(true);expect(c.filterApproximate).toBe(true);expect(request.mock.calls.at(-1)![1]).toMatch(/\?offset=0&tipo=gasto$/);
   });
   it('abrir y cerrar similares conserva filtros y formulario',async()=>{
     const {request,c}=await setup();c.filterText='cerveza';await c.applyFilters();c.description='Borrador sin guardar';c.amount='15';
