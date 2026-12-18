@@ -21,6 +21,40 @@ describe('Login web', () => {
     fixture.detectChanges();
     return { fixture, auth };
   }
+  it('abre el selector nativo al hacer clic en fechas editables', () => {
+    const { fixture } = setup();
+    for (const [type, readonly, expected] of [
+      ['date', false, 1], ['month', false, 1], ['date', true, 0], ['text', false, 0],
+    ] as const) {
+      const field = document.createElement('input');
+      field.type = type;
+      field.readOnly = readonly;
+      const picker = vi.fn();
+      Object.defineProperty(field, 'showPicker', { value: picker });
+      fixture.nativeElement.appendChild(field);
+      field.click();
+      expect(picker).toHaveBeenCalledTimes(expected);
+      field.remove();
+    }
+  });
+
+  it('bloquea letras, signos y notación científica en campos de números enteros', () => {
+    const { fixture } = setup();
+    const field = document.createElement('input');
+    field.type = 'number';
+    fixture.nativeElement.appendChild(field);
+    for (const [data, expected] of [['e', true], ['-', true], ['.', true], ['9', false]] as const) {
+      const event = new InputEvent('beforeinput', { data, inputType: 'insertText', cancelable: true, bubbles: true });
+      field.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(expected);
+    }
+    const paste = new Event('paste', { cancelable: true, bubbles: true });
+    Object.defineProperty(paste, 'clipboardData', { value: { getData: () => 'Luz' } });
+    field.dispatchEvent(paste);
+    expect(paste.defaultPrevented).toBe(true);
+    field.remove();
+  });
+
   it('deshabilita el ingreso sin credenciales', async () => {
     const { fixture } = setup(); await fixture.whenStable(); fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('button').disabled).toBe(true);

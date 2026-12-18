@@ -8,8 +8,8 @@
     <input id="adjustment-period" name="periodo" type="month" [(ngModel)]="periodo"
            min="0001-01" max="9999-12" placeholder="AAAA-MM" required>
     <label for="adjustment-rate">Variación (%)</label>
-    <input id="adjustment-rate" name="variacion" inputmode="decimal" [(ngModel)]="variacion"
-           placeholder="Por ejemplo, 2,3" maxlength="12" required>
+    <input id="adjustment-rate" name="variacion" inputmode="decimal" appMoneyInput [(ngModel)]="variacion"
+           placeholder="Por ejemplo, 2,3" maxlength="13" required>
     <button type="submit" [disabled]="loading()">Guardar variación</button>
   </fieldset>
 </form>

@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, ElementRef, EventEmitter, inject, Input, OnChanges, Output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { MoneyInput } from './money-input';
 import { AuthSession } from './auth-session';
 
 type IndexValue = { indice: string; periodo: string; variacion: string };
@@ -9,7 +10,7 @@ type IndexPage = { items: IndexValue[]; next_offset: number | null };
 
 @Component({
   selector: 'app-adjustment-indices',
-  imports: [FormsModule],
+  imports: [FormsModule, MoneyInput],
   templateUrl: './adjustment-indices.html',
   styleUrl: './commitments.css',
 })
