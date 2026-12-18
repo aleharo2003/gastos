@@ -9,13 +9,17 @@
         <span class="brand-tagline">Tu futuro, gasto a gasto</span>
       </div>
     </div>
-    <label class="theme-picker">Tema
-      <select aria-label="Tema" [ngModel]="theme.mode()" (ngModelChange)="theme.set($event)">
-        @for (option of theme.options; track option.id) {
-          <option [value]="option.id">{{ option.label }}</option>
-        }
-      </select>
-    </label>
+    <details class="preferences" #preferences (keydown.escape)="preferences.open = false; settingsTrigger.focus()">
+      <summary #settingsTrigger>Configuración</summary>
+      <div class="preferences-panel">
+        <label for="theme-choice">Tema</label>
+        <select id="theme-choice" [ngModel]="theme.mode()" (ngModelChange)="theme.set($event)">
+          @for (option of theme.options; track option.id) {
+            <option [value]="option.id">{{ option.label }}</option>
+          }
+        </select>
+      </div>
+    </details>
   </header>
   <app-install-piggo />
   <section class="card" [class.workspace]="!recoveryMode && !registrationMode && auth.verified() && !!auth.personalSpace()" aria-labelledby="page-title">

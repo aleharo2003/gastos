@@ -1,4 +1,4 @@
-<div class="section-navigation" (keydown.escape)="closeSectionMenu(sectionMenuButton)">
+<aside class="section-navigation" (keydown.escape)="closeSectionMenu(sectionMenuButton)">
   <button #sectionMenuButton type="button" class="section-menu-button"
     aria-label="Menú de secciones" aria-controls="workspace-sections" [attr.aria-expanded]="sectionMenuOpen()"
     (click)="sectionMenuOpen.update(toggleMenu)">
@@ -6,22 +6,32 @@
     <span>{{ sectionMenuOpen() ? 'Cerrar menú' : 'Menú' }}</span>
   </button>
   <nav id="workspace-sections" class="sections" [class.is-open]="sectionMenuOpen()" aria-label="Secciones del espacio">
-    <button type="button" (click)="tab.set('today'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'today' ? 'page' : null">Hoy</button>
-    <button type="button" (click)="tab.set('expenses'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'expenses' ? 'page' : null">Gastos</button>
-    <button type="button" (click)="openIncome(); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'incomes' ? 'page' : null">Ingresos</button>
-    <button type="button" (click)="openAccountHistory(); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'movements' ? 'page' : null">Movimientos</button>
-    <button type="button" (click)="tab.set('accounts'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'accounts' ? 'page' : null">Cuentas</button>
-    <button type="button" (click)="tab.set('statistics'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'statistics' ? 'page' : null">Estadísticas</button>
-    <button type="button" (click)="tab.set('plan'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'plan' ? 'page' : null">Presupuesto</button>
-    <button type="button" (click)="tab.set('savings'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'savings' ? 'page' : null">Ahorros</button>
-    <button type="button" (click)="tab.set('debts'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'debts' ? 'page' : null">Deudas</button>
-    <button type="button" (click)="tab.set('reminders'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'reminders' ? 'page' : null">Avisos</button>
-    <button type="button" (click)="tab.set('usd'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'usd' ? 'page' : null">Cambio</button>
+    <div class="section-group" data-tone="daily" role="group" aria-label="Día a día">
+      <p aria-hidden="true">Día a día</p>
+      <button type="button" (click)="tab.set('today'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'today' ? 'page' : null">Hoy</button>
+      <button type="button" (click)="tab.set('expenses'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'expenses' ? 'page' : null">Gastos</button>
+      <button type="button" (click)="openIncome(); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'incomes' ? 'page' : null">Ingresos</button>
+      <button type="button" (click)="openAccountHistory(); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'movements' ? 'page' : null">Movimientos</button>
+    </div>
+    <div class="section-group" data-tone="organize" role="group" aria-label="Organización">
+      <p aria-hidden="true">Organización</p>
+      <button type="button" (click)="tab.set('accounts'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'accounts' ? 'page' : null">Cuentas</button>
+      <button type="button" (click)="tab.set('plan'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'plan' ? 'page' : null">Presupuesto</button>
+      <button type="button" (click)="tab.set('savings'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'savings' ? 'page' : null">Ahorros</button>
+      <button type="button" (click)="tab.set('debts'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'debts' ? 'page' : null">Deudas</button>
+    </div>
+    <div class="section-group" data-tone="follow" role="group" aria-label="Seguimiento">
+      <p aria-hidden="true">Seguimiento</p>
+      <button type="button" (click)="tab.set('statistics'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'statistics' ? 'page' : null">Estadísticas</button>
+      <button type="button" (click)="tab.set('reminders'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'reminders' ? 'page' : null">Avisos</button>
+      <button type="button" (click)="tab.set('usd'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'usd' ? 'page' : null">Cambio</button>
+    </div>
   </nav>
-</div>
+</aside>
+<div class="workspace-content">
 @if ((tab() === 'today' || tab() === 'expenses' || tab() === 'usd') && !amountsHidden()) {
   @let quote = displayedQuote();
-  <section class="workspace-panel" aria-labelledby="home-dollar-title">
+  <section class="workspace-panel exchange-panel" aria-labelledby="home-dollar-title">
     <h3 id="home-dollar-title">Cotización USD</h3>
     @if (quote.formatted) {
       <strong>1 USD = ARS {{ quote.formatted }}</strong>
@@ -56,13 +66,13 @@
       <p>Importes ocultos. Podés mostrarlos desde Gastos.</p>
     </section>
   } @else {
-    <app-usd-sales class="workspace-panel" [space]="space" [accounts]="items()"
+    <app-usd-sales class="workspace-panel exchange-panel" [space]="space" [accounts]="items()"
       [moreAccounts]="next() !== null" [accountsLoading]="loading()" (loadAccounts)="load(true)"
       (changed)="exchangeHistoryChanged()" />
   }
 }
 @if(draftCount()>0){<p role="status">Tenés {{ draftCount() }} montos estimados por confirmar. <button type="button" class="secondary" (click)="reviewEstimatedAmounts()">Revisar estimados</button></p>}
-<app-due-overview [space]="space" [active]="tab() === 'today'" [hidden]="tab() !== 'today'"
+<app-due-overview class="workspace-panel debts-panel" [space]="space" [active]="tab() === 'today'" [hidden]="tab() !== 'today'"
   [accounts]="items()" [moreAccounts]="next() !== null" [accountsLoading]="loading()"
   (loadAccounts)="load(true)" (paymentSaved)="duePaymentSaved()" (openDebts)="tab.set('debts')" (reviewEstimates)="reviewEstimatedAmounts()"
   (refreshRequested)="budget.loadCategoryUsage()">
@@ -387,7 +397,7 @@
 
 <div class="savings-panels" [hidden]="tab() !== 'savings'">
   @if (tab() === 'savings') {
-    <app-savings-summary class="workspace-panel" [space]="space" [revision]="planRevision()" (registerIncome)="openIncome()" />
+    <app-savings-summary class="workspace-panel savings-panel" [space]="space" [revision]="planRevision()" (registerIncome)="openIncome()" />
   }
   <app-savings-goals class="workspace-panel savings-panel" [space]="space" [accounts]="items()"
     [moreAccounts]="next() !== null" [accountsLoading]="loading()" [revision]="planRevision()"
@@ -425,7 +435,8 @@
   (openCategory)="openCategoryHistory($event)" />
 
 @if (tab() === 'movements') {
-  <app-movements [space]="space" [accounts]="items()" [initialAccount]="movementAccount()" [initialReport]="movementReport()" [amountsHidden]="amountsHidden()"
+  <app-movements class="workspace-panel activity-panel" [space]="space" [accounts]="items()" [initialAccount]="movementAccount()" [initialReport]="movementReport()" [amountsHidden]="amountsHidden()"
     [moreAccounts]="next() !== null" [accountsLoading]="loading()" (loadAccounts)="load(true)"
     (changed)="exchangeHistoryChanged()" />
 }
+</div>
