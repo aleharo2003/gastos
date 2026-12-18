@@ -8,12 +8,13 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import text
 
 from app.accounts import execute, require_member
+from app.expense_classification import DEBT_PAYMENT
 from app.usd_reference import effective_rate, local_today
 
 router = APIRouter()
 CENT = Decimal('0.01')
 
-TOTALS = text("""
+TOTALS = text(f"""
     SELECT moneda, SUM(importe) AS total,
            COALESCE(SUM(importe) FILTER (WHERE id<>:id),0) AS anterior,
            COALESCE(SUM(importe) FILTER (WHERE tasa_pago IS NOT NULL),0) AS usd_fijado,
@@ -21,7 +22,7 @@ TOTALS = text("""
            COALESCE(SUM(importe) FILTER (WHERE tasa_pago IS NOT NULL AND id<>:id),0) AS usd_fijado_anterior,
            COALESCE(SUM(round(importe*tasa_pago,2)) FILTER (WHERE id<>:id),0) AS ars_fijado_anterior
     FROM public.gastos
-    WHERE espacio_id=:space AND anulado_en IS NULL AND NOT ajuste_saldo AND fecha>=:start AND fecha<:end
+    WHERE espacio_id=:space AND anulado_en IS NULL AND NOT ajuste_saldo AND NOT {DEBT_PAYMENT} AND fecha>=:start AND fecha<:end
       AND (:category='' OR categoria=:category)
     GROUP BY moneda
 """)
