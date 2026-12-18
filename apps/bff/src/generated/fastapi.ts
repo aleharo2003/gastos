@@ -2167,6 +2167,7 @@ export interface operations {
                 texto?: string;
                 aproximada?: boolean;
                 solo_principal?: boolean;
+                tipo?: ("gasto" | "deuda") | null;
             };
             header?: never;
             path: {
@@ -3097,6 +3098,7 @@ export interface operations {
                 texto?: string;
                 aproximada?: boolean;
                 solo_principal?: boolean;
+                tipo?: ("gasto" | "deuda") | null;
             };
             header?: never;
             path: {

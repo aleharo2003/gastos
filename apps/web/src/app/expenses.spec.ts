@@ -11,6 +11,31 @@ describe('Gastos', () => {
     fixture.componentRef.setInput('space','space');fixture.componentRef.setInput('account',account);fixture.detectChanges();
     return {fixture,request,component:fixture.componentInstance};
   }
+  it('muestra el total según el tipo aplicado y restaura todos al limpiar', async () => {
+    const { fixture, request, component } = setup();
+    await fixture.whenStable();
+    const kind: HTMLSelectElement = fixture.nativeElement.querySelector('#filter-kind');
+    expect([...kind.options].map(option => option.value)).toEqual(['', 'gasto', 'deuda']);
+    const cases = [
+      ['gasto', '1200.50', '1.200,50', 'Total de gastos sin deudas'],
+      ['deuda', '2150.00', '2.150,00', 'Total pagado en deudas'],
+    ] as const;
+    for (const [value, total, formatted, title] of cases) {
+      request.mockResolvedValueOnce({ items: [], next_offset: null, totales: [{ moneda: 'ARS', total }] });
+      kind.value = value;
+      kind.dispatchEvent(new Event('change'));
+      await component.applyFilters();
+      fixture.detectChanges();
+      expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/space/accounts/account/expenses?offset=0&tipo=' + value);
+      const summary = fixture.nativeElement.querySelector('.filtered-total');
+      expect(summary.textContent).toContain(title);
+      expect(summary.textContent).toContain('ARS ' + formatted);
+    }
+    await component.applyFilters(true);
+    fixture.detectChanges();
+    expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/space/accounts/account/expenses?offset=0');
+    expect(fixture.nativeElement.querySelector('.filtered-total')).toBeNull();
+  });
   it('normaliza sin float ni redondeo',()=>{
     expect(normalizeAmount('0,10')).toBe('0.10');expect(normalizeAmount('999999999999.99')).toBe('999999999999.99');
     expect(showAmount('1234.50')).toBe('1.234,50');

@@ -294,6 +294,7 @@ export class Expenses implements OnInit {
     this.filterCurrency = filters.moneda;
     this.filterText = '';
     this.filterPrimaryOnly = true;
+    this.filterKind = '';
     await this.applyFilters();
     if (this.alive) document.getElementById('expense-results')?.focus();
   }
@@ -301,16 +302,23 @@ export class Expenses implements OnInit {
   filterApproximate = true;
   filterPrimaryOnly = false;
   filterFrom = ''; filterTo = ''; filterCategory = ''; filterCurrency = ''; filterText = '';
+  filterKind: '' | 'gasto' | 'deuda' = '';
   readonly appliedFilters = signal('');
+  readonly filteredTotalLabel = computed(() => {
+    const kind = new URLSearchParams(this.appliedFilters()).get('tipo');
+    if (kind === 'gasto') return 'Total de gastos sin deudas';
+    if (kind === 'deuda') return 'Total pagado en deudas';
+    return 'Total gastado con estos filtros';
+  });
   readonly filteredTotals = signal<FilterTotal[] | null>(null);
   categoryName(id?:string|null) { return this.catalog.label(this.space, 'gasto', id); }
   receiptOutsideList() { return !!this.receiptExpense() && !this.items().some(r=>r.id===this.receiptExpense()); }
   async applyFilters(clear = false) {
     if(this.loading() || this.saving())return;
-    if(clear){this.filterPrimaryOnly=false;this.filterApproximate=true;this.filterFrom='';this.filterTo='';this.filterCategory='';this.filterCurrency='';this.filterText='';}
+    if(clear){this.filterPrimaryOnly=false;this.filterApproximate=true;this.filterFrom='';this.filterTo='';this.filterCategory='';this.filterCurrency='';this.filterText='';this.filterKind='';}
     if(this.filterFrom && this.filterTo && this.filterFrom>this.filterTo){this.error.set('La fecha Desde no puede ser posterior a Hasta.');return;}
     const params=new URLSearchParams();
-    for(const [key,value] of Object.entries({desde:this.filterFrom,hasta:this.filterTo,categoria:this.filterCategory,moneda:this.filterCurrency,texto:this.filterText.trim()})) {
+    for(const [key,value] of Object.entries({desde:this.filterFrom,hasta:this.filterTo,categoria:this.filterCategory,moneda:this.filterCurrency,texto:this.filterText.trim(),tipo:this.filterKind})) {
       if(value)params.set(key,value);
     }
     if (this.filterCategory && this.filterCategory !== 'sin_categoria' && this.filterPrimaryOnly) params.set('solo_principal', 'true');
