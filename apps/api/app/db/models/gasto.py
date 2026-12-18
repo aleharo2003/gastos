@@ -45,6 +45,7 @@ class Gasto(Base):
     nota: Mapped[str | None] = mapped_column(Text, nullable=True)
     categoria: Mapped[str | None] = mapped_column(Text, nullable=True)
     categorias_adicionales: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'::text[]"))
+    personas: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid), server_default=text("'{}'::uuid[]"))
 
 
 class GastoPendiente(Base):
@@ -71,5 +72,15 @@ class GastoPendiente(Base):
     importe: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     categoria: Mapped[str | None] = mapped_column(Text)
     categorias_adicionales: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'::text[]"))
+    personas: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid), server_default=text("'{}'::uuid[]"))
     nota: Mapped[str | None] = mapped_column(Text)
     gasto_id: Mapped[UUID | None] = mapped_column(Uuid)
+
+
+class PersonaGasto(Base):
+    __tablename__ = 'personas_gastos'
+    __table_args__ = {'schema': 'public'}
+
+    espacio_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey('public.espacios.id', ondelete='CASCADE'), primary_key=True)
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    nombre: Mapped[str] = mapped_column(Text)

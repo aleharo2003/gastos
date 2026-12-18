@@ -10,6 +10,7 @@ import { DueOverview } from './due-overview';
 import { Commitments, type InstallmentReminder } from './commitments';
 import { SavingsGoals, type GoalTransfer } from './savings-goals';
 import { Transfers } from './transfers';
+import { ExpensePeople } from './expense-people';
 import { Incomes } from './incomes';
 import { SavingsSummary } from './savings-summary';
 import { ReminderPreferences } from './reminder-preferences';
@@ -45,7 +46,7 @@ type AccountBalance = { totales: BalanceAmount[] };
 type AccountBalances = AccountBalance & { saldos_por_cuenta: (BalanceAmount & { cuenta_id: string })[] };
 
 @Component({
-  selector: 'app-accounts', imports: [FormsModule, MoneyInput, AccountBalanceAdjustment, CategorySettings, SpaceExport, ExpenseImport, TodayCategoryReport, ExpenseTrend, Movements, Expenses, Planning, Incomes, Transfers, SavingsGoals, SavingsSummary, Commitments, DueOverview, ReminderPreferences, BudgetAlerts, UsdSales, UsdHolding, UsdReferenceEditor],
+  selector: 'app-accounts', imports: [FormsModule, MoneyInput, AccountBalanceAdjustment, CategorySettings, SpaceExport, ExpenseImport, ExpensePeople, TodayCategoryReport, ExpenseTrend, Movements, Expenses, Planning, Incomes, Transfers, SavingsGoals, SavingsSummary, Commitments, DueOverview, ReminderPreferences, BudgetAlerts, UsdSales, UsdHolding, UsdReferenceEditor],
   providers: [UsdReference],
   templateUrl: './accounts.html', styleUrl: './accounts.css',
 })

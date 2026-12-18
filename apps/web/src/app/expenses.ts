@@ -4,6 +4,7 @@ import { CategoryCatalog } from './category-catalog';
 import { ExpenseTrend } from './expense-trend';
 import { FormsModule } from '@angular/forms';
 import { MoneyInput } from './money-input';
+import { ExpensePersonPicker } from './expense-people';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AnomalyCancelled, confirmAnomaly } from './confirm-anomaly';
 import type { SavedQuote } from './payment-quote';
@@ -16,7 +17,7 @@ import { cents } from './money-reference';
 import { progress } from './planning-math';
 
 type ExpenseDetails = { nota?: string | null; fecha_devengamiento?: string | null; fecha_vencimiento?: string | null };
-type Expense = ExpenseDetails & SavedQuote & { id: string; espacio_id: string; cuenta_id: string; fecha: string; descripcion: string; moneda: string; importe: string; categoria?: string | null; categorias_adicionales?: string[]; coincidencia_aproximada?: boolean; cuenta_nombre?: string; pago_cuota?: boolean };
+type Expense = ExpenseDetails & SavedQuote & { id: string; espacio_id: string; cuenta_id: string; fecha: string; descripcion: string; moneda: string; importe: string; categoria?: string | null; categorias_adicionales?: string[]; personas?: string[]; coincidencia_aproximada?: boolean; cuenta_nombre?: string; pago_cuota?: boolean };
 type ExpenseKind = '' | 'gasto' | 'deuda';
 const defaultExpenseKind = 'gasto';
 const defaultExpenseFilters = 'tipo=' + defaultExpenseKind;
@@ -24,7 +25,7 @@ type FilterTotal = { moneda: string; total: string };
 type CategoryTotal = FilterTotal & { categoria: string | null };
 type CategoryReport = { desde: string; hasta: string; items: CategoryTotal[] };
 type CategorySuggestion = {categoria:string|null;coincidencias:number;total:number};
-type Payload = Pick<Expense, 'id' | 'fecha' | 'descripcion' | 'moneda' | 'importe' | 'categoria' | 'categorias_adicionales'> & ExpenseDetails;
+type Payload = Pick<Expense, 'id' | 'fecha' | 'descripcion' | 'moneda' | 'importe' | 'categoria' | 'categorias_adicionales' | 'personas'> & ExpenseDetails;
 type PendingPayload = Omit<Payload, 'fecha'>;
 const expenseDetailFields = ['nota', 'fecha_devengamiento', 'fecha_vencimiento'] as const;
 export function normalizeAmount(value: string): string | null {
@@ -37,7 +38,7 @@ export function showAmount(value: string): string {
   const [whole, fraction] = value.split('.');
   return whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + fraction;
 }
-@Component({ selector: 'app-expenses', imports: [ExpenseTrend, FormsModule, Receipts, SimilarExpenses, ExpenseTotals, MoneyInput], templateUrl: './expenses.html', styleUrl: './expenses.css' })
+@Component({ selector: 'app-expenses', imports: [ExpenseTrend, FormsModule, Receipts, SimilarExpenses, ExpenseTotals, MoneyInput, ExpensePersonPicker], templateUrl: './expenses.html', styleUrl: './expenses.css' })
 export class Expenses implements OnInit {
   @Input({ required: true }) space = '';
   @Input({ required: true }) account: AccountOption = { id: '', nombre: '' };
@@ -47,6 +48,8 @@ export class Expenses implements OnInit {
   @Output() quickClosed = new EventEmitter<void>();
   readonly quickOpen = signal(false);
   quickAmount = '';
+  quickPeople: string[] = [];
+  selectedPeople: string[] = [];
   private quickPreferredId = '';
   private quickRecentCategories: string[] = [];
   private pendingQuick?: { path: string; body: Payload };
@@ -124,9 +127,11 @@ export class Expenses implements OnInit {
     this.error.set('');
     const path = this.accountPath(account);
     const previous = this.pendingQuick;
-    if (previous?.path !== path || previous.body.importe !== amount || previous.body.categoria !== category.id || previous.body.moneda !== this.quickCurrency) {
+    if (previous?.path !== path || previous.body.importe !== amount || previous.body.categoria !== category.id || previous.body.moneda !== this.quickCurrency ||
+      (previous.body.personas ?? []).join(',') !== this.quickPeople.join(',')) {
       this.pendingQuick = { path, body: { id: crypto.randomUUID(), fecha: today(), descripcion: category.label,
-        moneda: this.quickCurrency, importe: amount, categoria: category.id } };
+        moneda: this.quickCurrency, importe: amount, categoria: category.id,
+        ...(this.quickPeople.length ? { personas: this.quickPeople } : {}) } };
     }
     await this.savePaid(path, this.pendingQuick!.body, null, true);
   }
@@ -188,6 +193,7 @@ export class Expenses implements OnInit {
   private pendingExpense?: { path: string; body: PendingPayload };
   private clearDetails(): void {
     this.additionalCategories = [];
+    this.selectedPeople = [];
     this.note = '';
     this.incurredDate = '';
     this.dueDate = '';
@@ -400,6 +406,8 @@ export class Expenses implements OnInit {
     this.editingQuote = item.tasa_pago ? item.moneda : null;
     this.editing = {id:item.id,fecha:item.fecha,descripcion:item.descripcion,moneda:item.moneda,importe:item.importe,categoria:item.categoria ?? null, ...(item.categorias_adicionales?.length ? { categorias_adicionales: item.categorias_adicionales } : {})};
     this.additionalCategories = item.categorias_adicionales ?? [];
+    this.selectedPeople = item.personas ?? [];
+    if (item.personas?.length) this.editing.personas = item.personas;
     this.note = item.nota ?? '';
     this.incurredDate = item.fecha_devengamiento ?? '';
     this.dueDate = item.fecha_vencimiento ?? '';
@@ -535,6 +543,7 @@ export class Expenses implements OnInit {
     }
     const categories = this.additionalCategories.length
       ? { categorias_adicionales: this.additionalCategories } : {};
+    const people = this.selectedPeople.length ? { personas: this.selectedPeople } : {};
     const details = { nota: note, fecha_devengamiento: this.incurredDate || null, fecha_vencimiento: this.dueDate || null };
     if (this.unpaid && !this.editing) {
       if (!this.dueDate) {
@@ -542,13 +551,17 @@ export class Expenses implements OnInit {
         return;
       }
       await this.savePending({ descripcion: description, moneda: this.movementCurrency, importe: amount,
-        categoria: this.category || null, ...categories, ...details });
+        categoria: this.category || null, ...categories, ...people, ...details });
       return;
     }
     if (!this.date) return;
-    const values: Omit<Payload, 'id'> = {fecha: this.date, descripcion: description, moneda: this.movementCurrency, importe: amount, categoria: this.category || null, ...categories};
+    const values: Omit<Payload, 'id'> = {fecha: this.date, descripcion: description, moneda: this.movementCurrency, importe: amount, categoria: this.category || null, ...categories, ...people};
     const original = this.editing ? { ...this.editing } : null;
     if (original) {
+      if (original.personas?.length || this.selectedPeople.length) {
+        original.personas ??= [];
+        values.personas = this.selectedPeople;
+      }
       const previous = original.categorias_adicionales ?? [];
       if (previous.length || this.additionalCategories.length) {
         original.categorias_adicionales = previous;
@@ -565,6 +578,7 @@ export class Expenses implements OnInit {
         values[key] = details[key];
       }
     }
+    if (this.pending?.personas && !values.personas) values.personas = this.selectedPeople;
     if (this.pending?.categorias_adicionales && !values.categorias_adicionales) {
       values.categorias_adicionales = this.additionalCategories;
     }
@@ -597,6 +611,7 @@ export class Expenses implements OnInit {
       if (quick) {
         this.pendingQuick = undefined;
         this.quickAmount = '';
+        this.quickPeople = [];
         this.quickOpen.set(false);
       } else {
         this.pending = undefined; this.description = ''; this.amount = '';
@@ -632,6 +647,7 @@ export class Expenses implements OnInit {
   private async savePending(values: Omit<PendingPayload, 'id'>): Promise<void> {
     const path = this.writePath + '/pending';
     const previous = this.pendingExpense;
+    if (previous?.body.personas && !values.personas) values.personas = this.selectedPeople;
     if (previous?.body.categorias_adicionales && !values.categorias_adicionales) {
       values.categorias_adicionales = this.additionalCategories;
     }
