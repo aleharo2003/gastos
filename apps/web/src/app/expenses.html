@@ -12,7 +12,10 @@
   }
   @if (quickOpen()) {
     <section class="quick-expense" aria-labelledby="quick-expense-title">
-      <h3 id="quick-expense-title">Carga rápida</h3>
+      <h3 id="quick-expense-title" class="mascot-label">
+        <img class="piggo-mascot mascot-registration" src="brand/piggo/mascota-registro.png" alt="" width="160" height="120">
+        Carga rápida
+      </h3>
       <label for="quick-expense-amount">Importe en {{ quickCurrency }}</label>
       @let validQuickAmount = !!normalizeAmount(quickAmount);
       <input class="expense-amount" id="quick-expense-amount" type="text" inputmode="decimal" appMoneyInput
@@ -47,7 +50,10 @@
     </section>
   }
   <details class="expense-editor" [hidden]="quickOpen()" [open]="editorOpen" (toggle)="editorOpen = editorPanel.open" #editorPanel>
-    <summary id="expense-entry-title">{{ editing ? 'Editar gasto' : 'Registrar gasto' }}</summary>
+    <summary id="expense-entry-title">
+      @if (!editing) { <img class="piggo-mascot mascot-registration" src="brand/piggo/mascota-registro.png" alt="" width="160" height="120"> }
+      {{ editing ? 'Editar gasto' : 'Registrar gasto' }}
+    </summary>
   <form #expenseForm="ngForm" (ngSubmit)="save()">
     @if (editing) { <h4>Editar gasto · {{ accountName(editAccount) }}</h4> }
     <label for="expense-amount">Importe en {{ movementCurrency }}</label>

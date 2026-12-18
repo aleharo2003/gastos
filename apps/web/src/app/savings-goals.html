@@ -48,7 +48,12 @@
           <p>Acumulado: <b>{{ goal.moneda }} {{ showAmount(goal.acumulado) }}</b></p>
           <p>Falta: <b>{{ goal.moneda }} {{ showAmount(goal.faltante) }}</b></p>
           <progress max="100" [value]="percent(goal)" [attr.aria-label]="'Progreso de '+goal.nombre"></progress>
-          <p>{{ goal.porcentaje.replace('.',',') }} % · {{ goal.alcanzada?'Meta alcanzada':goal.vencida?'Fecha objetivo superada':'En progreso' }}</p>
+          <p class="mascot-label">
+            @if (goal.alcanzada && !goal.archivada) {
+              <img class="piggo-mascot" src="brand/piggo/mascota-meta.png" alt="" width="160" height="160" loading="lazy">
+            }
+            {{ goal.porcentaje.replace('.',',') }} % · {{ goal.alcanzada?'Meta alcanzada':goal.vencida?'Fecha objetivo superada':'En progreso' }}
+          </p>
           @if(goal.saldo.startsWith('-')){<p class="error">La cuenta tiene saldo negativo: {{ goal.moneda }} {{ showAmount(goal.saldo) }}. El progreso se muestra en cero.</p>}
         }
         @if(goal.archivada){<small>El progreso de esta meta archivada sigue reflejando el saldo actual de su cuenta.</small>}

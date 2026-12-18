@@ -61,7 +61,12 @@
             [class.due-week]="section.key === 'semana'"
             [class.overdue]="section.key === 'vencidas' && group.cantidad > 0"
             [attr.aria-labelledby]="'due-group-' + section.key">
-            <h4 [id]="'due-group-' + section.key">{{ section.title }}</h4>
+            <h4 [id]="'due-group-' + section.key" class="mascot-label">
+              @if (section.key === 'vencidas' && group.cantidad > 0) {
+                <img class="piggo-mascot" src="brand/piggo/mascota-pendientes.png" alt="" width="160" height="160" loading="lazy">
+              }
+              {{ section.title }}
+            </h4>
             @if (group.cantidad) {
               <p class="totals">
                 @for (total of group.totales; track total.moneda) {
