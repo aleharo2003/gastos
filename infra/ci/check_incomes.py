@@ -1,13 +1,14 @@
 """Ingresos y saldos sobre PostgreSQL desechable, con el rol runtime real."""
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
+from unittest.mock import patch
 from uuid import uuid4
-from fastapi import HTTPException
+from fastapi import HTTPException, Request, Response
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from app.accounts import AccountInput, create_account
-from app.incomes import IncomeInput, create_income, list_incomes, account_balance, savings_summary
+from app.incomes import IncomeInput, create_income, list_incomes, account_balance, get_balance, savings_summary
 from app.expenses import ExpenseInput, ExpenseEdit, create_expense, edit_expense
 from app.db.connection import create_runtime_engine, create_migration_engine
 from app.db.unit_of_work import runtime_transaction
@@ -193,6 +194,37 @@ def check_incomes(runtime_url, migration_url):
             audit = list_movements(session, owner, owner, search | {'anulados': True}, None)
             assert [(row['id'], row['anulado']) for row in audit['items']] == [(str(manual.id), True)]
             assert audit['totales'] == []
+
+        # A las 02:30 UTC del 21, en Argentina aún es 20.
+        local_day = date(2026, 11, 20)
+        for day, amount in [('2026-11-20', '100.00'), ('2026-11-21', '300.00')]:
+            call(create_expense, owner, owner, account, ExpenseInput(
+                id=uuid4(), fecha=day, descripcion='Compra de prueba', moneda='ARS', importe=amount,
+            ))
+        savings = report(current=local_day)
+        with runtime_transaction(runtime, usuario_id=reader, espacio_id=owner) as session:
+            def bind_session(request, response, space, read):
+                assert space == owner
+                return read(session, reader)
+
+            request = Request({"type": "http", "headers": [(b"x-piggo-balance-breakdown", b"adjustments")]})
+            with patch('app.incomes.execute', side_effect=bind_session), patch('app.incomes.datetime') as clock:
+                clock.now.side_effect = lambda tz: datetime(2026, 11, 21, 2, 30, tzinfo=timezone.utc).astimezone(tz)
+                today = get_balance(owner, request, Response(), por_cuenta=True, al_dia=True)
+                all_dates = get_balance(owner, request, Response(), por_cuenta=True)
+                clock.now.side_effect = lambda tz: datetime(2026, 11, 21, 3, tzinfo=timezone.utc).astimezone(tz)
+                tomorrow = get_balance(owner, request, Response(), por_cuenta=True, al_dia=True)
+
+        assert {row['moneda']: row['saldo'] for row in today['totales']} == {
+            row['moneda']: row['total'] for row in savings['saldo_total']
+        }
+        def account_amount(result, currency):
+            return Decimal(next(row['saldo'] for row in result['saldos_por_cuenta']
+                                if row['cuenta_id'] == str(account) and row['moneda'] == currency))
+        assert account_amount(today, 'ARS') == Decimal(before) - Decimal('100.00')
+        assert account_amount(today, 'ARS') - account_amount(all_dates, 'ARS') == Decimal('300.00')
+        assert account_amount(today, 'USD') == account_amount(all_dates, 'USD') == Decimal('0.10')
+        assert tomorrow == all_dates
 
         with migrator.begin() as c:
             c.execute(text('DELETE FROM public.miembros_espacio WHERE usuario_id=:u AND espacio_id=:s'),{'u':editor,'s':owner})
