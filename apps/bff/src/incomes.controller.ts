@@ -144,10 +144,13 @@ export class IncomesController {
     response.setHeader('Cache-Control','no-store');
     const token=await this.token(request,response);
     const byAccount = query.por_cuenta === 'true';
-    if (Object.keys(query).some(key => !['account', 'por_cuenta'].includes(key)) ||
+    const today = query.al_dia === 'true';
+    if (Object.keys(query).some(key => !['account', 'por_cuenta', 'al_dia'].includes(key)) ||
+        (query.al_dia !== undefined && (!today || !byAccount)) ||
         (query.account !== undefined && (typeof query.account !== 'string' || byAccount)) ||
         (query.por_cuenta !== undefined && !byAccount)) throw new BadRequestException('Cuenta invalida');
-    return this.forward(token, space, query.account as string | undefined, byAccount ? 'balances-by-account' : 'balance');
+    return this.forward(token, space, query.account as string | undefined,
+      today ? 'balances-today' : byAccount ? 'balances-by-account' : 'balance');
   }
 
   @Get('savings-summary')
@@ -176,7 +179,7 @@ export class IncomesController {
   }
 
 
-  private async forward(token:string, rawSpace:string, rawAccount:string|undefined, operation:'list'|'create'|'balance'|'balances-by-account'|'savings', body?:IncomeInput, offset=0, month='') {
+  private async forward(token:string, rawSpace:string, rawAccount:string|undefined, operation:'list'|'create'|'balance'|'balances-by-account'|'balances-today'|'savings', body?:IncomeInput, offset=0, month='') {
     if(!UUID.test(rawSpace) || (rawAccount!==undefined && !UUID.test(rawAccount)))throw new BadRequestException('Espacio o cuenta invalida');
     const space=rawSpace.toLowerCase(), account=rawAccount?.toLowerCase();
     try {
@@ -186,22 +189,24 @@ export class IncomesController {
           (base.protocol!=='https:' && !(base.protocol==='http:' && local)))throw new Error();
       const rawTimeout=process.env.API_TIMEOUT_MS??'5000',timeout=Number(rawTimeout);
       if(!/^\d+$/.test(rawTimeout) || !Number.isSafeInteger(timeout) || timeout<1 || timeout>2147483647)throw new Error();
-      const path = operation === 'balances-by-account' ? `/spaces/${space}/account-balance?por_cuenta=true` : operation==='savings' ? `/spaces/${space}/savings-summary?month=${month}&offset=${offset}` : operation==='balance'
+      const today = operation === 'balances-today';
+      const grouped = today || operation === 'balances-by-account';
+      const path = grouped ? `/spaces/${space}/account-balance?por_cuenta=true${today ? '&al_dia=true' : ''}` : operation==='savings' ? `/spaces/${space}/savings-summary?month=${month}&offset=${offset}` : operation==='balance'
         ? `/spaces/${space}/account-balance${account?'?account='+account:''}`
         : `/spaces/${space}${account?'/accounts/'+account:''}/incomes?offset=${offset}`;
       const { ajuste_saldo, ...payload } = (body ?? {}) as Partial<IncomeInput>;
       const result=await fetch(new URL(path,base),{
         method:body?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(timeout),
         headers:{Accept:'application/json',Authorization:`Bearer ${token}`,...(body?{'Content-Type':'application/json'}:{}), ...(ajuste_saldo ? { 'X-Piggo-Balance-Adjustment': 'true' } : {}),
-          ...(operation === 'balance' || operation === 'balances-by-account' ? { 'X-Piggo-Balance-Breakdown': 'adjustments' } : {})},
+          ...(operation === 'balance' || grouped ? { 'X-Piggo-Balance-Breakdown': 'adjustments' } : {})},
         ...(body?{body:JSON.stringify(payload)}:{})
       });
       if([400,401,403,404,409,422,503].includes(result.status))throw new HttpException('No se pudo completar la operacion',result.status);
       if(!result.ok)throw new Error();
       const data=await boundedJson(result,131072);
       if (operation === 'savings') return savingsSummary(data, month, offset);
-      if (operation === 'balance' || operation === 'balances-by-account') {
-        return validateBalance(data, operation === 'balances-by-account');
+      if (operation === 'balance' || grouped) {
+        return validateBalance(data, grouped);
       }
       if(body)return income(data,space,account);
       const page=data as {items:unknown[];next_offset:number|null};
