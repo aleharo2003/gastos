@@ -35,11 +35,9 @@ Si falla la migración o el check dentro de la transacción, sus cambios se revi
 
 Si se pierde la conexión al confirmar, no asumir que se revirtió: revisar la revisión real antes de recuperar la entrega. No borrar tablas ni manipular alembic_version para silenciar un fallo.
 
-## Primera entrega
+## Operación actual
 
-Al integrar este cambio en main, se aplicarán las migraciones pendientes en Supabase test antes del despliegue. Si la base aún no está versionada, el recorrido previsto va desde 0001 hasta 0006. Se detendrá si encuentra tablas incompatibles o revisiones desconocidas. La revisión 0004 exige que no existan membresías previas; si hay datos manuales, requiere un backfill revisado.
-
-La revisión 0006 no tiene downgrade automático. Este incremento no crea usuarios de negocio, no prepara producción ni conecta los endpoints actuales de FastAPI a los datos remotos. La credencial de app_runtime y la integración de acceso de la aplicación son pasos separados.
+El flujo aplica las migraciones pendientes hasta la revisión del commit aprobado. Se detiene ante un esquema incompatible o una revisión desconocida. [Una entrega verificada](https://github.com/aleharo2003/gastos/actions/runs/50409882807/job/155534395354) muestra la migración confirmada antes de publicar. El rol `app_runtime` de la aplicación se configura por separado. Este flujo no prepara producción.
 
 ## Pruebas y operación
 
@@ -51,6 +49,6 @@ python -m unittest discover -s infra/ci -p 'test_*.py'
 python infra/ci/check_database.py
 ```
 
-No ejecutar migrate_test.py manualmente ni proporcionar una URL remota a las pruebas. El test de integración usa únicamente la fixture local desechable: prueba el bloqueo concurrente, provoca drift para exigir rollback de tablas y revisión, aplica head correctamente y repite sin cambios. Después corre todos los contratos existentes de RLS y permisos. Esta prueba no certifica la contraseña, el certificado ni la conectividad del runner de GitHub a Supabase: esos tres puntos se verifican en la primera entrega real.
+No ejecutar migrate_test.py manualmente ni proporcionar una URL remota a las pruebas. El test de integración usa únicamente la fixture local desechable: prueba el bloqueo concurrente, provoca drift para exigir rollback de tablas y revisión, aplica head correctamente y repite sin cambios. Después corre todos los contratos existentes de RLS y permisos. Esta prueba no certifica la contraseña, el certificado ni la conectividad del runner de GitHub a Supabase: esos tres puntos se comprueban en el paso de migración de la entrega.
 
 En Actions, el paso Migrar y comprobar Supabase test debe informar la revisión confirmada antes de comenzar Desplegar y verificar API, BFF y Angular. Si falla, revisar primero el secret correspondiente, el certificado y si Supabase test está disponible. Mantener Auto-Deploy Off en Render para conservar este orden.
