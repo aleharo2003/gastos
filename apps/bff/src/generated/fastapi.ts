@@ -1873,6 +1873,7 @@ export interface operations {
             query?: {
                 account?: string | null;
                 por_cuenta?: boolean;
+                al_dia?: boolean;
             };
             header?: never;
             path: {

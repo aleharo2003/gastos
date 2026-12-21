@@ -60,4 +60,16 @@ describe('Ingresos y saldos HTTP',()=>{
       await request(app.getHttpServer()).get(url).set('Authorization','Bearer token').expect(502);
     }
   });
+  it('pide el saldo al día solo para el resumen por cuenta de Hoy', async () => {
+    const url = `/api/spaces/${space}/account-balance`;
+    remote.mockImplementation(async () => new Response(JSON.stringify({ ...summary, saldos_por_cuenta: [] })));
+    for (const query of ['al_dia=true', 'por_cuenta=true&al_dia=false', 'por_cuenta=true&al_dia=true&al_dia=true']) {
+      await request(app.getHttpServer()).get(`${url}?${query}`).set('Authorization', 'Bearer token').expect(400);
+    }
+    expect(remote).not.toHaveBeenCalled();
+    for (const query of ['por_cuenta=true&al_dia=true', 'por_cuenta=true']) {
+      await request(app.getHttpServer()).get(`${url}?${query}`).set('Authorization', 'Bearer token').expect(200);
+      expect(new URL(String(remote.mock.calls.at(-1)![0])).search.slice(1)).toBe(query);
+    }
+  });
 });

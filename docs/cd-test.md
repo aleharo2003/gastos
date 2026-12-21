@@ -1,12 +1,12 @@
 # Despliegue continuo del entorno de test
 
-Documento preparado el 20 de octubre de 2026. La primera ejecución real de este flujo se verifica después de configurar el environment de GitHub e integrar el cambio; las pruebas locales usan respuestas simuladas y no publican servicios.
+El flujo está operativo en test. Consultá [una ejecución verificada](https://github.com/aleharo2003/gastos/actions/runs/50409882807/job/155534395354) como referencia. Las pruebas locales de publicación usan respuestas simuladas y no publican servicios.
 
 ## Objetivo y alcance
 
-El workflow de CI publica el mismo commit aprobado en los tres servicios existentes de Render. El entorno contiene el recorrido de prueba Angular → BFF → FastAPI. Ahora aplica las migraciones de Supabase test antes de publicar. No implementa autenticación ni operaciones financieras; ver [Migraciones de test](migraciones-test.md).
+El workflow de CI publica el mismo commit aprobado en los tres servicios existentes de Render. El entorno ejecuta Piggo, con autenticación y operaciones financieras, mediante Angular → BFF → FastAPI. Antes de publicar, el workflow aplica y comprueba las [migraciones de Supabase test](migraciones-test.md).
 
-| Entorno | Uso en este incremento |
+| Entorno | Uso |
 |---|---|
 | `dev` | Desarrollo local en Ubuntu y Docker Compose. |
 | `test` | Servicios gratuitos de Render; despliegue automático desde `main` después de CI. |
@@ -20,7 +20,7 @@ En Actions aparece como **Publicar test en Render**; su identificador es `deploy
 
 ```mermaid
 flowchart TD
-    A[Push a main] --> B[Angular, BFF, API e integración HTTP]
+    A[Push a main] --> B[Angular, BFF, API, integración HTTP y PostgreSQL]
     B --> C{CI aprobado}
     C -- No --> D[Terminar sin desplegar]
     C -- Sí --> E[Tomar turno del entorno test]
@@ -40,7 +40,7 @@ El grupo de concurrencia `render-test`, con `cancel-in-progress: false`, permite
 
 ## Configuración de GitHub y Render
 
-Crear el environment de GitHub **`test`** antes de integrar este incremento. Permitir únicamente la rama `main` en **Selected branches and tags**, sin revisores obligatorios para este entorno automático.
+Para recrear el flujo, crear el environment de GitHub **`test`** antes de integrar cambios. Permitir únicamente la rama `main` en **Selected branches and tags**, sin revisores obligatorios para este entorno automático.
 
 | Clase | Nombre | Valor |
 |---|---|---|
@@ -87,7 +87,7 @@ Después de cada despliegue se comprueba la respuesta pública:
 | BFF | Salud, versión y `/api/hello` con el mensaje esperado; CORS permite el origen exacto de Angular. |
 | Angular | `/version.json` con el mismo SHA, HTML de la aplicación, módulo JavaScript, manifiesto en modo independiente, iconos PNG y service worker con el tipo de contenido esperado. |
 
-Las comprobaciones HTTP no ejecutan Angular en un navegador. La prueba del botón y la prueba desde un celular siguen siendo verificaciones de la experiencia de uso. Tampoco se considera comprobado el primer acceso después del reposo por haber pasado el despliegue.
+Las comprobaciones HTTP no ejecutan Angular en un navegador ni validan el correo alojado. La prueba del saludo y las pruebas funcionales en navegador o celular cumplen objetivos distintos. Tampoco se considera comprobado el primer acceso después del reposo por haber pasado el despliegue.
 
 Render reconstruye el código del commit indicado. Esta entrega garantiza la coincidencia del SHA comprobado, no la reutilización de un binario único generado en CI. Todavía no se promueven imágenes por digest entre entornos.
 
@@ -111,6 +111,6 @@ python3 -m unittest discover -s infra/cd -p 'test_*.py'
 
 Las pruebas sustituyen las comunicaciones HTTP y las esperas. No usan una clave, no llaman a Render ni publican aplicaciones. No ejecutar el programa de despliegue manualmente como parte de la comprobación local.
 
-Por simplicidad, cada integración despliega los tres servicios. Ese comportamiento consume builds incluso cuando un componente no cambió; se podrá optimizar por archivos afectados si el uso lo justifica. Los servicios gratuitos conservan sus límites y su reposo; no se programan pings para mantenerlos activos.
+Por simplicidad, cada entrega aprobada desde `main` despliega los tres servicios, incluso si el cambio solo afecta documentación. Ese comportamiento consume builds incluso cuando un componente no cambió; se podrá optimizar por archivos afectados si el uso lo justifica. Los servicios gratuitos conservan sus límites y su reposo; no se programan pings para mantenerlos activos.
 
 El flujo de test ahora ejecuta **CI, migraciones, despliegue y verificación**, en ese orden. La provisión de roles es previa y separada. migrate_test.py usa los secrets SUPABASE_MIGRATOR_PASSWORD y SUPABASE_DB_CA_CERT del environment test; deploy_render.py mantiene su responsabilidad sobre Render. Una migración confirmada no se revierte si falla un despliegue posterior. La publicación de producción requiere un incremento separado.

@@ -1,12 +1,14 @@
-# Gastos
+# Piggo (repositorio `gastos`)
 
-Aplicación de finanzas personales para uso familiar, aprendizaje y enseñanza. El primer incremento conecta Angular, un BFF en NestJS y una API en FastAPI.
+Aplicación web instalable de finanzas personales para uso familiar, aprendizaje y enseñanza. Usa Angular, un BFF en NestJS, una API en FastAPI y PostgreSQL en Supabase.
 
 ## Estado actual
 
-El recorrido funciona en desarrollo con Docker Compose. El CI ejecuta las pruebas y compilaciones de Angular y BFF, comprueba dependencias y sintaxis de Python, y construye los contenedores para probar la comunicación HTTP, la caída de FastAPI y la recuperación.
+En [Piggo test](https://gastos-test-web.onrender.com) se puede iniciar sesión, registrar gastos y pagos de cuotas, ver saldos separados por moneda y consultar gastos por persona. Los servicios de prueba están en Render: [BFF](https://gastos-test-bff.onrender.com) y [API](https://gastos-test-api.onrender.com). No es producción.
 
-El entorno de prueba está publicado en Render: [Angular](https://gastos-test-web.onrender.com), [BFF](https://gastos-test-bff.onrender.com) y [API](https://gastos-test-api.onrender.com). El recorrido también se comprobó desde un celular. La [primera ejecución real de CD](https://github.com/aleharo2003/gastos/actions/runs/39502412899) publicó y verificó el mismo commit en los tres servicios. US-006 incorpora Supabase local, roles y la primera migración con Alembic. Faltan las operaciones de negocio, autenticación y datos iniciales; las migraciones remotas todavía no forman parte del despliegue.
+**Gastos por persona:** en **Estadísticas → Gastos por persona → Administrar personas**, creá las etiquetas que quieras usar. Al registrar un gasto podés dejarlo como **General** o seleccionar una o más personas. No son cuentas de usuario ni invitaciones. Ejemplo: un gasto de ARS 100 compartido entre dos personas y un pago de cuota de ARS 30 dejan ARS 100 en **Solo gastos** y en el presupuesto semanal (si ambos movimientos están en la semana consultada), ARS 50 para cada persona y ARS 130 menos en el saldo de la cuenta que pagó ambos.
+
+GitHub Actions valida Angular, BFF, API, integración HTTP y una base PostgreSQL desechable. El alta con confirmación y creación de **Mi espacio** se prueba aparte con un [buzón local](.github/workflows/registration-web.yml); no verifica la entrega de correo alojado. Al integrar en `main`, [CD de test](docs/cd-test.md) migra Supabase y publica y verifica el mismo commit en los tres servicios de Render. [Ejemplo de despliegue verificado](https://github.com/aleharo2003/gastos/actions/runs/50409882807/job/155534395354).
 
 Los archivos `Dockerfile.dev` sirven para programar. FastAPI y BFF disponen además de un `Dockerfile` para ejecutar imágenes sin recarga automática. El CI prueba esas imágenes sin montar el código del equipo.
 
@@ -20,6 +22,8 @@ Los archivos `Dockerfile.dev` sirven para programar. FastAPI y BFF disponen adem
 Las imágenes utilizan Node.js 24.22.0 y Python 3.14.4. Las dependencias se instalan dentro de las imágenes usando `package-lock.json` y `requirements.txt`. Para este arranque se utiliza Docker, sin activar la `.venv` ni instalar dependencias en el host.
 
 ## Iniciar el entorno
+
+Estos pasos arrancan los servicios y permiten probar la comunicación con `/api/hello`. Para los flujos que necesitan datos, también hay que preparar [Supabase y los roles locales](#supabase-y-roles-de-desarrollo).
 
 Desde Ubuntu, en la raíz del repositorio:
 
@@ -152,7 +156,7 @@ Abrir las siguientes direcciones:
 | `http://localhost:18010/health` | `{"status":"ok"}` |
 | `http://localhost:18010/version` | `{"commit":"prueba-local"}` |
 
-`/health` comprueba que FastAPI responde; todavía no hay base de datos que verificar. `/version` devuelve solo el identificador del despliegue y desactiva su almacenamiento en caché.
+`/health` comprueba que FastAPI responde; no comprueba PostgreSQL. `/version` devuelve solo el identificador del despliegue y desactiva su almacenamiento en caché.
 
 `prueba-local` es un valor de prueba, no un SHA del código. Al ejecutar en Render desde Git, el proveedor asigna `RENDER_GIT_COMMIT`. Si la variable no existe localmente, `commit` es `null`.
 
@@ -216,7 +220,7 @@ El trabajo de BFF en CI ejecuta estas comprobaciones, valida su commit y conserv
 
 La red interna de Compose utiliza HTTP. En Render los servicios Free se comunicarán por HTTPS público. Esta prueba local no comprueba TLS del proveedor ni los arranques tras reposo real.
 
-Para Render se prevé `API_TIMEOUT_MS=120000`. Es un límite de espera de dos minutos para la consulta del BFF, y no garantiza que todo arranque en frío termine con éxito. Si FastAPI devuelve HTML durante el despertar o falla la conexión, el BFF conserva su error controlado. El build de test de Angular amplía la espera del navegador. CORS se habilita en el BFF con `FRONTEND_ORIGIN`, usando el origen real del sitio una vez creado.
+En Render test se configura `API_TIMEOUT_MS=120000`. Es un límite de espera de dos minutos para la consulta del BFF, y no garantiza que todo arranque en frío termine con éxito. Si FastAPI devuelve HTML durante el despertar o falla la conexión, el BFF conserva su error controlado. El build de test de Angular amplía la espera del navegador. CORS se habilita en el BFF con `FRONTEND_ORIGIN`, usando el origen exacto del sitio.
 
 ## Angular como sitio estático de prueba
 
@@ -249,9 +253,9 @@ El navegador conserva el aviso de error y permite repetir la consulta. El margen
 
 ### Acceso desde el sitio publicado
 
-El BFF habilita CORS cuando se configura `FRONTEND_ORIGIN` con el origen exacto del sitio: esquema, host y puerto si corresponde, sin ruta ni barra final. No usa comodines ni permite credenciales en este incremento. Si falta la variable, CORS permanece desactivado y el desarrollo local sigue utilizando su proxy.
+El BFF habilita CORS cuando se configura `FRONTEND_ORIGIN` con el origen exacto del sitio: esquema, host y puerto si corresponde, sin ruta ni barra final. No usa comodines ni habilita credenciales CORS. Si falta la variable, CORS permanece desactivado y el desarrollo local sigue utilizando su proxy.
 
-CORS controla qué respuestas puede leer el navegador desde otro origen. La autenticación y la autorización de usuarios se incorporarán en sus stories.
+CORS controla qué respuestas puede leer el navegador desde otro origen. No sustituye la autenticación de Supabase ni la autorización de la API y la base.
 
 Angular está publicado en `https://gastos-test-web.onrender.com`. Ese origen está configurado en el BFF. Los campos del Static Site y las variables de los servidores están en [la guía de despliegue de test](docs/despliegue-test.md).
 
@@ -259,9 +263,9 @@ Angular está publicado en `https://gastos-test-web.onrender.com`. Ese origen es
 
 El trabajo de despliegue publica en Render después de que aprueben Angular, BFF, API, integración HTTP y reconstrucción de PostgreSQL. Solo se ejecuta ante un `push` a `main`; los PR y las ramas de trabajo conservan las comprobaciones sin publicar.
 
-La entrega usa el mismo SHA validado para API, BFF y Angular, en ese orden. Espera cada despliegue y comprueba salud, versión y respuestas públicas antes de continuar. Si `main` avanzó durante CI, omite la entrega anterior antes de modificar Render. Una publicación que ya comenzó conserva su SHA hasta terminar o fallar.
+La entrega usa el mismo SHA validado para API, BFF y Angular, en ese orden. Espera cada despliegue y comprueba salud, versión y respuestas públicas antes de continuar. Si `main` avanzó durante CI, omite la entrega anterior antes de migrar o modificar Render. Una publicación que ya comenzó conserva su SHA hasta terminar o fallar.
 
-Para activarlo, configurar el environment `test` en GitHub con la API key y los tres identificadores de servicio. Mantener Auto-Deploy en Off en Render. La configuración, las pruebas y la recuperación ante una entrega parcial están en [CD de test](docs/cd-test.md).
+Para recrearlo, configurar el environment `test` en GitHub con las credenciales de migración, la API key de Render y los tres identificadores de servicio. Mantener Auto-Deploy en Off en Render. La configuración, las pruebas y la recuperación ante una entrega parcial están en [CD de test](docs/cd-test.md).
 
 Las pruebas del programa no publican servicios y usan solo Python:
 
@@ -269,7 +273,7 @@ Las pruebas del programa no publican servicios y usan solo Python:
 python3 -m unittest discover -s infra/cd -p 'test_*.py'
 ```
 
-Este flujo todavía no ejecuta migraciones ni publica producción. Cada entrega reconstruye el commit en Render y puede dejar versiones distintas si falla a mitad de la secuencia; el resumen de Actions permite revisar qué se publicó.
+El flujo aplica y verifica las migraciones de Supabase test antes de publicar. No publica producción. Cada entrega reconstruye el commit en Render y puede dejar versiones distintas si falla a mitad de la secuencia; el resumen de Actions permite revisar qué se publicó.
 
 ## Supabase y roles de desarrollo
 
@@ -277,11 +281,11 @@ Supabase local se inicia con su CLI, junto a los tres servicios de Compose. La c
 
 La herramienta `infra/postgres/local_roles.py` usa Python y el cliente `psql` del contenedor. Prepara `app_migrator` y `app_runtime`, comprueba conexiones TCP con contraseña y verifica sus permisos efectivos. Las credenciales locales se guardan en `.env.roles.local`, excluido de Git. El bootstrap local de ambos roles ya fue comprobado y puede repetirse. Esta herramienta opera sobre el contenedor local del proyecto.
 
-El primer modelo de SQLAlchemy representa `public.espacios`, con UUID y nombre. Su revisión inicial se genera y revisa mediante Alembic antes de aplicarla. El procedimiento está en [Alembic local](docs/alembic-local.md).
+Las revisiones de Alembic están en `apps/api/alembic/versions`. Para usar la base local, aplicá las migraciones con el rol migrador, no con el de ejecución. El procedimiento está en [Alembic local](docs/alembic-local.md).
 
 `infra/postgres/local_database.py check` comprueba ambas conexiones mediante SQLAlchemy. Su subcomando `alembic` entrega solo la URL del migrator a Alembic, sin guardar contraseñas en `alembic.ini`. Los filtros admiten `public` y el esquema predeterminado únicamente después de comprobar que este sea `public`; excluyen esquemas externos y la tabla interna `alembic_version`.
 
-Los endpoints actuales siguen atendiendo el saludo sin consultas de negocio. La provisión y esta primera migración no implementan RLS ni habilitan CRUD para runtime. Las policies, los grants sobre datos y el contexto transaccional corresponden a US-007. El trabajo `database` reconstruye una base Supabase desechable, provisiona ambos roles y aplica las migraciones. Exige que `alembic check` pase con el esquema correcto y falle ante un cambio de modelo sin migración o una tabla pública extra; también compara objetos externos y sus datos centinela. El procedimiento está en [Base de datos en CI](docs/base-datos-ci.md). Las conexiones remotas de ambos roles ya fueron comprobadas; ver [Validación de US-006](docs/validacion-us-006.md).
+Los endpoints de negocio usan el rol de ejecución y políticas de seguridad por fila (RLS). El trabajo `database` comprueba los roles y permisos, reconstruye el esquema en una base desechable y detecta diferencias entre el modelo y las migraciones. Ver [Base de datos en CI](docs/base-datos-ci.md).
 
 ## Consultar y detener los servicios
 
@@ -306,18 +310,12 @@ docker compose down
 ```text
 apps/web/    Angular y sus proxies de desarrollo
 apps/bff/    NestJS: recibe las consultas del frontend
-apps/api/    FastAPI: API y futuras reglas financieras
+apps/api/    FastAPI: API, reglas financieras y migraciones
 docs/        Documentación del proyecto
 infra/       Comprobaciones de CI y configuración de infraestructura
 compose.yml  Arranque conjunto del entorno local
 ```
 
-## Próximas entregas
+## Operación y alcance
 
-- Completar las comprobaciones de recarga y recuperación del entorno local.
-- Ampliar CI con análisis de calidad, detección de secretos y pruebas en un navegador.
-- Implementar el acceso a datos y RLS de US-007; resolver el alta inicial conforme a ADR-0004.
-- Integrar y validar en GitHub Actions el refuerzo del caso de modelo sin migración para cerrar US-006.
-- Completar la prueba de primer acceso tras reposo y preparar producción cuando corresponda.
-
-US-005 y US-008 permanecen abiertas hasta cumplir sus criterios pendientes y la definición de terminado acordada para el primer incremento.
+El entorno test y sus pruebas no certifican producción: las comprobaciones de salud y versión son distintas de una prueba en el navegador, en un celular real o de entrega por correo. Los criterios de cada story se siguen en Jira.

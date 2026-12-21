@@ -14,6 +14,50 @@ describe('Cuentas', () => {
     fixture.componentRef.setInput('space','space-1'); fixture.detectChanges();
     return { fixture, request, component:fixture.componentInstance };
   }
+  it('agrupa categorías, personas y apariencia en Configuración', async () => {
+    const { fixture, component, request } = setup();
+    await fixture.whenStable();
+    request.mockImplementation(async (_method, path) => String(path).endsWith('/expense-people')
+      ? { personas: [{ id: 'person-1', nombre: 'Persona de prueba' }] }
+      : { items: [], next_offset: null });
+    component.tab.set('statistics');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('#expense-person-name')).toBeNull();
+
+    component.tab.set('settings');
+    component.settingsSection.set('people');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#expense-person-name')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('#people-settings-title').textContent).toContain('Personas');
+    expect(fixture.nativeElement.querySelector('.people-settings-layout').textContent).toContain('Persona de prueba');
+
+    component.settingsSection.set('appearance');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#theme-choice')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('#expense-person-name')).toBeNull();
+  });
+
+  it('ofrece una guía de inicio en Hoy con acciones independientes del resumen', async () => {
+    const { fixture, component } = setup();
+    component.tab.set('today');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.today-guide').textContent).toContain('Creá tu primera cuenta');
+    expect(fixture.nativeElement.querySelectorAll('.today-summary-grid > section')).toHaveLength(4);
+    component.dismissGuide();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.today-guide')).toBeNull();
+    component.restoreGuide();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.today-guide')).not.toBeNull();
+    localStorage.removeItem('piggo-primeros-pasos-space-1-oculta');
+    localStorage.removeItem('piggo-primeros-pasos-space-1-iniciada');
+  });
+
   it('muestra la última venta en los dos inicios y en Deudas y actualiza al recibir una cotización', async () => {
     const previous = { fecha: installmentLocalDate(), tasa: '1705.0000' };
     const sale = { fecha: previous.fecha, tasa: '1715.0000' };
@@ -60,6 +104,9 @@ describe('Cuentas', () => {
         : [],
       next_offset: null,
     }));
+    expect(balance.mock.calls.filter(([, path]) => String(path).includes('por_cuenta='))).toEqual([
+      ['GET', '/api/spaces/space-1/account-balance?por_cuenta=true&al_dia=true'],
+    ]);
     const panel: HTMLElement = fixture.nativeElement.querySelector('.today-balances');
     expect(panel.querySelector('.today-balance-totals')?.textContent).toContain('ARS 1.250,00');
     expect(panel.querySelector('.today-balance-totals')?.textContent).toContain('USD 35,50');
