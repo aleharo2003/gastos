@@ -131,8 +131,9 @@ export class ExpenseVoiceEntry {
       const spoken = event.results[0]?.[0]?.transcript;
       if (!spoken) return;
       const decoded = decodeExpenseDictation(spoken);
-      const accounts = this.accounts().filter(account => voiceKey(account.nombre) === voiceKey(decoded.account));
-      const categories = this.categories().filter(category => voiceKey(category.label) === voiceKey(decoded.category));
+      const key = (name: string) => voiceKey(name).replace(/[^\p{L}\p{N}]/gu, '');
+      const accounts = this.accounts().filter(account => key(account.nombre) === key(decoded.account));
+      const categories = this.categories().filter(category => key(category.label) === key(decoded.category));
       const account = accounts.length === 1 ? accounts[0] : undefined;
       const category = categories.length === 1 ? categories[0] : undefined;
       this.draft.set({

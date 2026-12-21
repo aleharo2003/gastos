@@ -70,26 +70,32 @@ export function spokenAmount(value: string): string {
     ? integer + ',' + (separator === 'coma' ? String(cents) : String(cents).padStart(2, '0')) : '';
 }
 
+function parseDictatedAmount(value: string): Pick<DictatedExpense, 'amount' | 'currency'> {
+  const text = value.trim().replace(/[,.;]+$/, '');
+  const currency = text.match(/\s+(pesos(?: argentinos)?|d[oó]lares|euros|ars|usd|eur)$/iu);
+  if (!currency) return { amount: spokenAmount(text), currency: '' };
+  const name = voiceKey(currency[1]);
+  return {
+    amount: spokenAmount(text.slice(0, currency.index)),
+    currency: name.startsWith('pesos') || name === 'ars' ? 'ARS' :
+      name === 'dolares' || name === 'usd' ? 'USD' : 'EUR',
+  };
+}
+
 export function decodeExpenseDictation(transcript: string): DictatedExpense {
-  const draft: DictatedExpense = { amount: '', currency: '', account: '', category: '', description: '' };
   const chunks = transcript.trim().split(/\b(cuenta|categor[ií]a|descripci[oó]n)\b\s*[:,-]?\s*/iu);
-  let amount = chunks[0].replace(/^(?:gast[eé]|pagu[eé]|monto|importe)\s*:?\s*/iu, '');
-  const account = amount.match(/\s+(?:con|en)\s+(?!\d+\b)(.+)$/iu);
-  if (account && spokenAmount(amount.replace(/\s+(?:pesos|d[oó]lares|euros)\s*[,.;]*$/iu, '')) === '') {
-    const beforeAccount = amount.slice(0, account.index).trim();
-    if (!/\b(?:coma|con)$/iu.test(beforeAccount)) {
-      amount = beforeAccount;
-      draft.account = account[1].trim().replace(/[,.;]+$/, '');
+  const start = chunks[0].replace(/^(?:gast[eé]|pagu[eé]|monto|importe)\s*:?\s*/iu, '');
+  const draft: DictatedExpense = { ...parseDictatedAmount(start), account: '', category: '', description: '' };
+  if (!draft.amount) {
+    for (const marker of [...start.matchAll(/\s+(?:con|en)\s+/giu)].reverse()) {
+      const parsed = parseDictatedAmount(start.slice(0, marker.index));
+      if (parsed.amount) {
+        Object.assign(draft, parsed);
+        draft.account = start.slice(marker.index + marker[0].length).trim().replace(/[,.;]+$/, '');
+        break;
+      }
     }
   }
-  const currency = amount.match(/\s+(pesos(?: argentinos)?|d[oó]lares|euros|ars|usd|eur)\s*[,.;]*$/iu);
-  if (currency) {
-    const name = voiceKey(currency[1]);
-    draft.currency = name.startsWith('pesos') || name === 'ars' ? 'ARS' :
-      name === 'dolares' || name === 'usd' ? 'USD' : 'EUR';
-    amount = amount.slice(0, currency.index);
-  }
-  draft.amount = spokenAmount(amount.trim().replace(/[,.;]+$/, ''));
   for (let i = 1; i < chunks.length; i += 2) {
     const label = voiceKey(chunks[i]);
     if (label === 'descripcion') {

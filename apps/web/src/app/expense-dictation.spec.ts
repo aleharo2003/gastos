@@ -14,5 +14,7 @@ describe('Dictado de gastos', () => {
     expect(spokenAmount('treinta coma cinco')).toBe('30,5');
     expect(spokenAmount('treinta con cinco')).toBe('30,05');
     expect(spokenAmount('treinta y dos y cinco')).toBe('');
+    expect(decodeExpenseDictation('Gasté treinta con cincuenta pesos con Mercado Pago, categoría Alimentos, descripción merienda'))
+      .toMatchObject({ amount: '30,50', account: 'Mercado Pago', currency: 'ARS' });
   });
 });
