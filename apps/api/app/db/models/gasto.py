@@ -41,6 +41,7 @@ class Gasto(Base):
     anulado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     lote_importacion: Mapped[UUID | None] = mapped_column(Uuid)
     clave_importacion: Mapped[UUID | None] = mapped_column(Uuid)
+    registrado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=text('clock_timestamp()'))
     importado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     nota: Mapped[str | None] = mapped_column(Text, nullable=True)
     categoria: Mapped[str | None] = mapped_column(Text, nullable=True)

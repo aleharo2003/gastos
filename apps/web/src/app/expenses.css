@@ -157,3 +157,17 @@ li.expense-item { display: block; background: var(--g-surface); padding: 0; }
 }
 .expense-disclosure-icon::before { content: '+'; }
 .expense-disclosure[open] > summary .expense-disclosure-icon::before { content: '−'; }
+
+.expense-history-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .65rem 1rem;
+  align-items: end;
+  padding-block: .75rem;
+}
+.expense-history-toolbar > div { flex: 0 1 13rem; min-width: 0; }
+.expense-history-toolbar label { display: block; margin-block-end: .3rem; font-weight: 700; }
+.expense-history-toolbar select { width: 100%; }
+@media (max-width: 480px) {
+  .expense-history-toolbar > div { flex: 1 1 9rem; }
+}

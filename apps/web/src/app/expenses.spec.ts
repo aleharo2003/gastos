@@ -15,28 +15,41 @@ describe('Gastos', () => {
     const { fixture, request, component } = setup();
     await fixture.whenStable();
     const kind: HTMLSelectElement = fixture.nativeElement.querySelector('#filter-kind');
-    expect([...kind.options].map(option => option.value)).toEqual(['gasto', 'deuda', '']);
+    expect([...kind.options].map(option => option.value)).toEqual(['gasto', 'todos', 'deuda']);
     expect(kind.value).toBe('gasto');
-    expect(request).toHaveBeenCalledWith('GET', '/api/spaces/space/accounts/account/expenses?offset=0&tipo=gasto');
+    expect(request).toHaveBeenCalledWith('GET', '/api/spaces/space/accounts/account/expenses?offset=0&tipo=gasto&orden=carga');
     const cases = [
       ['gasto', '1200.50', '1.200,50', 'Total de gastos sin deudas'],
+      ['todos', '3350.50', '3.350,50', 'Total de gastos y pagos de deudas'],
       ['deuda', '2150.00', '2.150,00', 'Total pagado en deudas'],
     ] as const;
     for (const [value, total, formatted, title] of cases) {
       request.mockResolvedValueOnce({ items: [], next_offset: null, totales: [{ moneda: 'ARS', total }] });
       kind.value = value;
       kind.dispatchEvent(new Event('change'));
-      await component.applyFilters();
+      await fixture.whenStable();
       fixture.detectChanges();
-      expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/space/accounts/account/expenses?offset=0&tipo=' + value);
+      expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/space/accounts/account/expenses?offset=0&tipo=' + value + '&orden=carga');
       const summary = fixture.nativeElement.querySelector('.filtered-total');
       expect(summary.textContent).toContain(title);
       expect(summary.textContent).toContain('ARS ' + formatted);
     }
     await component.applyFilters(true);
     fixture.detectChanges();
-    expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/space/accounts/account/expenses?offset=0&tipo=gasto');
+    expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/space/accounts/account/expenses?offset=0&tipo=gasto&orden=carga');
     expect(fixture.nativeElement.querySelector('.filtered-total')).toBeNull();
+  });
+  it('aplica la fecha del gasto al pedir la primera página y las siguientes', async () => {
+    const { fixture, request, component } = setup();
+    await fixture.whenStable();
+    request.mockResolvedValueOnce({ items: [], next_offset: 100 });
+    const order: HTMLSelectElement = fixture.nativeElement.querySelector('#expense-order');
+    order.value = 'fecha';
+    order.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/space/accounts/account/expenses?offset=0&tipo=gasto&orden=fecha');
+    await component.load(true);
+    expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/space/accounts/account/expenses?offset=100&tipo=gasto&orden=fecha');
   });
   it('normaliza sin float ni redondeo',()=>{
     expect(normalizeAmount('0,10')).toBe('0.10');expect(normalizeAmount('999999999999.99')).toBe('999999999999.99');
@@ -355,7 +368,7 @@ describe('Gastos', () => {
     component.filterText = 'otro filtro';
     await component.viewCategoryExpenses(component.reportGroups()[0].rows[1]);
     expect(request).toHaveBeenLastCalledWith(
-      'GET', '/api/spaces/space/accounts/account/expenses?offset=0&desde=2026-11-01&hasta=2026-11-30&categoria=sin_categoria&moneda=ARS&tipo=gasto',
+      'GET', '/api/spaces/space/accounts/account/expenses?offset=0&desde=2026-11-01&hasta=2026-11-30&categoria=sin_categoria&moneda=ARS&tipo=gasto&orden=carga',
     );
   });
   it('renueva el reporte actual al cambiar de mes y conserva un mes histórico', async () => {
