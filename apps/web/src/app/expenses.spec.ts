@@ -3,6 +3,7 @@ import { vi } from 'vitest';
 import { Expenses, normalizeAmount, showAmount } from './expenses';
 import type { AccountOption } from './account-currency';
 import { AuthSession } from './auth-session';
+import { installmentLocalDate } from './installment-date';
 describe('Gastos', () => {
   function setup(account: AccountOption = {id:'account',nombre:'Banco'}) {
     const request = vi.fn().mockResolvedValue({items:[],next_offset:null});
@@ -75,6 +76,42 @@ describe('Gastos', () => {
       expect.objectContaining({ cuenta_destino_id: 'cash', nuevo: expect.objectContaining({ moneda: 'ARS' }) }));
     expect(component.items()).toEqual([]);
   });
+  it('completa el dictado y confirma el gasto con fecha de hoy y personas General', async () => {
+    class Recognition {
+      onresult?: (event: { results: { transcript: string }[][] }) => void;
+      onend?: () => void;
+      start() {
+        this.onresult?.({ results: [[{ transcript: 'Gasté doce mil pesos, cuenta Banco, categoría Alimentos, descripción cena familiar' }]] });
+        this.onend?.();
+      }
+      abort() {}
+    }
+    vi.stubGlobal('SpeechRecognition', Recognition);
+    try {
+      const { fixture, request, component } = setup({ id: 'account', nombre: 'Banco', moneda: 'ARS' });
+      await fixture.whenStable();
+      component.openQuickEntry();
+      component.quickPeople = ['existing-person'];
+      fixture.detectChanges();
+      const entry: HTMLElement = fixture.nativeElement.querySelector('app-expense-voice-entry');
+      entry.querySelector('button')!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(request.mock.calls.every(([method]) => method === 'GET')).toBe(true);
+      expect(entry.querySelector<HTMLInputElement>('[name="voiceDescription"]')?.value).toBe('cena familiar');
+      const expectedDay = installmentLocalDate();
+      request.mockResolvedValueOnce({ id: 'one', cuenta_id: 'account', fecha: expectedDay,
+        descripcion: 'cena familiar', moneda: 'ARS', importe: '12000.00' });
+      entry.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+      await fixture.whenStable();
+      const post = request.mock.calls.find(([method]) => method === 'POST');
+      expect(post?.[1]).toBe('/api/spaces/space/accounts/account/expenses');
+      expect(post?.[2]).toMatchObject({ descripcion: 'cena familiar', moneda: 'ARS', importe: '12000.00',
+        categoria: 'alimentos', fecha: expectedDay });
+      expect(post?.[2]).not.toHaveProperty('personas');
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('normaliza sin float ni redondeo',()=>{
     expect(normalizeAmount('0,10')).toBe('0.10');expect(normalizeAmount('999999999999.99')).toBe('999999999999.99');
     expect(showAmount('1234.50')).toBe('1.234,50');
