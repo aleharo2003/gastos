@@ -29,6 +29,7 @@ import { watchInstallmentDay } from './installment-date';
 import { UsdReference } from './usd-reference';
 import { UsdReferenceEditor } from './usd-reference-editor';
 import { AuthSession } from './auth-session';
+import { Theme } from './theme';
 
 const accountTypes = {
   efectivo: 'Efectivo', banco: 'Cuenta bancaria', billetera: 'Billetera virtual',
@@ -54,6 +55,52 @@ export class Accounts implements OnInit {
   @Input({ required: true }) space = '';
   readonly installmentReminder = signal<InstallmentReminder | null>(null);
   private readonly document = inject(DOCUMENT);
+  readonly theme = inject(Theme);
+  readonly settingsSection = signal<'categories' | 'people' | 'appearance' | 'data'>('categories');
+
+  goToOpeningBalance(): void {
+    this.tab.set('accounts');
+    const allAccounts = this.items();
+    if (allAccounts.length === 1 && this.next() === null && !this.amountsHidden()) {
+      this.adjustmentAccount.set(allAccounts[0].id);
+    }
+  }
+  readonly guideDismissed = signal(false);
+  readonly zeroOpeningBalance = signal(false);
+  readonly firstExpense = signal<boolean | null>(null);
+  private guideRequest = 0;
+  readonly hasOpeningBalance = computed(() => this.zeroOpeningBalance() ||
+    this.items().some(account => !!Number(account.saldo_inicial)) ||
+    !!this.balances()?.saldos_por_cuenta.some(row => !!Number(row.ajustes)));
+  private get guideKey() { return `piggo-primeros-pasos-${this.space}`; }
+
+  dismissGuide(): void {
+    this.guideDismissed.set(true);
+    try { localStorage.setItem(this.guideKey + '-oculta', 'true'); } catch {}
+  }
+
+  confirmZeroOpeningBalance(): void {
+    this.zeroOpeningBalance.set(true);
+    try { localStorage.setItem(this.guideKey + '-saldo-cero', 'true'); } catch {}
+  }
+
+  private async checkFirstExpense(): Promise<void> {
+    const request = ++this.guideRequest;
+    try {
+      const result = await this.auth.accountRequest<{ items: unknown[] }>(
+        'GET', `/api/spaces/${encodeURIComponent(this.space)}/expenses?tipo=gasto`,
+      );
+      if (this.alive && request === this.guideRequest && Array.isArray(result?.items)) {
+        this.firstExpense.set(result.items.length > 0);
+      }
+    } catch { /* Existing history remains available from Gastos. */ }
+  }
+
+  showTodayDetail(id: string): void {
+    const detail = this.document.getElementById(id);
+    detail?.focus({ preventScroll: true });
+    detail?.scrollIntoView?.({ block: 'nearest' });
+  }
   private readonly changeDetector = inject(ChangeDetectorRef);
   readonly items = signal<Account[]>([]);
   readonly movementAccount = signal<Account | null>(null);
@@ -78,7 +125,7 @@ export class Accounts implements OnInit {
   readonly createError = signal('');
   readonly notice = signal('');
   readonly next = signal<number | null>(null);
-  readonly tab = signal<'today' | 'expenses' | 'incomes' | 'movements' | 'accounts' | 'plan' | 'savings' | 'debts' | 'reminders' | 'usd' | 'statistics'>(
+  readonly tab = signal<'today' | 'expenses' | 'incomes' | 'movements' | 'accounts' | 'plan' | 'savings' | 'debts' | 'reminders' | 'usd' | 'statistics' | 'settings'>(
     inject(DOCUMENT).defaultView?.matchMedia?.('(max-width: 767px)').matches ? 'expenses' : 'today',
   );
   readonly sectionMenuOpen = signal(false);
@@ -319,6 +366,11 @@ export class Accounts implements OnInit {
     effect(() => {
       if (this.tab() !== 'accounts') this.closeBalance();
     });
+    effect(() => {
+      if (this.tab() !== 'today' || this.guideDismissed() || this.firstExpense() === true || !this.items().length) return;
+      this.planRevision();
+      void this.checkFirstExpense();
+    });
     inject(DestroyRef).onDestroy(() => {
       dayWatch.stop();
       this.alive = false;
@@ -392,6 +444,10 @@ export class Accounts implements OnInit {
   private readonly categoryCatalog = inject(CategoryCatalog);
 
   ngOnInit(): void {
+    try {
+      this.guideDismissed.set(localStorage.getItem(this.guideKey + '-oculta') === 'true');
+      this.zeroOpeningBalance.set(localStorage.getItem(this.guideKey + '-saldo-cero') === 'true');
+    } catch {}
     const query = new URLSearchParams(this.document.location?.search ?? '');
     const month = query.get('mes');
     const action = query.get('aviso');
