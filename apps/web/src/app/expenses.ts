@@ -18,7 +18,8 @@ import { progress } from './planning-math';
 
 type ExpenseDetails = { nota?: string | null; fecha_devengamiento?: string | null; fecha_vencimiento?: string | null };
 type Expense = ExpenseDetails & SavedQuote & { id: string; espacio_id: string; cuenta_id: string; fecha: string; descripcion: string; moneda: string; importe: string; categoria?: string | null; categorias_adicionales?: string[]; personas?: string[]; coincidencia_aproximada?: boolean; cuenta_nombre?: string; pago_cuota?: boolean };
-type ExpenseKind = '' | 'gasto' | 'deuda';
+type ExpenseKind = 'gasto' | 'deuda' | 'todos';
+type ExpenseOrder = 'carga' | 'fecha';
 const defaultExpenseKind = 'gasto';
 const defaultExpenseFilters = 'tipo=' + defaultExpenseKind;
 type FilterTotal = { moneda: string; total: string };
@@ -303,7 +304,7 @@ export class Expenses implements OnInit {
     this.filterCurrency = filters.moneda;
     this.filterText = '';
     this.filterPrimaryOnly = true;
-    this.filterKind = defaultExpenseKind;
+    this.expenseKind.set(defaultExpenseKind);
     await this.applyFilters();
     if (this.alive) document.getElementById('expense-results')?.focus();
   }
@@ -311,25 +312,30 @@ export class Expenses implements OnInit {
   filterApproximate = true;
   filterPrimaryOnly = false;
   filterFrom = ''; filterTo = ''; filterCategory = ''; filterCurrency = ''; filterText = '';
-  filterKind: ExpenseKind = defaultExpenseKind;
+  readonly expenseKind = signal<ExpenseKind>(defaultExpenseKind);
+  readonly expenseOrder = signal<ExpenseOrder>('carga');
   readonly appliedFilters = signal(defaultExpenseFilters);
-  readonly hasActiveFilters = computed(() => this.appliedFilters() !== defaultExpenseFilters);
+  readonly hasActiveFilters = computed(() => {
+    const params = new URLSearchParams(this.appliedFilters());
+    params.delete('tipo');
+    return params.size > 0;
+  });
   readonly appliedKind = computed(() => new URLSearchParams(this.appliedFilters()).get('tipo'));
   readonly filteredTotalLabel = computed(() => {
     const kind = this.appliedKind();
     if (kind === 'gasto') return 'Total de gastos sin deudas';
     if (kind === 'deuda') return 'Total pagado en deudas';
-    return 'Total gastado con estos filtros';
+    return 'Total de gastos y pagos de deudas';
   });
   readonly filteredTotals = signal<FilterTotal[] | null>(null);
   categoryName(id?:string|null) { return this.catalog.label(this.space, 'gasto', id); }
   receiptOutsideList() { return !!this.receiptExpense() && !this.items().some(r=>r.id===this.receiptExpense()); }
   async applyFilters(clear = false) {
     if(this.loading() || this.saving())return;
-    if(clear){this.filterPrimaryOnly=false;this.filterApproximate=true;this.filterFrom='';this.filterTo='';this.filterCategory='';this.filterCurrency='';this.filterText='';this.filterKind=defaultExpenseKind;}
+    if(clear){this.filterPrimaryOnly=false;this.filterApproximate=true;this.filterFrom='';this.filterTo='';this.filterCategory='';this.filterCurrency='';this.filterText='';this.expenseKind.set(defaultExpenseKind);}
     if(this.filterFrom && this.filterTo && this.filterFrom>this.filterTo){this.error.set('La fecha Desde no puede ser posterior a Hasta.');return;}
     const params=new URLSearchParams();
-    for(const [key,value] of Object.entries({desde:this.filterFrom,hasta:this.filterTo,categoria:this.filterCategory,moneda:this.filterCurrency,texto:this.filterText.trim(),tipo:this.filterKind})) {
+    for(const [key,value] of Object.entries({desde:this.filterFrom,hasta:this.filterTo,categoria:this.filterCategory,moneda:this.filterCurrency,texto:this.filterText.trim(),tipo:this.expenseKind()})) {
       if(value)params.set(key,value);
     }
     if (this.filterCategory && this.filterCategory !== 'sin_categoria' && this.filterPrimaryOnly) params.set('solo_principal', 'true');
@@ -337,6 +343,18 @@ export class Expenses implements OnInit {
     this.appliedFilters.set(params.toString()); this.next.set(null); this.items.set([]);
     await this.load();
   }
+  async changeHistory(kind: ExpenseKind, order: ExpenseOrder): Promise<void> {
+    if (this.loading() || this.saving()) return;
+    this.expenseKind.set(kind);
+    this.expenseOrder.set(order);
+    const params = new URLSearchParams(this.appliedFilters());
+    params.set('tipo', kind);
+    this.appliedFilters.set(params.toString());
+    this.items.set([]);
+    this.next.set(null);
+    await this.load();
+  }
+
   date = today(); description = ''; currency = 'ARS'; amount = '';
   readonly showAmount = showAmount;
   readonly normalizeAmount = normalizeAmount;
@@ -518,10 +536,12 @@ export class Expenses implements OnInit {
     const version = ++this.historyVersion;
     this.loading.set(true); this.error.set('');
     try {
-      const page = await this.auth.accountRequest<{items: Expense[]; next_offset: number|null; totales?: FilterTotal[]}>('GET', `${this.path}?offset=${offset}${this.appliedFilters() ? '&' + this.appliedFilters() : ''}`);
+      const page = await this.auth.accountRequest<{items: Expense[]; next_offset: number|null; totales?: FilterTotal[]}>('GET', `${this.path}?offset=${offset}&${this.appliedFilters()}&orden=${this.expenseOrder()}`);
       if (!this.alive || version !== this.historyVersion) return;
       if (!more) this.filteredTotals.set(page.totales ?? null);
-      if (!more && !this.hasActiveFilters()) this.recentPage.set(page.items);
+      if (!more && !this.hasActiveFilters() && this.expenseOrder() === 'carga' && this.expenseKind() === 'gasto') {
+        this.recentPage.set(page.items);
+      }
       const rows = more ? [...this.items(), ...page.items] : page.items;
       this.items.set([...new Map(rows.map(row => [row.id, row])).values()]);
       this.next.set(page.next_offset);
@@ -605,9 +625,16 @@ export class Expenses implements OnInit {
         this.loading.set(false);
         refreshHistory = true;
       }
-      this.items.update(items => [row, ...items.filter(item => item.id !== row.id)].sort((a,b) => b.fecha.localeCompare(a.fecha) || b.id.localeCompare(a.id)));
-      this.recentPage.update(items => [row, ...items.filter(item => item.id !== row.id)]
-        .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id.localeCompare(a.id)));
+      const update = (items: Expense[]) => editing
+        ? items.map(item => item.id === row.id ? row : item)
+        : [row, ...items.filter(item => item.id !== row.id)];
+      if (this.expenseKind() !== 'deuda' && !this.hasActiveFilters()) this.items.update(items => {
+        const rows = update(items);
+        return this.expenseOrder() === 'fecha'
+          ? rows.sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id.localeCompare(a.id))
+          : rows;
+      });
+      this.recentPage.update(update);
       if (quick) {
         this.pendingQuick = undefined;
         this.quickAmount = '';
@@ -624,7 +651,7 @@ export class Expenses implements OnInit {
       this.lastSaved.set(row.id); this.savedAccount=row.cuenta_id;
       if (!editing) this.offerUndo(row);
       this.summaryRevision.update(n=>n+1); this.summaryChanged.emit();
-      if(this.hasActiveFilters()){this.notice.set('Guardado. La lista respeta los filtros; el gasto puede quedar fuera de los resultados.');}
+      if(this.hasActiveFilters() || this.expenseKind() === 'deuda'){this.notice.set('Guardado. La lista respeta los filtros; el gasto puede quedar fuera de los resultados.');}
       if (quick) this.quickSaved.emit();
     } catch (error) {
       if (error instanceof AnomalyCancelled) return;

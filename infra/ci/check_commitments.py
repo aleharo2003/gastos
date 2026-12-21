@@ -120,6 +120,18 @@ def check_commitments(runtime_url,migration_url):
                 assert list_people(session, user, space, '2026-11')['totales'] == [
                     {'persona_id': None, 'moneda': 'ARS', 'total': '23.51'},
                 ]
+                backdated = ExpenseInput(id=uuid4(), fecha='2026-11-16', descripcion='Carga posterior',
+                                         moneda='ARS', importe='2.00')
+                create_expense(session, user, space, bank, backdated)
+                for order in ('carga', 'fecha'):
+                    result = list_expenses(session, user, space, None, filters=ExpenseFilters(tipo='gasto', orden=order))
+                    if order == 'carga':
+                        assert result['items'][0]['id'] == str(backdated.id)
+                    else:
+                        assert result['items'][-1]['id'] == str(backdated.id)
+                combined = list_expenses(session, user, space, None, filters=ExpenseFilters(tipo='todos', orden='carga'))
+                assert any(row.get('pago_cuota') for row in combined['items'])
+                assert combined['totales'] == [{'moneda': 'ARS', 'total': '55.51'}]
                 savepoint.rollback()
 
         call(check_expense_kinds)

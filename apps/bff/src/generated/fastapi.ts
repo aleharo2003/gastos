@@ -2200,7 +2200,8 @@ export interface operations {
                 texto?: string;
                 aproximada?: boolean;
                 solo_principal?: boolean;
-                tipo?: ("gasto" | "deuda") | null;
+                tipo?: ("gasto" | "deuda" | "todos") | null;
+                orden?: "carga" | "fecha";
             };
             header?: never;
             path: {
@@ -3199,7 +3200,8 @@ export interface operations {
                 texto?: string;
                 aproximada?: boolean;
                 solo_principal?: boolean;
-                tipo?: ("gasto" | "deuda") | null;
+                tipo?: ("gasto" | "deuda" | "todos") | null;
+                orden?: "carga" | "fecha";
             };
             header?: never;
             path: {
