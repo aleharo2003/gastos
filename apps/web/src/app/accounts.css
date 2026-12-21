@@ -236,11 +236,10 @@ section{border-top:1px solid var(--g-border);padding-top:12px;margin-top:20px}h3
   gap: .75rem;
 }
 .today-summary-grid { margin-block: .75rem; }
-.today-summary-grid > section { margin: 0; min-width: 0; }
+.today-summary-grid > section { margin: 0; }
 .today-summary-grid .today-balance-totals { grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); }
 .today-metric { display: grid; align-content: start; gap: .5rem; }
 .today-metric > strong { overflow-wrap: anywhere; font-size: 1.15rem; }
-.today-metric button { width: fit-content; }
 .today-metric p { margin: 0; }
 .today-guide ol { list-style: none; padding: 0; margin: .75rem 0 0; }
 .today-guide li {
@@ -249,15 +248,12 @@ section{border-top:1px solid var(--g-border);padding-top:12px;margin-top:20px}h3
   justify-items: start;
   gap: .35rem;
   padding: .75rem;
-  border: 1px solid var(--g-border);
-  border-radius: .625rem;
 }
 .guide-done { font-weight: 700; }
 .due-overdue { color: var(--piggo-danger); font-weight: 700; }
-.settings-nav { margin-block-start: .75rem; }
 .settings-nav button[aria-pressed="true"] {
   background: var(--g-accent);
-  color: var(--g-on-accent, white);
+  color: var(--g-on-accent);
 }
 
 .today-header button, .today-guide button, .today-metric button, .settings-nav button, .restore-guide {
