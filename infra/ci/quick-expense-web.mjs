@@ -123,12 +123,13 @@ export async function checkQuickExpense(page, space, stage) {
   await editor.locator('#expense-amount').waitFor({ state: 'hidden' });
   stage('CTAS-28: mostrar el acceso rápido con el editor colapsado');
   await quick.waitFor();
-  stage('CTAS-28: iniciar carga rápida desde el editor colapsado');
-  await quick.tap();
+  // Los pasos anteriores comprueban los toques. Este recorrido conserva el foco por teclado.
+  stage('CTAS-28: iniciar carga rápida con el teclado desde el editor colapsado');
+  await quick.press('Enter');
   await quickInput.waitFor();
   await quick.waitFor({ state: 'hidden' });
   stage('CTAS-28: recuperar el acceso al cerrar la carga rápida');
-  await page.getByRole('button', { name: 'Cerrar carga rápida' }).tap();
+  await page.getByRole('button', { name: 'Cerrar carga rápida' }).press('Enter');
   await quickInput.waitFor({ state: 'hidden' });
   await quick.waitFor();
   stage('CTAS-28: ocultar de nuevo el acceso al abrir el editor');
