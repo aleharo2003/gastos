@@ -5,6 +5,7 @@ import { ExpenseTrend } from './expense-trend';
 import { FormsModule } from '@angular/forms';
 import { MoneyInput } from './money-input';
 import { ExpensePersonPicker } from './expense-people';
+import { ExpenseVoiceEntry, type VoiceExpense } from './expense-voice-entry';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AnomalyCancelled, confirmAnomaly } from './confirm-anomaly';
 import type { SavedQuote } from './payment-quote';
@@ -39,11 +40,12 @@ export function showAmount(value: string): string {
   const [whole, fraction] = value.split('.');
   return whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + fraction;
 }
-@Component({ selector: 'app-expenses', imports: [ExpenseTrend, FormsModule, Receipts, SimilarExpenses, ExpenseTotals, MoneyInput, ExpensePersonPicker], templateUrl: './expenses.html', styleUrl: './expenses.css' })
+@Component({ selector: 'app-expenses', imports: [ExpenseTrend, FormsModule, Receipts, SimilarExpenses, ExpenseTotals, MoneyInput, ExpensePersonPicker, ExpenseVoiceEntry], templateUrl: './expenses.html', styleUrl: './expenses.css' })
 export class Expenses implements OnInit {
   @Input({ required: true }) space = '';
   @Input({ required: true }) account: AccountOption = { id: '', nombre: '' };
   @Input() accounts: AccountOption[] = [];
+  @Input() active = true;
   @Output() summaryChanged=new EventEmitter<void>();
   @Output() quickSaved = new EventEmitter<void>();
   @Output() quickClosed = new EventEmitter<void>();
@@ -126,14 +128,39 @@ export class Expenses implements OnInit {
       this.error.set(account ? 'Ingresá un importe mayor que cero, con hasta dos decimales.' : 'Elegí la cuenta habitual del gasto.');
       return;
     }
+    await this.submitQuickExpense(account, category.id, category.label, this.quickCurrency, amount, this.quickPeople);
+  }
+
+  get voiceAccounts(): readonly AccountOption[] {
+    return this.account.id && !this.accounts.some(account => account.id === this.account.id)
+      ? [this.account, ...this.accounts] : this.accounts;
+  }
+
+  async saveVoiceExpense(draft: VoiceExpense): Promise<void> {
+    if (!this.quickOpen() || this.editing || this.saving()) return;
+    const amount = normalizeAmount(draft.amount);
+    const description = draft.description.trim();
+    if (!amount || !description || [...description].length > 160 ||
+        !this.voiceAccounts.some(account => account.id === draft.account) ||
+        !this.quickCategories.some(category => category.id === draft.category) ||
+        !['ARS', 'USD', 'EUR'].includes(draft.currency)) {
+      this.error.set('Revisá el importe, la cuenta, la categoría y la descripción antes de guardar.');
+      return;
+    }
+    await this.submitQuickExpense(draft.account, draft.category, description, draft.currency, amount, []);
+  }
+
+  private async submitQuickExpense(account: string, category: string, description: string, currency: string,
+    amount: string, people: string[]): Promise<void> {
     this.error.set('');
+    this.notice.set('');
     const path = this.accountPath(account);
     const previous = this.pendingQuick;
-    if (previous?.path !== path || previous.body.importe !== amount || previous.body.categoria !== category.id || previous.body.moneda !== this.quickCurrency ||
-      (previous.body.personas ?? []).join(',') !== this.quickPeople.join(',')) {
-      this.pendingQuick = { path, body: { id: crypto.randomUUID(), fecha: today(), descripcion: category.label,
-        moneda: this.quickCurrency, importe: amount, categoria: category.id,
-        ...(this.quickPeople.length ? { personas: this.quickPeople } : {}) } };
+    if (previous?.path !== path || previous.body.importe !== amount || previous.body.categoria !== category ||
+        previous.body.moneda !== currency || previous.body.descripcion !== description ||
+        (previous.body.personas ?? []).join(',') !== people.join(',')) {
+      this.pendingQuick = { path, body: { id: crypto.randomUUID(), fecha: today(), descripcion: description,
+        moneda: currency, importe: amount, categoria: category, ...(people.length ? { personas: people } : {}) } };
     }
     await this.savePaid(path, this.pendingQuick!.body, null, true);
   }
@@ -642,13 +669,14 @@ export class Expenses implements OnInit {
           ? items.filter(item => item.id !== row.id)
           : items.map(item => item.id === row.id ? row : item)
         : [row, ...items.filter(item => item.id !== row.id)];
-      if (this.expenseKind() !== 'deuda' && !this.hasActiveFilters()) this.items.update(items => {
+      const matchesAccount = !this.account.id || row.cuenta_id === this.account.id;
+      if ((!quick || matchesAccount) && this.expenseKind() !== 'deuda' && !this.hasActiveFilters()) this.items.update(items => {
         const rows = update(items);
         return this.expenseOrder() === 'fecha'
           ? rows.sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id.localeCompare(a.id))
           : rows;
       });
-      this.recentPage.update(update);
+      if (!quick || matchesAccount) this.recentPage.update(update);
       if (quick) {
         this.pendingQuick = undefined;
         this.quickAmount = '';

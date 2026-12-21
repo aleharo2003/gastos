@@ -16,6 +16,8 @@
         <img class="piggo-mascot mascot-registration" src="brand/piggo/mascota-registro.png" alt="" width="160" height="120">
         Carga rápida
       </h3>
+      <app-expense-voice-entry [accounts]="voiceAccounts" [categories]="quickCategories" [saving]="saving()" [active]="active"
+        (submitted)="saveVoiceExpense($event)" />
       <label for="quick-expense-amount">Importe en {{ quickCurrency }}</label>
       @let validQuickAmount = !!normalizeAmount(quickAmount);
       <input class="expense-amount" id="quick-expense-amount" type="text" inputmode="decimal" appMoneyInput
