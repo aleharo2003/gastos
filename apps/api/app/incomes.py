@@ -14,6 +14,7 @@ from app.expenses import require_account
 from app.movement_categories import lock_catalog, require_active_category
 
 router = APIRouter()
+ARGENTINA = ZoneInfo('America/Argentina/Buenos_Aires')
 AMOUNT = re.compile(r'(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,2})?')
 
 class IncomeInput(BaseModel):
@@ -266,7 +267,7 @@ def savings_summary(session, user, space, month, today, offset=0):
 def get_savings_summary(space: UUID, request: Request, response: Response,
                         month: str = Query(pattern=r'^(19[0-9]{2}|20[0-9]{2})-(0[1-9]|1[0-2])$'),
                         offset: int = Query(default=0, ge=0, le=100000)):
-    today = datetime.now(ZoneInfo('America/Argentina/Buenos_Aires')).date()
+    today = datetime.now(ARGENTINA).date()
     return execute(request, response, space, lambda session, user: savings_summary(
         session, user, space, month, today, offset,
     ), repeatable_read=True)
@@ -294,10 +295,11 @@ def get_incomes(space: UUID, request: Request, response: Response,
 
 @router.get('/spaces/{space}/account-balance')
 def get_balance(space: UUID, request: Request, response: Response, account: UUID | None = None,
-                por_cuenta: bool = False):
-    if account is not None and por_cuenta:
+                por_cuenta: bool = False, al_dia: bool = False):
+    if (account is not None and por_cuenta) or (al_dia and not por_cuenta):
         raise HTTPException(422, 'Elegí un tipo de consulta de saldo', headers=NO_STORE)
+    through = datetime.now(ARGENTINA).date() if al_dia else None
     return execute(request, response, space, lambda session, user: account_balance(
-        session, user, space, account, by_account=por_cuenta,
+        session, user, space, account, by_account=por_cuenta, through=through,
         classify_adjustments=request.headers.get('x-piggo-balance-breakdown') == 'adjustments',
     ))

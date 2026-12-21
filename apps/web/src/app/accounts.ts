@@ -362,7 +362,7 @@ export class Accounts implements OnInit {
     this.balancesError.set(false);
     try {
       const result = await this.auth.accountRequest<AccountBalances>(
-        'GET', `/api/spaces/${encodeURIComponent(this.space)}/account-balance?por_cuenta=true`,
+        'GET', `/api/spaces/${encodeURIComponent(this.space)}/account-balance?por_cuenta=true${this.tab() === 'today' ? '&al_dia=true' : ''}`,
       );
       if (!Array.isArray(result?.totales) || !Array.isArray(result.saldos_por_cuenta)) throw new Error('Saldos inválidos');
       if (this.alive && request === this.balancesRequest) this.balances.set(result);

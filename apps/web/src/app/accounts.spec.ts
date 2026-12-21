@@ -60,6 +60,9 @@ describe('Cuentas', () => {
         : [],
       next_offset: null,
     }));
+    expect(balance.mock.calls.filter(([, path]) => String(path).includes('por_cuenta='))).toEqual([
+      ['GET', '/api/spaces/space-1/account-balance?por_cuenta=true&al_dia=true'],
+    ]);
     const panel: HTMLElement = fixture.nativeElement.querySelector('.today-balances');
     expect(panel.querySelector('.today-balance-totals')?.textContent).toContain('ARS 1.250,00');
     expect(panel.querySelector('.today-balance-totals')?.textContent).toContain('USD 35,50');
