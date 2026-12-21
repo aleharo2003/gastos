@@ -13,8 +13,10 @@ function argentinaDate() {
 
 async function addAccount(page, space, name, stage) {
   stage('CTAS-28: abrir formulario para ' + name);
-  const panel = page.locator('details.account-create');
-  if (!(await panel.evaluate(node => node.open))) await panel.locator('summary').tap();
+  const panel = page.locator('#new-account-panel');
+  const action = page.getByRole('button', { name: 'Nueva cuenta', exact: true });
+  await action.tap();
+  assert.equal(await panel.getByLabel('Nombre de la nueva cuenta').evaluate(node => node === document.activeElement), true);
   await panel.getByLabel('Nombre de la nueva cuenta').fill(name);
   await panel.getByLabel('Saldo inicial').fill('1000');
   const [response] = await Promise.all([
@@ -53,6 +55,9 @@ export async function checkQuickExpense(page, space, stage) {
   stage('CTAS-75: ver moneda y saldo inicial en la tarjeta');
   await balance.getByText('Saldo ARS', { exact: true }).waitFor();
   await opening.waitFor();
+  const currencyTotal = page.locator('.currency-total').filter({ hasText: 'Pesos argentinos' });
+  await currencyTotal.getByText('ARS 2.000,00', { exact: true }).waitFor();
+  assert(await page.locator('.accounts-overview').evaluate(node => node.scrollWidth <= node.clientWidth));
   stage('CTAS-28: guardar y recuperar la preferencia');
   const quick = page.getByRole('button', { name: '+ Gasto rápido', exact: true });
   const picker = page.getByLabel('Cuenta habitual');
@@ -103,20 +108,33 @@ export async function checkQuickExpense(page, space, stage) {
   stage('CTAS-75: verificar que Deshacer restaure el saldo inicial');
   await opening.waitFor();
   console.log('OK CTAS-75: saldo visible en ARS, 1.000,00 → 874,50 → 1.000,00.');
-  stage('CTAS-28: mostrar el acceso rápido solo al cerrar el formulario de gasto');
-  await menu.tap();
+  stage('CTAS-28: volver a Gastos desde el menú');
+  await collapsedMenu.tap();
   await page.getByRole('button', { name: 'Gastos', exact: true }).tap();
   const editor = page.locator('app-expenses:not([hidden]) .expense-editor');
   const summary = editor.locator(':scope > summary');
+  stage('CTAS-28: comprobar el acceso rápido con el editor abierto');
+  await editor.waitFor();
+  if (!(await editor.evaluate(node => node.open))) await summary.press('Enter');
   await editor.locator('#expense-amount').waitFor();
   await quick.waitFor({ state: 'hidden' });
-  await summary.tap();
-  await quick.tap();
+  stage('CTAS-28: colapsar el editor con su control accesible');
+  await summary.press('Enter');
+  await editor.locator('#expense-amount').waitFor({ state: 'hidden' });
+  stage('CTAS-28: mostrar el acceso rápido con el editor colapsado');
+  await quick.waitFor();
+  // Los pasos anteriores comprueban los toques. Este recorrido conserva el foco por teclado.
+  stage('CTAS-28: iniciar carga rápida con el teclado desde el editor colapsado');
+  await quick.press('Enter');
   await quickInput.waitFor();
   await quick.waitFor({ state: 'hidden' });
-  await page.getByRole('button', { name: 'Cerrar carga rápida' }).tap();
+  stage('CTAS-28: recuperar el acceso al cerrar la carga rápida');
+  await page.getByRole('button', { name: 'Cerrar carga rápida' }).press('Enter');
+  await quickInput.waitFor({ state: 'hidden' });
   await quick.waitFor();
-  await summary.tap();
+  stage('CTAS-28: ocultar de nuevo el acceso al abrir el editor');
+  await summary.press('Enter');
+  await editor.locator('#expense-amount').waitFor();
   await quick.waitFor({ state: 'hidden' });
 
   console.log('OK CTAS-28: dos toques más el importe, cuenta habitual, regreso y Deshacer.');

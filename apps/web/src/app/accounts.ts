@@ -49,7 +49,7 @@ type AccountBalances = AccountBalance & { saldos_por_cuenta: (BalanceAmount & { 
 @Component({
   selector: 'app-accounts', imports: [FormsModule, MoneyInput, AccountBalanceAdjustment, CategorySettings, SpaceExport, ExpenseImport, ExpensePeople, TodayCategoryReport, ExpenseTrend, Movements, Expenses, Planning, Incomes, Transfers, SavingsGoals, SavingsSummary, Commitments, DueOverview, ReminderPreferences, BudgetAlerts, UsdSales, UsdHolding, UsdReferenceEditor],
   providers: [UsdReference],
-  templateUrl: './accounts.html', styleUrl: './accounts.css',
+  templateUrl: './accounts.html', styleUrls: ['./accounts.css', './account-overview.css'],
 })
 export class Accounts implements OnInit {
   @Input({ required: true }) space = '';
@@ -139,6 +139,21 @@ export class Accounts implements OnInit {
   readonly saving = signal(false);
   readonly error = signal('');
   readonly createError = signal('');
+  private readonly createOpen = signal<boolean | null>(null);
+  readonly accountFormOpen = computed(() => this.createOpen() ?? (this.tab() !== 'accounts' && !this.items().length));
+  readonly formatAccountRate = formatUsdRate;
+
+  toggleCreateAccount(open: boolean): void {
+    if (this.saving()) return;
+    this.createOpen.set(open);
+    if (!open) this.createError.set('');
+    this.focusAccountControl(open ? 'account-name' : 'new-account-action');
+  }
+
+  private focusAccountControl(id: string): void {
+    this.changeDetector.detectChanges();
+    this.document.getElementById(id)?.focus();
+  }
   readonly notice = signal('');
   readonly next = signal<number | null>(null);
   readonly tab = signal<'today' | 'expenses' | 'incomes' | 'movements' | 'accounts' | 'plan' | 'savings' | 'debts' | 'usd' | 'statistics' | 'settings'>(
@@ -636,6 +651,7 @@ export class Accounts implements OnInit {
     const profile = this.accountProfile();
     if (!profile) return;
     this.saving.set(true);
+    let created = false;
     const values = { nombre: name, ...profile };
     if (!this.pending || Object.keys(this.pending).length !== Object.keys(values).length + 1
       || Object.entries(values).some(([key, value]) => this.pending?.[key as keyof NewAccount] !== value)) {
@@ -652,16 +668,23 @@ export class Accounts implements OnInit {
       this.cardDueDay = null;
       this.investmentDue = '';
       this.annualRate = '';
+      this.createOpen.set(false);
       this.notice.set('Cuenta guardada.');
+      created = true;
       this.planRevision.update(this.incrementPlan);
       if (this.tab() === 'accounts') {
         void this.loadBalances();
       }
     } catch (error) {
-      if (this.alive) this.error.set(error instanceof HttpErrorResponse && error.status === 403
+      if (this.alive) this.createError.set(error instanceof HttpErrorResponse && error.status === 403
         ? 'No tenés permiso para crear cuentas en este espacio.'
         : 'No pudimos confirmar el guardado. Reintentá con los mismos datos; no se duplicará esta solicitud.');
-    } finally { if (this.alive) this.saving.set(false); }
+    } finally {
+      if (this.alive) {
+        this.saving.set(false);
+        if (created) this.focusAccountControl('new-account-action');
+      }
+    }
   }
   private accountProfile(): AccountProfile | null {
     const rawAmount = this.openingBalance.trim();
