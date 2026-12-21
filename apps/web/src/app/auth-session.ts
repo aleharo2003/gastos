@@ -43,7 +43,6 @@ export class AuthSession {
   private storageKey = '';
   private recoveryFactory?: () => Promise<SupabaseClient>;
   private recoveryClient?: SupabaseClient;
-  private autoSpaceUser?: string;
 
   async requestPasswordReset(email: string, redirectTo: string): Promise<void> {
     await this.client?.auth.resetPasswordForEmail(email.trim(), { redirectTo }).catch(() => undefined);
@@ -121,7 +120,7 @@ export class AuthSession {
       const { data, error } = await this.client.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo } });
       if (error?.name === 'AuthRetryableFetchError') return 'retry';
       if (error || !data.session) return 'check-email';
-      this.acceptRegisteredSession(data.session);
+      this.startSession(data.session);
       return 'signed-in';
     } catch {
       return 'retry';
@@ -135,28 +134,16 @@ export class AuthSession {
     try {
       const { data, error } = await this.client.auth.verifyOtp({ type: 'email', token_hash: token });
       if (error || !data.session) return false;
-      this.acceptRegisteredSession(data.session);
+      this.startSession(data.session);
       return true;
     } catch {
       return false;
     } finally { this.busy.set(false); }
   }
 
-  private acceptRegisteredSession(session: Session): void {
-    this.autoSpaceUser = session.user.id;
-    try { localStorage.setItem(this.pendingSpaceKey(session.user.id), '1'); } catch {}
+  private startSession(session: Session): void {
     this.acceptSession(session);
-    if (this.verified() && !this.personalSpace()) void this.createPersonalSpace();
     void this.client?.auth.startAutoRefresh().catch(() => {});
-  }
-
-  private pendingSpaceKey(userId: string): string {
-    return `${this.storageKey}-pending-space-${userId}`;
-  }
-
-  private hasPendingSpace(userId: string): boolean {
-    if (this.autoSpaceUser === userId) return true;
-    try { return localStorage.getItem(this.pendingSpaceKey(userId)) === '1'; } catch { return false; }
   }
 
   private acceptSession(session: Session | null): void {
@@ -164,7 +151,6 @@ export class AuthSession {
     this.generation++;
     const sameUser = !!session && session.user.id === this.session?.user.id;
     this.session = session;
-    if (this.autoSpaceUser !== session?.user.id) this.autoSpaceUser = undefined;
     if (!sameUser) {
       this.personalSpace.set('');
       this.personalSpaceId.set('');
@@ -188,8 +174,7 @@ export class AuthSession {
         this.message.set('No pudimos iniciar sesión. Revisá el email y la contraseña.');
         return;
       }
-      this.acceptSession(data.session);
-      void this.client.auth.startAutoRefresh().catch(() => {});
+      this.startSession(data.session);
     } catch {
       this.message.set('No pudimos conectar. Revisá tu conexión e intentá nuevamente.');
     } finally { this.busy.set(false); }
@@ -209,7 +194,7 @@ export class AuthSession {
       if (revision !== this.generation) return;
       if (identity.usuario_id !== session.user.id) throw new Error();
       this.verified.set(true);
-      if (!this.personalSpace() && this.hasPendingSpace(session.user.id)) void this.createPersonalSpace();
+      if (!this.personalSpace()) void this.createPersonalSpace();
     } catch (error) {
       if (revision !== this.generation) return;
       this.message.set(error instanceof HttpErrorResponse && error.status === 401
@@ -219,7 +204,7 @@ export class AuthSession {
   }
 
   async createPersonalSpace(): Promise<void> {
-    if (!this.session || !this.verified() || this.creatingSpace()) return;
+    if (!this.session || !this.verified() || this.creatingSpace() || this.personalSpace()) return;
     const session = this.session;
     this.creatingSpace.set(true);
     this.message.set('');
@@ -232,8 +217,6 @@ export class AuthSession {
       if (result.usuario_id !== session.user.id || result.espacio_id !== session.user.id || !result.nombre) throw new Error();
       this.personalSpaceId.set(result.espacio_id);
       this.personalSpace.set(result.nombre);
-      if (this.autoSpaceUser === session.user.id) this.autoSpaceUser = undefined;
-      try { localStorage.removeItem(this.pendingSpaceKey(session.user.id)); } catch {}
     } catch {
       if (this.session === session) this.message.set('No pudimos preparar tu espacio. Volvé a intentarlo.');
     } finally {
