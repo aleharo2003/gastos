@@ -412,7 +412,7 @@
             @if (rows.length) {
               <dl>
                 @for (row of rows; track row.moneda) {
-                  <div [class.negative]="row.saldo.startsWith('-')"><dt>{{ row.moneda }}</dt><dd>{{ balanceAmount(row.saldo) }}</dd></div>
+                  <div [class.negative]="row.saldo.startsWith('-')"><dt>Saldo {{ row.moneda }}</dt><dd>{{ balanceAmount(row.saldo) }}</dd></div>
                 }
               </dl>
             } @else { <p>Saldo no disponible</p> }

@@ -60,7 +60,8 @@ describe('Cuentas', () => {
 
   it('presenta los saldos por moneda y abre y cierra el alta desde la acción principal', async () => {
     const balances = vi.fn().mockResolvedValue({
-      totales: [{ moneda: 'ARS', saldo: '-802000.00' }, { moneda: 'USD', saldo: '2700.00' }],
+      totales: [{ moneda: 'ARS', saldo: '-802000.00' }, { moneda: 'USD', saldo: '2700.00' }]
+        .map(row => ({ ...row, ingresos: '0.00', gastos: '0.00' })),
       saldos_por_cuenta: [],
     });
     const { fixture, component } = setup(balances);

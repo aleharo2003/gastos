@@ -53,7 +53,7 @@ export async function checkQuickExpense(page, space, stage) {
   }).locator('.account-balance').first();
   const opening = balance.getByText('1.000,00', { exact: true });
   stage('CTAS-75: ver moneda y saldo inicial en la tarjeta');
-  await balance.getByText('ARS', { exact: true }).waitFor();
+  await balance.getByText('Saldo ARS', { exact: true }).waitFor();
   await opening.waitFor();
   const currencyTotal = page.locator('.currency-total').filter({ hasText: 'Pesos argentinos' });
   await currencyTotal.getByText('ARS 2.000,00', { exact: true }).waitFor();
