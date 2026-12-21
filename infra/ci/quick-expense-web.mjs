@@ -115,11 +115,15 @@ export async function checkQuickExpense(page, space, stage) {
   const summary = editor.locator(':scope > summary');
   stage('CTAS-28: comprobar el acceso rápido con el editor abierto');
   await editor.waitFor();
-  if (!(await editor.evaluate(node => node.open))) await summary.tap();
+  if (!(await editor.evaluate(node => node.open))) await summary.press('Enter');
   await editor.locator('#expense-amount').waitFor();
   await quick.waitFor({ state: 'hidden' });
+  stage('CTAS-28: colapsar el editor con su control accesible');
+  await summary.press('Enter');
+  await editor.locator('#expense-amount').waitFor({ state: 'hidden' });
+  stage('CTAS-28: mostrar el acceso rápido con el editor colapsado');
+  await quick.waitFor();
   stage('CTAS-28: iniciar carga rápida desde el editor colapsado');
-  await summary.tap();
   await quick.tap();
   await quickInput.waitFor();
   await quick.waitFor({ state: 'hidden' });
@@ -128,7 +132,8 @@ export async function checkQuickExpense(page, space, stage) {
   await quickInput.waitFor({ state: 'hidden' });
   await quick.waitFor();
   stage('CTAS-28: ocultar de nuevo el acceso al abrir el editor');
-  await summary.tap();
+  await summary.press('Enter');
+  await editor.locator('#expense-amount').waitFor();
   await quick.waitFor({ state: 'hidden' });
 
   console.log('OK CTAS-28: dos toques más el importe, cuenta habitual, regreso y Deshacer.');
