@@ -51,6 +51,30 @@ describe('Gastos', () => {
     await component.load(true);
     expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/space/accounts/account/expenses?offset=100&tipo=gasto&orden=fecha');
   });
+  it('edita la cuenta desde el historial de la cuenta original sin cambiar la moneda', async () => {
+    const { fixture, request, component } = setup({ id: 'account', nombre: 'Banco', moneda: 'ARS' });
+    fixture.componentRef.setInput('accounts', [
+      { id: 'account', nombre: 'Banco', moneda: 'ARS' },
+      { id: 'cash', nombre: 'Efectivo', tipo: 'efectivo', moneda: 'USD' },
+      { id: 'usd', nombre: 'Banco USD', tipo: 'banco', moneda: 'USD' },
+    ]);
+    await fixture.whenStable();
+    const row = { id: 'one', espacio_id: 'space', cuenta_id: 'account', fecha: '2026-11-06',
+      descripcion: 'Comida', moneda: 'ARS', importe: '12.00' };
+    component.items.set([row]);
+    component.edit(row);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const select: HTMLSelectElement = fixture.nativeElement.querySelector('#edit-expense-account');
+    expect(Array.from(select.options).map(option => option.value)).toEqual(['account', 'cash']);
+    select.value = 'cash';
+    select.dispatchEvent(new Event('change'));
+    request.mockResolvedValueOnce({ ...row, cuenta_id: 'cash' });
+    await component.save();
+    expect(request).toHaveBeenCalledWith('PATCH', '/api/spaces/space/accounts/account/expenses/one',
+      expect.objectContaining({ cuenta_destino_id: 'cash', nuevo: expect.objectContaining({ moneda: 'ARS' }) }));
+    expect(component.items()).toEqual([]);
+  });
   it('normaliza sin float ni redondeo',()=>{
     expect(normalizeAmount('0,10')).toBe('0.10');expect(normalizeAmount('999999999999.99')).toBe('999999999999.99');
     expect(showAmount('1234.50')).toBe('1.234,50');

@@ -80,7 +80,42 @@ def check_expenses_api(runtime_url, migration_url):
         denied(lambda:edit(reader,owner,account,changed,payload),403)
         denied(lambda:edit(other,owner,account,changed,payload),403)
         denied(lambda:edit(owner,owner,foreign,changed,payload),404)
-        sql_denied(owner,'UPDATE public.gastos SET cuenta_id=:a',{'a':foreign},'42501')
+        sql_denied(owner,'UPDATE public.gastos SET cuenta_id=:a',{'a':foreign},'23503')
+        destination, incompatible, inactive = uuid4(), uuid4(), uuid4()
+        with runtime_transaction(runtime,usuario_id=owner,espacio_id=owner) as s:
+            with s.begin_nested() as savepoint:
+                create_account(s, owner, owner, AccountInput(id=destination, nombre='Destino'))
+                create_account(s, owner, owner, AccountInput(id=incompatible, nombre='USD', tipo='banco',
+                                                             moneda='USD', saldo_inicial='0.00'))
+                create_account(s, owner, owner, AccountInput(id=inactive, nombre='Archivada'))
+                s.execute(text('UPDATE public.cuentas SET activa=false WHERE id=:id'), {'id': inactive})
+
+                def move(to):
+                    return edit_expense(s, owner, owner, account, payload.id,
+                                        ExpenseEdit(original=changed, nuevo=changed, cuenta_destino_id=to))
+
+                denied(lambda: move(foreign), 404)
+                for target, constraint in ((incompatible, 'moneda_de_cuenta'),
+                                            (inactive, 'cuenta_activa_para_movimientos')):
+                    try:
+                        with s.begin_nested():
+                            move(target)
+                    except DBAPIError as error:
+                        assert error.orig.diag.constraint_name == constraint
+                    else:
+                        raise AssertionError('Se movió un gasto a una cuenta no disponible')
+
+                def ars_balance(account_id):
+                    totals = account_balance(s, owner, owner, account_id)['totales']
+                    return next((Decimal(row['saldo']) for row in totals if row['moneda'] == 'ARS'), Decimal(0))
+
+                before = ars_balance(account)
+                moved = move(destination)
+                assert moved['id'] == str(payload.id) and moved['cuenta_id'] == str(destination)
+                assert move(destination) == moved
+                assert ars_balance(account) - before == Decimal('0.25')
+                assert ars_balance(destination) == Decimal('-0.25')
+                savepoint.rollback()
         with runtime_transaction(runtime,usuario_id=reader,espacio_id=owner) as s:
             assert s.execute(text('UPDATE public.gastos SET importe=2')).rowcount==0
         with runtime_transaction(runtime,usuario_id=other,espacio_id=other) as s:
