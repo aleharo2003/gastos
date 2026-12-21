@@ -21,6 +21,26 @@ describe('Login web', () => {
     fixture.detectChanges();
     return { fixture, auth };
   }
+  it('muestra la apertura automática y permite reintentar cuando falla', () => {
+    const { fixture, auth } = setup();
+    auth.signedIn.set(true);
+    auth.verified.set(true);
+    auth.creatingSpace.set(true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Preparando tu espacio personal');
+    expect(fixture.nativeElement.textContent).not.toContain('Volver a intentar');
+
+    auth.creatingSpace.set(false);
+    auth.message.set('No pudimos preparar tu espacio. Volvé a intentarlo.');
+    fixture.detectChanges();
+    const retry = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).find(
+      button => button.textContent.trim() === 'Volver a intentar',
+    );
+    expect(retry).toBeDefined();
+    retry?.click();
+    expect(auth.createPersonalSpace).toHaveBeenCalledOnce();
+  });
+
   it('abre el selector nativo al hacer clic en fechas editables', () => {
     const { fixture } = setup();
     for (const [type, readonly, expected] of [

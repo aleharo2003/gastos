@@ -175,18 +175,19 @@ async function run() {
     assert(space.usuario_id && space.usuario_id === space.espacio_id && space.nombre === 'Mi espacio');
     await confirm.getByRole('heading', { name: 'Mi espacio', exact: true }).waitFor();
     console.log('OK: el formulario y el correo reales abren automáticamente Mi espacio, sin un segundo login.');
-    stage = 'CTAS-28: abrir el espacio en Chromium táctil';
-    mobileContext = await browser.newContext({ ...devices['Pixel 7'],
-      storageState: await context.storageState(), serviceWorkers: 'block' });
+    stage = 'inicio de sesión en Chromium táctil';
+    mobileContext = await browser.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block' });
     await mobileContext.route('**/*', routeToFixture);
     const mobilePage = await mobileContext.newPage();
     mobilePage.setDefaultTimeout(15000);
     await mobilePage.goto(web);
     const spaceHeading = mobilePage.getByRole('heading', { name: 'Mi espacio', exact: true });
-    const openSpace = mobilePage.getByRole('button', { name: 'Abrir mi espacio', exact: true });
-    await spaceHeading.or(openSpace).first().waitFor();
-    // Una sesión ya confirmada puede mostrar el acceso en vez de abrirlo automáticamente.
-    if (await openSpace.isVisible()) await openSpace.tap();
+    await mobilePage.locator('#email').fill(email);
+    await mobilePage.locator('#password').fill(password);
+    await mobilePage.getByRole('button', { name: 'Ingresar', exact: true }).tap();
+    await spaceHeading.waitFor();
+    stage = 'restauración de la sesión al recargar';
+    await mobilePage.reload();
     await spaceHeading.waitFor();
     await checkQuickExpense(mobilePage, space.espacio_id, label => { stage = label; });
     assert(!routingFailed, 'Falló una ruta del navegador aislado');
