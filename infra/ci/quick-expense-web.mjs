@@ -108,19 +108,26 @@ export async function checkQuickExpense(page, space, stage) {
   stage('CTAS-75: verificar que Deshacer restaure el saldo inicial');
   await opening.waitFor();
   console.log('OK CTAS-75: saldo visible en ARS, 1.000,00 → 874,50 → 1.000,00.');
-  stage('CTAS-28: mostrar el acceso rápido solo al cerrar el formulario de gasto');
-  await menu.tap();
+  stage('CTAS-28: volver a Gastos desde el menú');
+  await collapsedMenu.tap();
   await page.getByRole('button', { name: 'Gastos', exact: true }).tap();
   const editor = page.locator('app-expenses:not([hidden]) .expense-editor');
   const summary = editor.locator(':scope > summary');
+  stage('CTAS-28: comprobar el acceso rápido con el editor abierto');
+  await editor.waitFor();
+  if (!(await editor.evaluate(node => node.open))) await summary.tap();
   await editor.locator('#expense-amount').waitFor();
   await quick.waitFor({ state: 'hidden' });
+  stage('CTAS-28: iniciar carga rápida desde el editor colapsado');
   await summary.tap();
   await quick.tap();
   await quickInput.waitFor();
   await quick.waitFor({ state: 'hidden' });
+  stage('CTAS-28: recuperar el acceso al cerrar la carga rápida');
   await page.getByRole('button', { name: 'Cerrar carga rápida' }).tap();
+  await quickInput.waitFor({ state: 'hidden' });
   await quick.waitFor();
+  stage('CTAS-28: ocultar de nuevo el acceso al abrir el editor');
   await summary.tap();
   await quick.waitFor({ state: 'hidden' });
 
