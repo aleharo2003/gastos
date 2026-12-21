@@ -52,7 +52,7 @@
         <li>
           <strong>Creá tu primera cuenta</strong>
           @if (items().length) { <span class="guide-done">Completado</span> }
-          @else { <button type="button" class="secondary" (click)="tab.set('accounts')">Crear cuenta</button> }
+          @else { <button type="button" class="secondary" (click)="tab.set('accounts'); toggleCreateAccount(true)">Crear cuenta</button> }
         </li>
         <li>
           <strong>Registrá tu saldo inicial</strong>

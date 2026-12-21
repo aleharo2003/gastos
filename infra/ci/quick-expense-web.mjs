@@ -13,8 +13,10 @@ function argentinaDate() {
 
 async function addAccount(page, space, name, stage) {
   stage('CTAS-28: abrir formulario para ' + name);
-  const panel = page.locator('details.account-create');
-  if (!(await panel.evaluate(node => node.open))) await panel.locator('summary').tap();
+  const panel = page.locator('#new-account-panel');
+  const action = page.getByRole('button', { name: 'Nueva cuenta', exact: true });
+  await action.tap();
+  assert.equal(await panel.getByLabel('Nombre de la nueva cuenta').evaluate(node => node === document.activeElement), true);
   await panel.getByLabel('Nombre de la nueva cuenta').fill(name);
   await panel.getByLabel('Saldo inicial').fill('1000');
   const [response] = await Promise.all([
@@ -51,8 +53,11 @@ export async function checkQuickExpense(page, space, stage) {
   }).locator('.account-balance').first();
   const opening = balance.getByText('1.000,00', { exact: true });
   stage('CTAS-75: ver moneda y saldo inicial en la tarjeta');
-  await balance.getByText('Saldo ARS', { exact: true }).waitFor();
+  await balance.getByText('ARS', { exact: true }).waitFor();
   await opening.waitFor();
+  const currencyTotal = page.locator('.currency-total').filter({ hasText: 'Pesos argentinos' });
+  await currencyTotal.getByText('ARS 2.000,00', { exact: true }).waitFor();
+  assert(await page.locator('.accounts-overview').evaluate(node => node.scrollWidth <= node.clientWidth));
   stage('CTAS-28: guardar y recuperar la preferencia');
   const quick = page.getByRole('button', { name: '+ Gasto rápido', exact: true });
   const picker = page.getByLabel('Cuenta habitual');

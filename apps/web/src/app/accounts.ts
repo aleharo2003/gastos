@@ -676,7 +676,7 @@ export class Accounts implements OnInit {
         void this.loadBalances();
       }
     } catch (error) {
-      if (this.alive) this.error.set(error instanceof HttpErrorResponse && error.status === 403
+      if (this.alive) this.createError.set(error instanceof HttpErrorResponse && error.status === 403
         ? 'No tenés permiso para crear cuentas en este espacio.'
         : 'No pudimos confirmar el guardado. Reintentá con los mismos datos; no se duplicará esta solicitud.');
     } finally {
