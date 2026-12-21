@@ -1338,6 +1338,8 @@ export interface components {
         };
         /** ExpenseEdit */
         ExpenseEdit: {
+            /** Cuenta Destino Id */
+            cuenta_destino_id?: string | null;
             nuevo: components["schemas"]["ExpenseInput"];
             original: components["schemas"]["ExpenseInput"];
         };

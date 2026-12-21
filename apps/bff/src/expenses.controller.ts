@@ -19,7 +19,7 @@ const expenseFields = ['id', 'fecha', 'descripcion', 'moneda', 'importe', 'categ
 const isoDate = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
 type ExpensePerson = { id: string; nombre: string };
 type Expense = ExpenseInput & SavedQuote & { espacio_id: string; cuenta_id: string; coincidencia_aproximada?: boolean; cuenta_nombre?: string; pago_cuota?: boolean };
-type ExpenseEdit = { original: ExpenseInput; nuevo: ExpenseInput };
+type ExpenseEdit = { original: ExpenseInput; nuevo: ExpenseInput; cuenta_destino_id?: string | null };
 type PendingExpense = Omit<ExpenseInput, 'fecha'>;
 type PendingPayment = Pick<ExpenseInput, 'fecha' | 'cotizacion_pago'>;
 function validAdditionalCategories(row: ExpenseInput): boolean {
@@ -232,7 +232,8 @@ export class ExpensesController {
     const body = value as ExpenseEdit;
     if (!UUID.test(id) || !body || !valid(body.original) || !valid(body.nuevo) ||
         body.original.id.toLowerCase() !== id.toLowerCase() || body.nuevo.id.toLowerCase() !== id.toLowerCase() ||
-        Object.keys(body).some(k => !['original','nuevo'].includes(k)) ||
+        Object.keys(body).some(k => !['original','nuevo','cuenta_destino_id'].includes(k)) ||
+        (body.cuenta_destino_id != null && (typeof body.cuenta_destino_id !== 'string' || !UUID.test(body.cuenta_destino_id))) ||
         [body.original,body.nuevo].some(r => Object.keys(r).some(k => !expenseFields.includes(k)))) throw new BadRequestException('Edicion invalida');
     return this.forward(token, space, account, body, 0, id.toLowerCase());
   }
@@ -363,6 +364,12 @@ export class ExpensesController {
         const result = data as { id?: string; anulado?: boolean } | null;
         if (result?.id !== voidTarget.id || result?.anulado !== true) throw new Error();
         return { id: result.id, anulado: true };
+      }
+      if (editId) {
+        const destination = (body as ExpenseEdit).cuenta_destino_id?.toLowerCase() ?? account;
+        const updated = expense(data, space, destination);
+        if (updated.id !== editId) throw new Error();
+        return updated;
       }
       if (body) return expense(data, space, account);
       const page = data as { items: unknown[]; next_offset: number | null; totales?: { moneda: string; total: string }[] };

@@ -87,6 +87,7 @@ export class Expenses implements OnInit {
     const currency = this.editing
       ? accountCurrency(this.accounts, this.editAccount) ?? (this.account.id === this.editAccount ? this.account.moneda : null)
       : this.account.id ? this.account.moneda : accountCurrency(this.accounts, this.createAccount);
+    if (this.editing && this.editAccount !== this.editSourceAccount) return this.editing.moneda;
     return (this.editing && this.editingQuote) || (currency ? this.editing?.moneda ?? currency : null);
   }
 
@@ -138,6 +139,7 @@ export class Expenses implements OnInit {
   }
   createAccount = '';
   editAccount = '';
+  editSourceAccount = '';
   private savedAccount = '';
   readonly summaryRevision = signal(0);
   readonly items = signal<Expense[]>([]);
@@ -420,6 +422,7 @@ export class Expenses implements OnInit {
     this.clearDetails();
     this.editorOpen = true;
     this.similarExpense.set(null);
+    this.editSourceAccount = item.cuenta_id;
     this.editAccount = item.cuenta_id;
     this.editingQuote = item.tasa_pago ? item.moneda : null;
     this.editing = {id:item.id,fecha:item.fecha,descripcion:item.descripcion,moneda:item.moneda,importe:item.importe,categoria:item.categoria ?? null, ...(item.categorias_adicionales?.length ? { categorias_adicionales: item.categorias_adicionales } : {})};
@@ -514,7 +517,7 @@ export class Expenses implements OnInit {
   ngOnInit() { void this.load(); }
   private accountPath(id:string) { return `/api/spaces/${encodeURIComponent(this.space)}/accounts/${encodeURIComponent(id)}/expenses`; }
   private get path() { return this.account.id ? this.accountPath(this.account.id) : `/api/spaces/${encodeURIComponent(this.space)}/expenses`; }
-  private get writePath() { return this.accountPath(this.editing ? this.editAccount : this.account.id || this.createAccount); }
+  private get writePath() { return this.accountPath(this.editing ? this.editSourceAccount : this.account.id || this.createAccount); }
   private itemPath(id:string) { return this.accountPath(this.items().find(row=>row.id===id)?.cuenta_id ?? (this.lastSaved()===id ? this.savedAccount : this.account.id)); }
   accountName(id:string) { return this.accounts.find(row=>row.id===id)?.nombre ?? this.recentPage().find(row => row.cuenta_id === id)?.cuenta_nombre ?? this.items().find(row=>row.cuenta_id===id)?.cuenta_nombre ?? (this.account.id===id ? this.account.nombre : 'Cuenta'); }
   repeatedAccountOption(): { id: string; nombre: string } | undefined {
@@ -522,6 +525,13 @@ export class Expenses implements OnInit {
     const item = this.recentPage().find(row => row.cuenta_id === this.createAccount);
     return item && { id: item.cuenta_id, nombre: item.cuenta_nombre ?? this.accountName(item.cuenta_id) };
   }
+  get editAccountOptions(): readonly AccountOption[] {
+    const currency = this.editing?.moneda;
+    return this.accounts.filter(account => account.id === this.editSourceAccount || !account.moneda ||
+      account.moneda === currency || (account.tipo === 'efectivo' && account.moneda !== 'EUR' &&
+        (currency === 'ARS' || currency === 'USD')));
+  }
+
   changeCreateAccount() { this.clearSuggestion(); this.pending=undefined; }
 
   async load(more = false): Promise<void> {
@@ -613,10 +623,12 @@ export class Expenses implements OnInit {
     let refreshHistory = false;
     try {
       const editing = this.editing;
+      const moving = !!original && this.editSourceAccount !== this.editAccount;
       const row = original
         ? await this.auth.accountRequest<Expense>('PATCH', `${path}/${original.id}`, {
           original,
           nuevo: { ...payload, id: original.id },
+          ...(moving ? { cuenta_destino_id: this.editAccount } : {}),
         })
         : await confirmAnomaly(confirmation => this.auth.accountRequest<Expense>('POST', path, { ...payload, ...confirmation }));
       if (!this.alive) return;
@@ -626,7 +638,9 @@ export class Expenses implements OnInit {
         refreshHistory = true;
       }
       const update = (items: Expense[]) => editing
-        ? items.map(item => item.id === row.id ? row : item)
+        ? moving && this.account.id && row.cuenta_id !== this.account.id
+          ? items.filter(item => item.id !== row.id)
+          : items.map(item => item.id === row.id ? row : item)
         : [row, ...items.filter(item => item.id !== row.id)];
       if (this.expenseKind() !== 'deuda' && !this.hasActiveFilters()) this.items.update(items => {
         const rows = update(items);
@@ -645,8 +659,9 @@ export class Expenses implements OnInit {
         this.clearDetails();
         this.editing = null; this.category = ''; this.date = today();
       }
-      this.notice.set(editing ? 'Cambios guardados.' : 'Gasto guardado.');
+      this.notice.set(moving ? 'Gasto movido a ' + this.accountName(row.cuenta_id) + '.' : editing ? 'Cambios guardados.' : 'Gasto guardado.');
       saved = true;
+      refreshHistory ||= moving;
       this.similarExpense.set(null);
       this.lastSaved.set(row.id); this.savedAccount=row.cuenta_id;
       if (!editing) this.offerUndo(row);
@@ -656,7 +671,7 @@ export class Expenses implements OnInit {
     } catch (error) {
       if (error instanceof AnomalyCancelled) return;
       if (this.alive) this.error.set(error instanceof HttpErrorResponse && error.status === 409 && this.editing
-        ? 'El gasto cambió desde otra sesión o corresponde a un pago de cuota. Tu formulario se conserva. Los pagos de cuotas no se editan desde Gastos; para otros gastos, actualizá la lista y revisá los valores actuales.'
+        ? 'El gasto cambió en otra sesión, la cuenta está archivada o el movimiento es un pago de cuota. Revisá la cuenta o actualizá la lista antes de reintentar.'
         : error instanceof HttpErrorResponse && error.status === 403
         ? 'No tenés permiso para registrar gastos en este espacio.'
         : error instanceof HttpErrorResponse && error.status === 422

@@ -24,6 +24,19 @@ describe('Gastos HTTP', () => {
     vi.stubGlobal('fetch', fetchMock);
   });
   afterEach(async () => { await app.close(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+  it('envía la edición a la cuenta original y valida el gasto en la cuenta elegida', async () => {
+    const destination = randomUUID();
+    const edit = { original: payload, nuevo: payload, cuenta_destino_id: destination };
+    const moved = { ...row, cuenta_id: destination };
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(moved)));
+    await request(app.getHttpServer()).patch(path + '/' + id).set('Authorization', 'Bearer token')
+      .send(edit).expect(200).expect(moved);
+    expect(String(fetchMock.mock.calls[0][0])).toBe(`https://api.example/spaces/${space}/accounts/${account}/expenses/${id}`);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual(edit);
+    await request(app.getHttpServer()).patch(path + '/' + id).set('Authorization', 'Bearer token')
+      .send({ ...edit, cuenta_destino_id: 'inválida' }).expect(400);
+  });
+
   it('guarda una persona del espacio y consulta sus gastos por mes', async () => {
     const endpoint = `/api/spaces/${space}/expense-people`;
     const person = { id: randomUUID(), nombre: 'Persona A' };

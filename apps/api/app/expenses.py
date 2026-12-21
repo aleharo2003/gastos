@@ -137,6 +137,7 @@ class ExpenseEdit(BaseModel):
     model_config = ConfigDict(extra='forbid')
     original: ExpenseInput
     nuevo: ExpenseInput
+    cuenta_destino_id: UUID | None = None
 
 
 def require_additional_categories(session, space, primary, categories, previous=()):
@@ -153,11 +154,14 @@ def edit_expense(session, user, space, account, expense_id, body):
         raise HTTPException(409,'Este gasto corresponde a un pago de cuota y no puede editarse desde gastos',headers=NO_STORE)
     if body.original.id != expense_id or body.nuevo.id != expense_id:
         raise HTTPException(422, 'Identificador inconsistente', headers=NO_STORE)
-    params = {'id':expense_id, 's':space, 'a':account}
+    destination = body.cuenta_destino_id or account
+    if destination != account:
+        require_account(session, user, space, destination, write=True)
+    params = {'id':expense_id, 's':space, 'a':account, 'destino':destination}
     if body.nuevo.categoria is not None or body.nuevo.categorias_adicionales:
         lock_catalog(session, space)
     row = session.execute(text('''SELECT * FROM public.gastos
-        WHERE id=:id AND espacio_id=:s AND cuenta_id=:a FOR UPDATE'''), params).mappings().one_or_none()
+        WHERE id=:id AND espacio_id=:s AND cuenta_id IN (:a, :destino) FOR UPDATE'''), params).mappings().one_or_none()
     if row is None or row.get('ajuste_saldo'):
         raise HTTPException(404, 'Gasto no disponible', headers=NO_STORE)
     if row['anulado_en'] is not None:
@@ -171,10 +175,12 @@ def edit_expense(session, user, space, account, expense_id, body):
                 and all(key not in value.model_fields_set or row.get(key, [] if key in ('categorias_adicionales', 'personas') else None) == getattr(value, key)
                         for key in OPTIONAL_EXPENSE_FIELDS))
     # A retry after a lost response returns the already saved state.
-    if matches(body.nuevo):
+    if row['cuenta_id'] == destination and matches(body.nuevo):
         return public_expense(row)
-    if not matches(body.original):
+    if row['cuenta_id'] != account or not matches(body.original):
         raise HTTPException(409, 'El gasto cambio; actualiza la lista antes de editar', headers=NO_STORE)
+    if destination != account and body.nuevo.moneda != row['moneda']:
+        raise HTTPException(422, 'Conservá la moneda al cambiar la cuenta', headers=NO_STORE)
     if 'categoria' in body.nuevo.model_fields_set and body.nuevo.categoria != row['categoria']:
         require_active_category(session, space, 'gasto', body.nuevo.categoria)
     params.update(f=body.nuevo.fecha, d=body.nuevo.descripcion, m=body.nuevo.moneda, i=body.nuevo.importe,
@@ -183,7 +189,7 @@ def edit_expense(session, user, space, account, expense_id, body):
     require_additional_categories(session, space, params['categoria'], params['categorias_adicionales'],
                                   row.get('categorias_adicionales', []))
     require_expense_people(session, space, params['personas'])
-    updated = session.execute(text('''UPDATE public.gastos SET fecha=:f, descripcion=:d, moneda=:m, importe=:i,
+    updated = session.execute(text('''UPDATE public.gastos SET cuenta_id=:destino, fecha=:f, descripcion=:d, moneda=:m, importe=:i,
         categoria=:categoria, categorias_adicionales=CAST(:categorias_adicionales AS text[]),
         personas=CAST(:personas AS uuid[]), nota=:nota, fecha_devengamiento=:fecha_devengamiento, fecha_vencimiento=:fecha_vencimiento
         WHERE id=:id AND espacio_id=:s AND cuenta_id=:a RETURNING *'''),params).mappings().one_or_none()
@@ -434,8 +440,8 @@ def pay_pending_expense(session, user, space, account, expense_id, payment):
     if row['gasto_id'] is not None:
         existing = session.execute(text("""
             SELECT * FROM public.gastos WHERE id=:id AND espacio_id=:space AND cuenta_id=:account
-        """), params).mappings().one()
-        if (existing['fecha'] != payment.fecha or existing['anulado_en'] is not None
+        """), params).mappings().one_or_none()
+        if (existing is None or existing['fecha'] != payment.fecha or existing['anulado_en'] is not None
                 or not matches_payment_quote(existing, payment.cotizacion_pago)):
             raise HTTPException(409, 'El gasto ya fue procesado', headers=NO_STORE)
         return public_expense(existing)

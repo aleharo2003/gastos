@@ -57,7 +57,7 @@
       <span class="expense-disclosure-icon" aria-hidden="true"></span>
     </summary>
   <form #expenseForm="ngForm" (ngSubmit)="save()">
-    @if (editing) { <h4>Editar gasto · {{ accountName(editAccount) }}</h4> }
+    @if (editing) { <h4>Editar gasto</h4> }
     <label for="expense-amount">Importe en {{ movementCurrency }}</label>
     <input class="expense-amount" id="expense-amount" name="amount" inputmode="decimal" appMoneyInput [(ngModel)]="amount"
       #amountControl="ngModel" required placeholder="0,00" [disabled]="saving()"
@@ -88,7 +88,20 @@
     }
     <label for="expense-description">Descripción</label>
     <input id="expense-description" name="description" [(ngModel)]="description" (ngModelChange)="clearSuggestion()" (blur)="requestSuggestion()" maxlength="160" required placeholder="Por ejemplo, supermercado" [disabled]="saving()">
-    @if (!account.id && !editing) {
+    @if (editing) {
+      <label for="edit-expense-account">Cuenta del gasto</label>
+      <select id="edit-expense-account" name="editExpenseAccount" [(ngModel)]="editAccount" [disabled]="saving()" required
+        aria-describedby="edit-expense-account-help">
+        <option [value]="editSourceAccount">{{ accountName(editSourceAccount) }} · Cuenta original</option>
+        @for (item of editAccountOptions; track item.id) {
+          @if (item.id !== editSourceAccount) { <option [value]="item.id">{{ item.nombre }}</option> }
+        }
+      </select>
+      <small id="edit-expense-account-help">
+        @if (editAccount === editSourceAccount) { Podés cambiar el gasto a una cuenta compatible con {{ editing.moneda }}. }
+        @else { El gasto se descontará de {{ accountName(editAccount) }} y se corregirá el saldo de {{ accountName(editSourceAccount) }}. }
+      </small>
+    } @else if (!account.id) {
       <label for="expense-account">Cuenta del gasto</label>
       <select id="expense-account" name="expenseAccount" [(ngModel)]="createAccount" (ngModelChange)="changeCreateAccount()" required [disabled]="saving()">
         <option value="">Elegí dónde lo pagaste</option>
