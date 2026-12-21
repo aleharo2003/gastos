@@ -259,3 +259,10 @@ section{border-top:1px solid var(--g-border);padding-top:12px;margin-top:20px}h3
   background: var(--g-accent);
   color: var(--g-on-accent, white);
 }
+
+.today-header button, .today-guide button, .today-metric button, .settings-nav button, .restore-guide {
+  width: auto;
+  min-height: 44px;
+  margin: 0;
+}
+.restore-guide { display: block; margin-block-start: .75rem; }

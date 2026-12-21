@@ -66,6 +66,7 @@ export class Accounts implements OnInit {
     }
   }
   readonly guideDismissed = signal(false);
+  readonly guideStarted = signal(false);
   readonly zeroOpeningBalance = signal(false);
   readonly firstExpense = signal<boolean | null>(null);
   private guideRequest = 0;
@@ -77,6 +78,16 @@ export class Accounts implements OnInit {
   dismissGuide(): void {
     this.guideDismissed.set(true);
     try { localStorage.setItem(this.guideKey + '-oculta', 'true'); } catch {}
+  }
+
+  restoreGuide(): void {
+    this.guideStarted.set(true);
+    this.guideDismissed.set(false);
+    try {
+      localStorage.removeItem(this.guideKey + '-oculta');
+      localStorage.setItem(this.guideKey + '-iniciada', 'true');
+    } catch {}
+    this.tab.set('today');
   }
 
   confirmZeroOpeningBalance(): void {
@@ -91,7 +102,12 @@ export class Accounts implements OnInit {
         'GET', `/api/spaces/${encodeURIComponent(this.space)}/expenses?tipo=gasto`,
       );
       if (this.alive && request === this.guideRequest && Array.isArray(result?.items)) {
-        this.firstExpense.set(result.items.length > 0);
+        const hasExpense = result.items.length > 0;
+        this.firstExpense.set(hasExpense);
+        if (!hasExpense && !this.guideStarted()) {
+          this.guideStarted.set(true);
+          try { localStorage.setItem(this.guideKey + '-iniciada', 'true'); } catch {}
+        }
       }
     } catch { /* Existing history remains available from Gastos. */ }
   }
@@ -446,6 +462,7 @@ export class Accounts implements OnInit {
   ngOnInit(): void {
     try {
       this.guideDismissed.set(localStorage.getItem(this.guideKey + '-oculta') === 'true');
+      this.guideStarted.set(localStorage.getItem(this.guideKey + '-iniciada') === 'true');
       this.zeroOpeningBalance.set(localStorage.getItem(this.guideKey + '-saldo-cero') === 'true');
     } catch {}
     const query = new URLSearchParams(this.document.location?.search ?? '');

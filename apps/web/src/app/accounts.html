@@ -42,6 +42,7 @@
     </div>
   </header>
   @if (!guideDismissed() && !loading() && !error() && (!items().length || firstExpense() !== null)
+      && (firstExpense() !== true || guideStarted())
       && (!items().length || !hasOpeningBalance() || firstExpense() === false)) {
     <section class="workspace-panel today-guide" aria-labelledby="today-guide-title">
       <header>
@@ -545,6 +546,9 @@
             <option [value]="option.id">{{ option.label }}</option>
           }
         </select>
+        @if (guideDismissed()) {
+          <button type="button" class="secondary restore-guide" (click)="restoreGuide()">Volver a mostrar la guía de inicio</button>
+        }
       </section>
     }
     @case ('data') {

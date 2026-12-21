@@ -51,7 +51,11 @@ describe('Cuentas', () => {
     component.dismissGuide();
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.today-guide')).toBeNull();
+    component.restoreGuide();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.today-guide')).not.toBeNull();
     localStorage.removeItem('piggo-primeros-pasos-space-1-oculta');
+    localStorage.removeItem('piggo-primeros-pasos-space-1-iniciada');
   });
 
   it('muestra la última venta en los dos inicios y en Deudas y actualiza al recibir una cotización', async () => {
