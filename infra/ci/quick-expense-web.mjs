@@ -123,6 +123,24 @@ export async function checkQuickExpense(page, space, stage) {
   await editor.locator('#expense-amount').waitFor({ state: 'hidden' });
   stage('CTAS-28: mostrar el acceso rápido con el editor colapsado');
   await quick.waitFor();
+  stage('CTAS-28: comprobar que los totales no tapen el acceso rápido en una pantalla baja');
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 360, height: 640 });
+  const covered = await quick.evaluate(async node => {
+    const positions = [];
+    const max = document.documentElement.scrollHeight - innerHeight;
+    for (let y = 0; y <= max; y += 20) {
+      scrollTo(0, y);
+      await new Promise(requestAnimationFrame);
+      const box = node.getBoundingClientRect();
+      const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      if (!node.contains(top)) positions.push(y);
+    }
+    scrollTo(0, 0);
+    return positions;
+  });
+  await page.setViewportSize(viewport);
+  assert.deepEqual(covered, [], 'El acceso rápido quedó tapado al desplazar la página');
   // Los pasos anteriores comprueban los toques. Este recorrido conserva el foco por teclado.
   stage('CTAS-28: iniciar carga rápida con el teclado desde el editor colapsado');
   await quick.press('Enter');
