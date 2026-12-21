@@ -9,6 +9,7 @@
         <span class="brand-tagline">Tu futuro, gasto a gasto</span>
       </div>
     </div>
+    @if (!auth.personalSpace() || !auth.verified() || registrationMode || recoveryMode) {
     <details class="preferences" #preferences (keydown.escape)="preferences.open = false; settingsTrigger.focus()">
       <summary #settingsTrigger>Configuración</summary>
       <div class="preferences-panel">
@@ -20,6 +21,7 @@
         </select>
       </div>
     </details>
+    }
   </header>
   <app-install-piggo />
   <section class="card" [class.workspace]="!recoveryMode && !registrationMode && auth.verified() && !!auth.personalSpace()" aria-labelledby="page-title">
