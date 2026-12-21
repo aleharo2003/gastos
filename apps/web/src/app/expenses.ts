@@ -45,6 +45,7 @@ export class Expenses implements OnInit {
   @Input({ required: true }) space = '';
   @Input({ required: true }) account: AccountOption = { id: '', nombre: '' };
   @Input() accounts: AccountOption[] = [];
+  @Input() active = true;
   @Output() summaryChanged=new EventEmitter<void>();
   @Output() quickSaved = new EventEmitter<void>();
   @Output() quickClosed = new EventEmitter<void>();

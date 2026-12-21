@@ -1,4 +1,5 @@
-import { Component, DestroyRef, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, effect, inject, input, output, signal } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import type { AccountOption } from './account-currency';
 import { decodeExpenseDictation, voiceKey } from './expense-dictation';
@@ -105,6 +106,7 @@ export class ExpenseVoiceEntry {
   readonly accounts = input.required<readonly AccountOption[]>();
   readonly categories = input.required<readonly { id: string; label: string }[]>();
   readonly saving = input(false);
+  readonly activeView = input(true, { alias: 'active' });
   readonly submitted = output<VoiceExpense>();
   readonly opened = signal(false);
   readonly listening = signal(false);
@@ -116,11 +118,22 @@ export class ExpenseVoiceEntry {
   private active?: Recognition;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.stop());
+    const document = inject(DOCUMENT);
+    const visibilityChanged = () => {
+      if (document.hidden) this.stop();
+    };
+    document.addEventListener('visibilitychange', visibilityChanged);
+    effect(() => {
+      if (!this.activeView()) this.stop();
+    });
+    inject(DestroyRef).onDestroy(() => {
+      document.removeEventListener('visibilitychange', visibilityChanged);
+      this.stop();
+    });
   }
 
   start(): void {
-    if (!this.recognitionType || this.active || this.saving()) return;
+    if (!this.recognitionType || this.active || this.saving() || !this.activeView()) return;
     this.opened.set(true);
     this.message.set('');
     const recognition = new this.recognitionType();
