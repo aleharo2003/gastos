@@ -58,6 +58,30 @@ describe('Cuentas', () => {
     localStorage.removeItem('piggo-primeros-pasos-space-1-iniciada');
   });
 
+  it('presenta los saldos por moneda y abre y cierra el alta desde la acción principal', async () => {
+    const balances = vi.fn().mockResolvedValue({
+      totales: [{ moneda: 'ARS', saldo: '-802000.00' }, { moneda: 'USD', saldo: '2700.00' }],
+      saldos_por_cuenta: [],
+    });
+    const { fixture, component } = setup(balances);
+    component.tab.set('accounts');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('.currency-totals')?.textContent).toContain('-802.000,00');
+    expect(root.querySelector('.currency-totals')?.textContent).toContain('2.700,00');
+    const action = root.querySelector<HTMLButtonElement>('#new-account-action')!;
+    const form = root.querySelector<HTMLElement>('#new-account-panel')!;
+    expect(form.hidden).toBe(true);
+    action.click();
+    expect(form.hidden).toBe(false);
+    expect(action.getAttribute('aria-expanded')).toBe('true');
+    form.querySelector<HTMLButtonElement>('button[type="button"]')?.click();
+    expect(form.hidden).toBe(true);
+    expect(action.getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('muestra la última venta en los dos inicios y en Deudas y actualiza al recibir una cotización', async () => {
     const previous = { fecha: installmentLocalDate(), tasa: '1705.0000' };
     const sale = { fecha: previous.fecha, tasa: '1715.0000' };

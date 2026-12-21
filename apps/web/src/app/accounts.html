@@ -260,51 +260,75 @@
 }
 <section class="workspace-panel accounts-panel" [hidden]="tab() !== 'accounts' && (items().length > 0 || tab() === 'today' || tab() === 'settings')"
   aria-labelledby="accounts-title">
-  <h3 id="accounts-title">Tus cuentas</h3>
-  <p>Una cuenta indica dónde tenés tu dinero: efectivo, banco o billetera.</p>
+  <header class="accounts-heading">
+    <h3 id="accounts-title">Tus cuentas</h3>
+    <button id="new-account-action" type="button" class="new-account-action"
+      (click)="toggleCreateAccount(!accountFormOpen())" [disabled]="saving()"
+      [attr.aria-expanded]="accountFormOpen()" aria-controls="new-account-panel">
+      <span aria-hidden="true">{{ accountFormOpen() ? '−' : '+' }}</span>
+      {{ accountFormOpen() ? 'Cerrar formulario' : 'Nueva cuenta' }}
+    </button>
+  </header>
   @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
   @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
   @if (loading()) { <p role="status">Cargando cuentas…</p> }
   @if (!items().length && !loading() && !error()) { <p>Todavía no tenés cuentas. Agregá la primera.</p> }
   @if (tab() === 'accounts') {
-    <section class="account-card" aria-labelledby="account-totals-title">
-      <h4 id="account-totals-title">Saldo de todas las cuentas</h4>
+    <section class="accounts-overview" aria-labelledby="account-totals-title">
+      <header class="accounts-overview-heading">
+        <h4 id="account-totals-title">Saldos de todas las cuentas</h4>
+        @if (!amountsHidden() && balances()) {
+          <button type="button" class="secondary" (click)="refreshDisplayedBalances()">Actualizar saldos</button>
+        }
+      </header>
       @if (amountsHidden()) {
         <p>Importes ocultos.</p>
       } @else if (balancesError()) {
         <p role="alert">No pudimos cargar los saldos.</p>
         <button type="button" class="secondary" (click)="loadBalances()">Reintentar</button>
       } @else if (balances(); as result) {
-        <dl>
-          @for (row of result.totales; track row.moneda) {
-            <div><dt>{{ row.moneda }}</dt><dd>{{ balanceAmount(row.saldo) }}</dd></div>
-          }
-        </dl>
-        <label for="account-total-currency">Consolidar en</label>
-        <select id="account-total-currency" [ngModel]="balanceCurrency()" (ngModelChange)="balanceCurrency.set($event)">
-          <option value="ARS">ARS</option>
-          <option value="USD">USD</option>
-        </select>
-        @if (consolidatedBalance(); as total) {
-          @if (total.value === null) {
-            <p>Hay monedas que no se pueden convertir con la cotización disponible.</p>
-          } @else {
-            <p><strong>{{ balanceCurrency() }} {{ formattedConsolidatedBalance(total.value) }}</strong></p>
-            @if (total.estimated) {
-              <p>Conversión estimada · 1 USD = ARS {{ referenceRate() }}
-                @if (referenceDate(); as date) { · Cotización del <time [attr.datetime]="date">{{ date.split('-').reverse().join('/') }}</time> }
-              </p>
+        <div class="accounts-overview-grid">
+          <dl class="currency-totals">
+            @for (row of result.totales; track row.moneda) {
+              <div class="currency-total" [class.negative]="row.saldo.startsWith('-')">
+                <dt>{{ row.moneda === 'ARS' ? 'Pesos argentinos' : row.moneda === 'USD' ? 'Dólares' : row.moneda === 'EUR' ? 'Euros' : row.moneda }}</dt>
+                <dd><span class="currency-code">{{ row.moneda }}</span> {{ balanceAmount(row.saldo) }}</dd>
+              </div>
+            } @empty { <div class="currency-total"><dt>Sin saldos registrados</dt><dd>—</dd></div> }
+          </dl>
+          <div class="consolidated-balance">
+            <div class="consolidated-heading">
+              <h5>Saldo consolidado</h5>
+              <div>
+                <label for="account-total-currency">Mostrar en</label>
+                <select id="account-total-currency" [ngModel]="balanceCurrency()" (ngModelChange)="balanceCurrency.set($event)">
+                  <option value="ARS">ARS</option>
+                  <option value="USD">USD</option>
+                </select>
+              </div>
+            </div>
+            @if (consolidatedBalance(); as total) {
+              @if (total.value === null) {
+                <p>Falta una cotización para convertir todos los saldos a {{ balanceCurrency() }}.</p>
+              } @else {
+                <p class="consolidated-amount"><span class="currency-code">{{ balanceCurrency() }}</span> {{ formattedConsolidatedBalance(total.value) }}</p>
+                @if (total.estimated) {
+                  <p class="consolidated-rate">Estimado · 1 USD = ARS {{ formatAccountRate(referenceRate()) }}
+                    @if (referenceDate(); as date) { · <time [attr.datetime]="date">{{ date.split('-').reverse().join('/') }}</time> }
+                  </p>
+                }
+              }
             }
-          }
-        }
-        <button type="button" class="secondary" (click)="refreshDisplayedBalances()">Actualizar saldos</button>
+          </div>
+        </div>
       } @else {
         <p role="status">Cargando saldos…</p>
       }
     </section>
   }
-  <details class="account-create" [open]="!items().length">
-    <summary>Nueva cuenta</summary>
+  <div id="new-account-panel" class="account-create" [hidden]="!accountFormOpen()"
+    role="region" aria-labelledby="new-account-title">
+    <h4 id="new-account-title">Agregar una cuenta</h4>
     <form #accountForm="ngForm" (ngSubmit)="save()">
       <label for="account-name">Nombre de la nueva cuenta</label>
       <input id="account-name" name="accountName" [(ngModel)]="name" required maxlength="80"
@@ -356,12 +380,16 @@
         }
       </div>
       @if (createError()) { <p class="error" role="alert">{{ createError() }}</p> }
-      <button type="submit" [disabled]="accountForm.invalid || !name.trim() || saving() || loading()">
-        {{ saving() ? 'Guardando…' : 'Agregar cuenta' }}
-      </button>
+      <div class="account-create-actions">
+        <button type="submit" [disabled]="accountForm.invalid || !name.trim() || saving() || loading()">
+          {{ saving() ? 'Guardando…' : 'Agregar cuenta' }}
+        </button>
+        <button type="button" class="secondary" (click)="toggleCreateAccount(false)" [disabled]="saving()">Cancelar</button>
+      </div>
     </form>
-  </details>
-  <ul class="account-grid record-grid">
+  </div>
+  @if (items().length) { <h4 class="account-list-heading">Cuentas activas</h4> }
+  <ul class="account-grid active-account-grid record-grid">
     @for (account of items(); track account.id) {
       <li class="account-card">
         <h4>{{ account.nombre }}</h4>
@@ -384,7 +412,7 @@
             @if (rows.length) {
               <dl>
                 @for (row of rows; track row.moneda) {
-                  <div><dt>Saldo {{ row.moneda }}</dt><dd>{{ balanceAmount(row.saldo) }}</dd></div>
+                  <div [class.negative]="row.saldo.startsWith('-')"><dt>{{ row.moneda }}</dt><dd>{{ balanceAmount(row.saldo) }}</dd></div>
                 }
               </dl>
             } @else { <p>Saldo no disponible</p> }
@@ -400,6 +428,10 @@
             [attr.aria-label]="'Ver gastos de ' + account.nombre">Ver gastos</button>
           <button type="button" class="secondary" (click)="openAccountHistory(account)"
             [attr.aria-label]="'Ver movimientos de ' + account.nombre">Ver movimientos</button>
+        </div>
+        <details class="account-management">
+          <summary>Administrar cuenta<span class="sr-only"> {{ account.nombre }}</span></summary>
+          <div class="account-actions">
           @if (!amountsHidden()) {
             <button type="button" class="secondary" (click)="adjustmentAccount.set(account.id)"
               [disabled]="!!adjustmentAccount() || !!changingState()"
@@ -410,7 +442,8 @@
           <button type="button" class="secondary" (click)="setAccountActive(account, false)"
             [disabled]="!!changingState() || loading() || inactiveLoading() || renaming() || adjustmentAccount() === account.id"
             [attr.aria-label]="'Desactivar ' + account.nombre">Desactivar</button>
-        </div>
+          </div>
+        </details>
         @if (adjustmentAccount() === account.id) {
           <app-account-balance-adjustment [space]="space" [account]="account.id" [name]="account.nombre"
             [openingCurrency]="account.moneda" [amountsHidden]="amountsHidden()"
@@ -454,6 +487,7 @@
       </li>
     }
   </ul>
+  <div class="account-list-actions">
   <button type="button" class="secondary" (click)="load()" [disabled]="loading() || saving()">Actualizar lista</button>
   @if (next() !== null) {
     <button type="button" class="secondary" (click)="load(true)" [disabled]="loading() || saving()">Ver más</button>
@@ -461,6 +495,7 @@
   <button type="button" class="secondary" (click)="toggleInactive()" [attr.aria-expanded]="showInactive()">
     {{ showInactive() ? 'Ocultar cuentas inactivas' : 'Ver cuentas inactivas' }}
   </button>
+  </div>
   @if (showInactive()) {
     <section aria-labelledby="inactive-accounts-title">
       <h4 id="inactive-accounts-title">Cuentas inactivas</h4>

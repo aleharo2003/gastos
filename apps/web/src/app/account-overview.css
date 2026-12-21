@@ -1,0 +1,101 @@
+.accounts-heading,
+.accounts-overview-heading,
+.consolidated-heading,
+.account-create-actions,
+.account-list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+}
+.accounts-heading, .accounts-overview-heading, .consolidated-heading {
+  justify-content: space-between;
+}
+.accounts-heading { margin-block-end: 1.25rem; }
+.accounts-heading h3 { margin: 0; font-size: clamp(1.5rem, 2vw, 2rem); }
+.accounts-heading button, .accounts-overview button, .account-create-actions button, .account-list-actions button {
+  inline-size: auto;
+  min-block-size: 44px;
+  margin: 0;
+}
+.new-account-action { display: inline-flex; align-items: center; gap: .5rem; }
+.new-account-action span { font-size: 1.25rem; line-height: 1; }
+.accounts-overview-heading { margin-block-end: .75rem; }
+.accounts-overview-heading h4, .consolidated-heading h5 { margin: 0; font-size: 1.05rem; }
+.accounts-overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .75rem;
+}
+.currency-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  gap: .75rem;
+  margin: 0;
+}
+.currency-total, .consolidated-balance, #new-account-panel {
+  min-inline-size: 0;
+  padding: clamp(.9rem, 1.6vw, 1.35rem);
+  border: 1px solid var(--g-border);
+  border-radius: var(--piggo-radius-card);
+  background: var(--g-surface);
+  color: var(--g-ink);
+}
+.currency-total {
+  display: grid;
+  align-content: space-between;
+  gap: .75rem;
+}
+.currency-total dt, .consolidated-heading label { color: var(--g-muted); font-size: .875rem; }
+.currency-total dd, .consolidated-amount, .active-account-grid .account-balance dd {
+  margin: 0;
+  color: var(--g-ink);
+  font-size: clamp(1.125rem, 1.5vw, 1.55rem);
+  font-weight: 760;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.currency-code { font-size: .72em; font-weight: 650; }
+.negative dd { color: var(--piggo-danger); }
+.active-account-grid .account-balance .negative dd { color: var(--piggo-danger); }
+.consolidated-balance {
+  display: grid;
+  align-content: start;
+  gap: .65rem;
+  border-color: var(--piggo-info);
+  background: color-mix(in srgb, var(--g-surface) 68%, var(--piggo-info-surface));
+}
+.consolidated-amount { font-size: clamp(1.5rem, 2.2vw, 2.15rem); }
+.consolidated-heading label { display: inline; margin: 0 .4rem 0 0; }
+.consolidated-heading select {
+  padding: .45rem .55rem;
+  border: 1px solid var(--g-border);
+  border-radius: .55rem;
+  background: var(--g-surface);
+  color: var(--g-ink);
+  font: inherit;
+}
+.consolidated-rate { margin: 0; font-size: .82rem; }
+#new-account-panel { margin-block: 1.25rem; }
+#new-account-panel h4 { margin: 0; }
+#new-account-panel form { max-inline-size: 56rem; }
+#new-account-panel .account-create-actions { margin-block-start: 1rem; }
+.account-list-heading { margin: 1.5rem 0 .75rem; }
+ul.active-account-grid {
+  --record-card-width: 16rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--record-card-width)), 1fr));
+  align-items: start;
+}
+.active-account-grid .account-card > .account-balance { margin-block-start: .65rem; }
+.active-account-grid .account-card > .account-balance dt {
+  align-self: center;
+  color: var(--g-muted);
+  font-size: .875rem;
+}
+.account-management { margin-block-start: .85rem; padding-block-start: .75rem; border-block-start: 1px solid var(--g-border); }
+.account-management summary { cursor: pointer; color: var(--g-muted); font-weight: 650; }
+.account-list-actions { margin-block-start: .75rem; }
+
+@media (min-width: 1150px) {
+  .accounts-overview-grid { grid-template-columns: minmax(0, 2.1fr) minmax(15rem, 1fr); }
+}
