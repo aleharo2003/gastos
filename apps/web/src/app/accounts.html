@@ -23,7 +23,6 @@
     <div class="section-group" data-tone="follow" role="group" aria-label="Seguimiento">
       <p aria-hidden="true">Seguimiento</p>
       <button type="button" (click)="tab.set('statistics'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'statistics' ? 'page' : null">Estadísticas</button>
-      <button type="button" (click)="tab.set('reminders'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'reminders' ? 'page' : null">Avisos</button>
       <button type="button" (click)="tab.set('usd'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'usd' ? 'page' : null">Cambio</button>
     </div>
     <div class="section-group" role="group" aria-label="Preferencias">
@@ -259,8 +258,6 @@
       [space]="space" [revision]="planRevision()" (openCategory)="openCategoryHistory($event)" />
   }
 }
-<app-reminder-preferences class="workspace-panel reminders-panel" [space]="space"
-  [active]="tab() === 'reminders'" [hidden]="tab() !== 'reminders'" (changed)="planRevision.update(incrementPlan)" />
 <section class="workspace-panel accounts-panel" [hidden]="tab() !== 'accounts' && (items().length > 0 || tab() === 'today' || tab() === 'settings')"
   aria-labelledby="accounts-title">
   <h3 id="accounts-title">Tus cuentas</h3>
@@ -521,6 +518,8 @@
         (click)="settingsSection.set('people')">Personas</button>
       <button type="button" class="secondary" [attr.aria-pressed]="settingsSection() === 'appearance'"
         (click)="settingsSection.set('appearance')">Apariencia</button>
+      <button type="button" class="secondary" [attr.aria-pressed]="settingsSection() === 'notifications'"
+        (click)="settingsSection.set('notifications')">Avisos</button>
       <button type="button" class="secondary" [attr.aria-pressed]="settingsSection() === 'data'"
         (click)="settingsSection.set('data')">Datos</button>
     </nav>
@@ -550,6 +549,10 @@
           <button type="button" class="secondary restore-guide" (click)="restoreGuide()">Volver a mostrar la guía de inicio</button>
         }
       </section>
+    }
+    @case ('notifications') {
+      <app-reminder-preferences class="workspace-panel reminders-panel" [space]="space"
+        [active]="true" (changed)="planRevision.update(incrementPlan)" />
     }
     @case ('data') {
       <section class="workspace-panel" aria-labelledby="data-settings-title">

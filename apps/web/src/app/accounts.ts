@@ -56,7 +56,7 @@ export class Accounts implements OnInit {
   readonly installmentReminder = signal<InstallmentReminder | null>(null);
   private readonly document = inject(DOCUMENT);
   readonly theme = inject(Theme);
-  readonly settingsSection = signal<'categories' | 'people' | 'appearance' | 'data'>('categories');
+  readonly settingsSection = signal<'categories' | 'people' | 'appearance' | 'notifications' | 'data'>('categories');
 
   goToOpeningBalance(): void {
     this.tab.set('accounts');
@@ -141,7 +141,7 @@ export class Accounts implements OnInit {
   readonly createError = signal('');
   readonly notice = signal('');
   readonly next = signal<number | null>(null);
-  readonly tab = signal<'today' | 'expenses' | 'incomes' | 'movements' | 'accounts' | 'plan' | 'savings' | 'debts' | 'reminders' | 'usd' | 'statistics' | 'settings'>(
+  readonly tab = signal<'today' | 'expenses' | 'incomes' | 'movements' | 'accounts' | 'plan' | 'savings' | 'debts' | 'usd' | 'statistics' | 'settings'>(
     inject(DOCUMENT).defaultView?.matchMedia?.('(max-width: 767px)').matches ? 'expenses' : 'today',
   );
   readonly sectionMenuOpen = signal(false);
