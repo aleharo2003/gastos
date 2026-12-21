@@ -671,7 +671,7 @@ export class Expenses implements OnInit {
     } catch (error) {
       if (error instanceof AnomalyCancelled) return;
       if (this.alive) this.error.set(error instanceof HttpErrorResponse && error.status === 409 && this.editing
-        ? 'El gasto cambió, la cuenta está archivada o el movimiento es un pago de cuota. Revisá la cuenta o actualizá la lista antes de reintentar.'
+        ? 'El gasto cambió en otra sesión, la cuenta está archivada o el movimiento es un pago de cuota. Revisá la cuenta o actualizá la lista antes de reintentar.'
         : error instanceof HttpErrorResponse && error.status === 403
         ? 'No tenés permiso para registrar gastos en este espacio.'
         : error instanceof HttpErrorResponse && error.status === 422

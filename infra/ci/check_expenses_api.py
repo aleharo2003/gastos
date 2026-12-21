@@ -17,6 +17,7 @@ from app.expenses import PendingExpenseInput, PendingExpensePayment, create_pend
 from app.commitments import today_overview
 from app.expense_import import ImportRequest, cancel_batch, import_rows, recent_batches
 from app.incomes import account_balance
+from app.receipts import list_receipts
 from app.movements import list_movements
 from app.movement_categories import CategoryCreate, CategoryUpdate, list_categories, save_category
 from app.reminder_preferences import DEFAULTS, ReminderPreferences, save_preferences
@@ -109,10 +110,18 @@ def check_expenses_api(runtime_url, migration_url):
                     totals = account_balance(s, owner, owner, account_id)['totales']
                     return next((Decimal(row['saldo']) for row in totals if row['moneda'] == 'ARS'), Decimal(0))
 
+                receipt = uuid4()
+                s.execute(text("""
+                    INSERT INTO public.comprobantes (id, espacio_id, gasto_id, nombre, mime, bytes, sha256, ruta)
+                    VALUES (:id, :space, :expense, 'ticket.pdf', 'application/pdf', 12, :digest, :path)
+                """), {'id': receipt, 'space': owner, 'expense': payload.id, 'digest': 'a' * 64,
+                       'path': f'{owner}/{payload.id}/{receipt}/ticket.pdf'})
                 before = ars_balance(account)
                 moved = move(destination)
                 assert moved['id'] == str(payload.id) and moved['cuenta_id'] == str(destination)
                 assert move(destination) == moved
+                assert list_receipts(s, owner, owner, destination, payload.id)['items'][0]['id'] == str(receipt)
+                denied(lambda: list_receipts(s, owner, owner, account, payload.id), 404)
                 assert ars_balance(account) - before == Decimal('0.25')
                 assert ars_balance(destination) == Decimal('-0.25')
                 savepoint.rollback()
