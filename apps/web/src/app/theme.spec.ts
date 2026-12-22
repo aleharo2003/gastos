@@ -12,7 +12,7 @@ describe('Preferencia de tema', () => {
     expect(localStorage.getItem('gastos.theme')).toBe('system');
     expect(theme.mode()).toBe('system');
   });
-  it.each(['ocean', 'forest', 'christmas'])('recupera y guarda la paleta %s', palette => {
+  it.each(['ocean', 'forest', 'christmas', 'cobalt', 'piglet', 'jungle'])('recupera y guarda la paleta %s', palette => {
     localStorage.setItem('gastos.theme', palette);
     const theme = TestBed.inject(Theme);
     expect(theme.mode()).toBe(palette);

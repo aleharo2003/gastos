@@ -85,6 +85,29 @@ app-accounts:has(app-expenses:not([hidden]) :is(.expense-editor[open], .quick-ex
   --workspace-panel-surface: var(--piggo-reminder-surface);
 }
 
+/* Skins drop the tint per section: white panels and a single accent. */
+:root:is([data-theme='cobalt'], [data-theme='piglet'], [data-theme='jungle']) .workspace .workspace-panel {
+  --panel-surface: var(--g-surface);
+  --panel-accent: var(--g-accent);
+  border-color: transparent;
+  border-inline-start-width: 1px;
+}
+:root:is([data-theme='cobalt'], [data-theme='piglet'], [data-theme='jungle']) .workspace .section-group {
+  --nav-accent: var(--g-accent);
+  --nav-surface: var(--g-soft);
+}
+:root:is([data-theme='cobalt'], [data-theme='piglet'], [data-theme='jungle']) .workspace .section-navigation { --rail-surface: var(--g-surface); }
+:root:is([data-theme='cobalt'], [data-theme='piglet'], [data-theme='jungle']) .workspace .sections { border-color: transparent; }
+:root:is([data-theme='cobalt'], [data-theme='piglet'], [data-theme='jungle']) .workspace .quick-expense-action {
+  border-color: transparent;
+  background: var(--piggo-action-background);
+  color: var(--piggo-action-foreground);
+}
+:root:is([data-theme='cobalt'], [data-theme='piglet'], [data-theme='jungle']) .workspace .expense-disclosure-icon {
+  background: var(--piggo-action-background);
+  color: var(--piggo-action-foreground);
+}
+
 @media (min-width: 1024px) {
   .workspace button { max-inline-size: max-content; }
 }
