@@ -39,6 +39,15 @@ fijan el esquema con `data-theme`. Se conserva la clave `gastos.theme` y el scri
 de inicialización previo al render para respetar las preferencias existentes.
 Requiere navegadores con `light-dark()` (Chrome/Edge 123+, Firefox 120+, Safari 17.5+).
 
+### Skins
+
+Cobalto (`cobalt`), Chanchito (`piglet`) y Selva (`jungle`) se eligen en Configuración,
+Apariencia. Siguen el esquema claro u oscuro del dispositivo, como las demás paletas.
+Suman `header-background` y `header-foreground`, y quitan el tinte de cada sección:
+esas reglas están en `styles.css`. Para agregar una, hay que sumarla en `theme.ts`,
+`theme-init.js` y `piggo-tokens.css`. `npm run test:brand` controla el contraste de
+cada paleta por separado y que figure en los tres archivos.
+
 ## Tipografía para revisión visual
 
 Se propone **Nunito Sans** como candidata de interfaz en esta entrega revisable.

@@ -4,8 +4,14 @@ import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 
 const tokens = await readFile(new URL('../src/styles/piggo-tokens.css', import.meta.url), 'utf8');
-const values = new Map([...tokens.matchAll(/--piggo-([\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value.trim()]));
-function color(name, theme) {
+const read = block => new Map([...block.matchAll(/--piggo-([\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value.trim()]));
+const base = read(/^:root \{([\s\S]*?)^\}/m.exec(tokens)[1]);
+// Each palette overrides the base, so every one is checked on its own.
+const palettes = new Map([['base', base]]);
+for (const [, name, block] of tokens.matchAll(/^:root\[data-theme='([\w-]+)'\] \{\n([\s\S]*?)^\}/gm)) {
+  palettes.set(name, new Map([...base, ...read(block)]));
+}
+function color(name, theme, values) {
   const value = values.get(name);
   assert.ok(value, `Missing token: ${name}`);
   const pair = /^light-dark\((#[\da-f]{6}),\s*(#[\da-f]{6})\)$/i.exec(value);
@@ -49,12 +55,22 @@ for (const surface of [
 ]) {
   pairs.push(['text', surface, 4.5], ['muted', surface, 4.5], ['focus', surface, 3]);
 }
-for (const theme of ['light', 'dark']) {
-  for (const [foreground, background, minimum] of pairs) {
-    test(`${theme}: ${foreground} / ${background} >= ${minimum}:1`, () => {
-      const ratio = contrast(color(foreground, theme), color(background, theme));
-      assert.ok(ratio >= minimum, `${ratio.toFixed(2)}:1 is below ${minimum}:1`);
-    });
+test('every palette offered in Appearance is defined and restored before Angular starts', async () => {
+  const theme = await readFile(new URL('../src/app/theme.ts', import.meta.url), 'utf8');
+  const init = await readFile(new URL('../public/theme-init.js', import.meta.url), 'utf8');
+  const offered = [...theme.matchAll(/id: '([\w-]+)'/g)].map(([, id]) => id).filter(id => !['system', 'light', 'dark'].includes(id));
+  assert.deepEqual([...palettes.keys()].filter(id => id !== 'base').sort(), [...offered].sort());
+  for (const id of offered) assert.ok(init.includes(`'${id}'`), `theme-init.js does not restore ${id}`);
+});
+for (const [palette, values] of palettes) {
+  const checked = values.has('header-background') ? [...pairs, ['header-foreground', 'header-background', 4.5]] : pairs;
+  for (const theme of ['light', 'dark']) {
+    for (const [foreground, background, minimum] of checked) {
+      test(`${palette} ${theme}: ${foreground} / ${background} >= ${minimum}:1`, () => {
+        const ratio = contrast(color(foreground, theme, values), color(background, theme, values));
+        assert.ok(ratio >= minimum, `${ratio.toFixed(2)}:1 is below ${minimum}:1`);
+      });
+    }
   }
 }
 

@@ -6,6 +6,9 @@ const themes = [
   { id: 'ocean', label: 'Océano' },
   { id: 'forest', label: 'Bosque' },
   { id: 'christmas', label: 'Navidad' },
+  { id: 'cobalt', label: 'Cobalto' },
+  { id: 'piglet', label: 'Chanchito' },
+  { id: 'jungle', label: 'Selva' },
 ] as const;
 
 export type ThemeMode = typeof themes[number]['id'];
