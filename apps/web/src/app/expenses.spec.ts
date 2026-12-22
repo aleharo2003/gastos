@@ -76,12 +76,21 @@ describe('Gastos', () => {
       expect.objectContaining({ cuenta_destino_id: 'cash', nuevo: expect.objectContaining({ moneda: 'ARS' }) }));
     expect(component.items()).toEqual([]);
   });
-  it('completa el dictado y confirma el gasto con fecha de hoy y personas General', async () => {
+  it.each([
+    ['doce mil', '12000.00'],
+    ['treinta con cinco', '30.05'],
+    ['treinta con 5', '30.05'],
+    ['treinta coma cinco', '30.50'],
+    ['treinta coma 5', '30.50'],
+    ['treinta coma cero cinco', '30.05'],
+    ['treinta coma 05', '30.05'],
+    ['treinta con 123', null],
+  ])('revisa el dictado %s con importe %s antes de guardar', async (spoken, amount) => {
     class Recognition {
       onresult?: (event: { results: { transcript: string }[][] }) => void;
       onend?: () => void;
       start() {
-        this.onresult?.({ results: [[{ transcript: 'Gasté doce mil pesos, cuenta Banco, categoría Alimentos, descripción cena familiar' }]] });
+        this.onresult?.({ results: [[{ transcript: `Gasté ${spoken} pesos, cuenta Banco, categoría Alimentos, descripción cena familiar` }]] });
         this.onend?.();
       }
       abort() {}
@@ -99,14 +108,21 @@ describe('Gastos', () => {
       await fixture.whenStable();
       expect(request.mock.calls.every(([method]) => method === 'GET')).toBe(true);
       expect(entry.querySelector<HTMLInputElement>('[name="voiceDescription"]')?.value).toBe('cena familiar');
+      if (amount === null) {
+        fixture.detectChanges();
+        expect(entry.querySelector<HTMLInputElement>('[name="voiceAmount"]')?.value).toBe('');
+        expect(entry.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+        expect(request.mock.calls.every(([method]) => method === 'GET')).toBe(true);
+        return;
+      }
       const expectedDay = installmentLocalDate();
       request.mockResolvedValueOnce({ id: 'one', cuenta_id: 'account', fecha: expectedDay,
-        descripcion: 'cena familiar', moneda: 'ARS', importe: '12000.00' });
+        descripcion: 'cena familiar', moneda: 'ARS', importe: amount });
       entry.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
       await fixture.whenStable();
       const post = request.mock.calls.find(([method]) => method === 'POST');
       expect(post?.[1]).toBe('/api/spaces/space/accounts/account/expenses');
-      expect(post?.[2]).toMatchObject({ descripcion: 'cena familiar', moneda: 'ARS', importe: '12000.00',
+      expect(post?.[2]).toMatchObject({ descripcion: 'cena familiar', moneda: 'ARS', importe: amount,
         categoria: 'alimentos', fecha: expectedDay });
       expect(post?.[2]).not.toHaveProperty('personas');
     } finally { vi.unstubAllGlobals(); }

@@ -64,7 +64,14 @@ export function spokenAmount(value: string): string {
   const integer = wholeNumber(whole);
   if (integer === null || integer >= 1_000_000_000_000) return '';
   if (fraction === undefined) return String(integer);
-  if (/^\d{1,2}$/.test(fraction)) return integer + ',' + fraction;
+  // "con" expresa centavos; "coma" conserva la posición decimal dictada.
+  if (/^\d{1,2}$/.test(fraction)) return integer + ',' +
+    (separator === 'con' ? fraction.padStart(2, '0') : fraction);
+  // El reconocedor puede devolver los dos dígitos como palabras separadas.
+  const digits = fraction.split(' ').map(word => /^\d$/.test(word) ? Number(word) : units.indexOf(word));
+  if (digits.length === 2 && digits.every(digit => digit >= 0 && digit <= 9)) {
+    return integer + ',' + digits.join('');
+  }
   const cents = wholeNumber(fraction);
   return cents !== null && cents < 100
     ? integer + ',' + (separator === 'coma' ? String(cents) : String(cents).padStart(2, '0')) : '';
@@ -86,7 +93,8 @@ export function decodeExpenseDictation(transcript: string): DictatedExpense {
   const chunks = transcript.trim().split(/\b(cuenta|categor[ií]a|descripci[oó]n)\b\s*[:,-]?\s*/iu);
   const start = chunks[0].replace(/^(?:gast[eé]|pagu[eé]|monto|importe)\s*:?\s*/iu, '');
   const draft: DictatedExpense = { ...parseDictatedAmount(start), account: '', category: '', description: '' };
-  if (!draft.amount) {
+  // Con una cuenta explícita, no interpretes una fracción inválida como nombre de cuenta.
+  if (!draft.amount && !chunks.some((part, i) => i % 2 === 1 && voiceKey(part) === 'cuenta')) {
     for (const marker of [...start.matchAll(/\s+(?:con|en)\s+/giu)].reverse()) {
       const parsed = parseDictatedAmount(start.slice(0, marker.index));
       if (parsed.amount) {
