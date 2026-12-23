@@ -11,7 +11,7 @@ import { AnomalyCancelled, confirmAnomaly } from './confirm-anomaly';
 import type { SavedQuote } from './payment-quote';
 import { AuthSession } from './auth-session';
 import { ExpenseTotals } from './expense-totals';
-import { installmentLocalDate as today, watchLocalMonth } from './installment-date';
+import { installmentLocalDate as today, watchInstallmentDay, watchLocalMonth } from './installment-date';
 import { Receipts } from './receipts';
 import { SimilarExpenses } from './similar-expenses';
 import { cents } from './money-reference';
@@ -384,7 +384,29 @@ export class Expenses implements OnInit {
     await this.load();
   }
 
-  date = today(); description = ''; currency = 'ARS'; amount = '';
+  private readonly paidDate = signal(today());
+  private automaticDate = true;
+  get date(): string { return this.paidDate(); }
+  set date(value: string) {
+    this.automaticDate = false;
+    this.paidDate.set(value);
+  }
+  private resetAutomaticDate(): void {
+    this.automaticDate = true;
+    this.paidDate.set(today());
+  }
+  private refreshAutomaticDate(): boolean {
+    // Una respuesta ambigua debe reintentarse con el día y el ID originales.
+    if (!this.automaticDate || this.editing || this.pending || this.saving()) return false;
+    const day = today();
+    if (day === this.date) return false;
+    this.paidDate.set(day);
+    if (!this.quickOpen() && !this.unpaid && (this.description || this.amount)) {
+      this.notice.set('Cambió el día en Argentina. Revisá la fecha del gasto.');
+    }
+    return true;
+  }
+  description = ''; currency = 'ARS'; amount = '';
   readonly showAmount = showAmount;
   readonly normalizeAmount = normalizeAmount;
   private readonly auth = inject(AuthSession);
@@ -407,8 +429,12 @@ export class Expenses implements OnInit {
   }
   @ViewChildren(Receipts) receiptPanels!: QueryList<Receipts>;
   editorOpen = true;
+  toggleEntry(open: boolean): void {
+    this.editorOpen = open;
+    if (open) this.refreshAutomaticDate();
+  }
   openEntry(): void {
-    this.editorOpen = true;
+    this.toggleEntry(true);
     setTimeout(() => {
       if (this.alive) document.getElementById('expense-description')?.focus();
     });
@@ -430,7 +456,7 @@ export class Expenses implements OnInit {
     this.editorOpen = true;
     this.editing = null;
     this.createAccount = item.cuenta_id;
-    this.date = today();
+    this.resetAutomaticDate();
     this.description = item.descripcion;
     this.clearDetails();
     this.currency = item.moneda;
@@ -469,7 +495,7 @@ export class Expenses implements OnInit {
   cancelEdit(): void {
     if (this.saving() || !window.confirm('¿Descartar los cambios de este gasto?')) return;
     this.clearSuggestion();
-    this.editing=null; this.category=''; this.date=today(); this.description=''; this.amount=''; this.clearDetails(); this.error.set(''); this.notice.set('Edición cancelada.');
+    this.editing=null; this.category=''; this.resetAutomaticDate(); this.description=''; this.amount=''; this.clearDetails(); this.error.set(''); this.notice.set('Edición cancelada.');
   }
 
   async confirmVoid(item: Expense): Promise<void> {
@@ -534,8 +560,14 @@ export class Expenses implements OnInit {
     const reportClock = watchLocalMonth(() => {
       if (this.reportOpen && !this.reportMonth) void this.loadCategoryReport();
     });
+    const dateClock = watchInstallmentDay(() => {
+      if (this.saving()) return false;
+      this.refreshAutomaticDate();
+      return true;
+    });
     inject(DestroyRef).onDestroy(() => {
       reportClock.stop();
+      dateClock.stop();
       this.alive = false;
       clearTimeout(this.undoExpiry);
       window.removeEventListener('gastos-privacy', this.reportPrivacyListener);
@@ -609,6 +641,12 @@ export class Expenses implements OnInit {
       }
       await this.savePending({ descripcion: description, moneda: this.movementCurrency, importe: amount,
         categoria: this.category || null, ...categories, ...people, ...details });
+      return;
+    }
+    // Si el reloj todavía no actualizó el formulario, mostrar el nuevo día
+    // antes de enviar el gasto permite confirmar una fecha distinta.
+    if (this.refreshAutomaticDate()) {
+      this.notice.set('Cambió el día en Argentina. Revisá la fecha y volvé a guardar.');
       return;
     }
     if (!this.date) return;
@@ -685,7 +723,7 @@ export class Expenses implements OnInit {
       } else {
         this.pending = undefined; this.description = ''; this.amount = '';
         this.clearDetails();
-        this.editing = null; this.category = ''; this.date = today();
+        this.editing = null; this.category = ''; this.resetAutomaticDate();
       }
       this.notice.set(moving ? 'Gasto movido a ' + this.accountName(row.cuenta_id) + '.' : editing ? 'Cambios guardados.' : 'Gasto guardado.');
       saved = true;
@@ -730,7 +768,7 @@ export class Expenses implements OnInit {
       const payload = this.pendingExpense!.body;
       await confirmAnomaly(confirmation => this.auth.accountRequest('POST', path, { ...payload, ...confirmation }));
       if (!this.alive) return;
-      this.description = ''; this.amount = ''; this.category = ''; this.date = today();
+      this.description = ''; this.amount = ''; this.category = ''; this.resetAutomaticDate();
       this.clearDetails();
       this.notice.set('Gasto pendiente guardado. Podés pagarlo desde Hoy.');
       this.summaryChanged.emit();
