@@ -436,9 +436,23 @@ export class Expenses implements OnInit {
     this.currency = item.moneda;
     this.amount = this.movementCurrency === item.moneda ? item.importe : '';
     this.category = this.selectableCategories.some(row => row.id === item.categoria) ? item.categoria ?? '' : '';
+    // Las personas son etiquetas del espacio, no participantes de un pago.
+    // Copiar las listas permite editarlas sin modificar el gasto original.
+    this.selectedPeople = [...(item.personas ?? [])];
+    const available = new Set(this.additionalCategoryOptions.map(option => option.id));
+    const previousCategories = item.categorias_adicionales ?? [];
+    this.additionalCategories = this.category ? previousCategories.filter(id => available.has(id)) : [];
+    const omittedCategories = (!!item.categoria && !this.category) ||
+      this.additionalCategories.length !== previousCategories.length;
     this.error.set('');
-    this.notice.set(this.amount ? 'Revisá el importe y guardá para registrar el nuevo gasto.'
-      : 'Ingresá el importe en la moneda de la cuenta antes de guardar.');
+    const message = this.amount ? 'Revisá el importe y guardá para registrar el nuevo gasto.'
+      : 'Ingresá el importe en la moneda de la cuenta antes de guardar.';
+    const copiedLabels = this.selectedPeople.length || this.additionalCategories.length;
+    this.notice.set(message + (copiedLabels
+      ? ' Revisá también las personas y categorías adicionales copiadas.'
+      : '') + (omittedCategories
+      ? ' No se copiaron las categorías que ya no están disponibles o necesitan una categoría principal activa.'
+      : ''));
   }
 
   edit(item: Expense): void {

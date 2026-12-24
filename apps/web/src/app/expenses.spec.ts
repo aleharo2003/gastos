@@ -3,6 +3,9 @@ import { vi } from 'vitest';
 import { Expenses, normalizeAmount, showAmount } from './expenses';
 import type { AccountOption } from './account-currency';
 import { AuthSession } from './auth-session';
+import { CategoryCatalog } from './category-catalog';
+import { ExpensePersonPicker } from './expense-people';
+import { By } from '@angular/platform-browser';
 import { installmentLocalDate } from './installment-date';
 describe('Gastos', () => {
   function setup(account: AccountOption = {id:'account',nombre:'Banco'}) {
@@ -399,6 +402,76 @@ describe('Gastos', () => {
       { id: expect.not.stringMatching(/^original$/), fecha: today, descripcion: 'Café',
         moneda: 'USD', importe: '2.50', categoria: 'alimentos' },
     ]);
+  });
+  it.each([false, true])('repite etiquetas editables sin copiar datos del registro original (quitar persona: %s)', async (removePerson) => {
+    const { fixture, request, component } = setup();
+    await fixture.whenStable();
+    const previous = {
+      id: 'original', espacio_id: 'space', cuenta_id: 'account', fecha: '2020-01-01',
+      descripcion: 'Salida compartida', moneda: 'ARS', importe: '200.50', categoria: 'ocio',
+      categorias_adicionales: ['ropa', 'archivada'], personas: ['persona-a', 'persona-b'],
+      nota: 'Nota anterior', fecha_devengamiento: '2019-12-31', fecha_vencimiento: '2020-01-02',
+    };
+    request.mockResolvedValueOnce({ items: [
+      { id: 'ocio', tipo: 'gasto', nombre: 'Ocio', activa: true, color: null },
+      { id: 'ropa', tipo: 'gasto', nombre: 'Ropa', activa: true, color: null },
+      { id: 'archivada', tipo: 'gasto', nombre: 'Archivada', activa: false, color: null },
+    ] });
+    await TestBed.inject(CategoryCatalog).refresh('space');
+    request.mockClear().mockResolvedValueOnce({ items: [previous], next_offset: null });
+    await component.load();
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('.recent-actions button').click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(component.selectedPeople).toEqual(['persona-a', 'persona-b']);
+    expect(component.additionalCategories).toEqual(['ropa']);
+    expect(component.notice()).toContain('No se copiaron');
+    expect(component.date).toBe(installmentLocalDate());
+    expect(component.editing).toBeNull();
+    expect(component.note).toBe('');
+    expect(component.incurredDate).toBe('');
+    expect(component.dueDate).toBe('');
+    expect(component.unpaid).toBe(false);
+    expect(request.mock.calls.every(([method]) => method === 'GET')).toBe(true);
+    const picker = fixture.debugElement.query(By.directive(ExpensePersonPicker)).componentInstance as ExpensePersonPicker;
+    expect(picker.selected()).toEqual(['persona-a', 'persona-b']);
+    if (removePerson) {
+      request.mockResolvedValueOnce({ personas: [
+        { id: 'persona-a', nombre: 'Persona A' }, { id: 'persona-b', nombre: 'Persona B' },
+      ] });
+      await picker.load();
+      fixture.detectChanges();
+      const checkbox: HTMLInputElement = fixture.nativeElement.querySelector('app-expense-person-picker input[type="checkbox"]');
+      checkbox.click();
+      await fixture.whenStable();
+      expect(component.selectedPeople).toEqual(['persona-b']);
+    }
+    request.mockImplementationOnce(async (_method, _path, payload) =>
+      ({ ...payload, espacio_id: 'space', cuenta_id: 'account' }));
+    await component.save();
+    const post = request.mock.calls.find(([method]) => method === 'POST')?.[2];
+    expect(post).toEqual({
+      id: expect.not.stringMatching(/^original$/), fecha: installmentLocalDate(),
+      descripcion: 'Salida compartida', moneda: 'ARS', importe: '200.50', categoria: 'ocio',
+      categorias_adicionales: ['ropa'], personas: removePerson ? ['persona-b'] : ['persona-a', 'persona-b'],
+    });
+    expect(previous.personas).toEqual(['persona-a', 'persona-b']);
+    expect(previous.categorias_adicionales).toEqual(['ropa', 'archivada']);
+  });
+
+  it('advierte si la categoría principal del gasto repetido ya no está disponible', async () => {
+    const { fixture, component } = setup();
+    await fixture.whenStable();
+    component.repeatExpense({
+      id: 'original', espacio_id: 'space', cuenta_id: 'account', fecha: '2020-01-01',
+      descripcion: 'Compra', moneda: 'ARS', importe: '20.00', categoria: 'no-disponible',
+      categorias_adicionales: ['ropa'],
+    });
+    expect(component.category).toBe('');
+    expect(component.additionalCategories).toEqual([]);
+    expect(component.selectedPeople).toEqual([]);
+    expect(component.notice()).toContain('No se copiaron');
   });
   it('abre el detalle cuando se pide adjuntar un comprobante al gasto guardado', async () => {
     const { fixture, request, component } = setup();
