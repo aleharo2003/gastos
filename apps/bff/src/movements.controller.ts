@@ -12,7 +12,7 @@ const keys = ['desde', 'hasta', 'tipo', 'moneda', 'cuenta', 'texto', 'cursor', '
 const categoryKey = /^[a-z0-9_-]{1,36}$/;
 const isName = (value: unknown) => value === null || (typeof value === 'string' && value.length <= 160);
 
-type Item = { id: string; fecha: string; tipo: string; descripcion: string; moneda: string; importe: string; origen: string | null; destino: string | null; categoria?: string | null; categorias_adicionales?: string[]; nota?: string | null; anulado?: boolean; moneda_destino?: string; importe_destino?: string };
+type Item = { id: string; fecha: string; tipo: string; descripcion: string; moneda: string; importe: string; origen: string | null; destino: string | null; categoria?: string | null; categorias_adicionales?: string[]; nota?: string | null; anulado?: boolean; ajuste_saldo?: true; cuenta_ajuste_id?: string; moneda_destino?: string; importe_destino?: string };
 type Totals = { moneda: string; ingresos: string; gastos: string; transferencias: string; cambio_entrada?: string; cambio_salida?: string };
 type Page = { items: Item[]; totales: (Totals & { variacion_cuenta?: string })[]; next_cursor: string | null };
 
@@ -56,7 +56,9 @@ export class MovementsController {
               new Set(row.categorias_adicionales).size !== row.categorias_adicionales.length ||
               (typeof row.categoria === 'string' && row.categorias_adicionales.includes(row.categoria)))) ||
             (row.nota != null && (row.tipo !== 'gasto' || typeof row.nota !== 'string' || [...row.nota].length > 500)) ||
-            (row.anulado !== undefined && typeof row.anulado !== 'boolean')) throw new Error();
+            (row.anulado !== undefined && typeof row.anulado !== 'boolean') ||
+            (row.ajuste_saldo !== undefined && (row.ajuste_saldo !== true || !['gasto', 'ingreso'].includes(row.tipo))) ||
+            (row.cuenta_ajuste_id !== undefined && (row.ajuste_saldo !== true || row.tipo !== 'gasto' || !uuid.test(row.cuenta_ajuste_id)))) throw new Error();
         const { id, fecha, tipo, descripcion, moneda, importe, origen, destino, categoria } = row;
         const { moneda_destino, importe_destino } = row;
         if (tipo === 'cambio' && (!['ARS', 'USD'].includes(moneda) || moneda_destino !== (moneda === 'ARS' ? 'USD' : 'ARS') || typeof importe_destino !== 'string' || !amount.test(importe_destino))) {
@@ -64,6 +66,7 @@ export class MovementsController {
         }
         return { id, fecha, tipo, descripcion, moneda, importe, origen, destino,
           ...(tipo === 'cambio' ? { moneda_destino, importe_destino } : {}),
+          ...(row.ajuste_saldo ? { ajuste_saldo: true, ...(row.cuenta_ajuste_id ? { cuenta_ajuste_id: row.cuenta_ajuste_id } : {}) } : {}),
           ...(row.categorias_adicionales?.length ? { categorias_adicionales: row.categorias_adicionales } : {}),
           ...(row.nota == null ? {} : { nota: row.nota }),
           ...(categoria === undefined ? {} : { categoria }), ...(row.anulado ? { anulado: true } : {}) };

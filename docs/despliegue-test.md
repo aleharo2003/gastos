@@ -1,8 +1,6 @@
 # Despliegue del entorno de prueba en Render
 
-Angular, el BFF y la API están publicados en Render. El recorrido «Consultar mensaje» se comprobó en el navegador y desde un celular. Este documento conserva la configuración de los servicios; [CD de test](cd-test.md) explica cómo GitHub automatiza las siguientes entregas.
-
-Este entorno ejecuta un saludo de prueba. Supabase, autenticación y datos financieros pertenecen a los siguientes incrementos. US-005 y US-009 conservan sus criterios de aceptación pendientes.
+Piggo test está publicado en Render. Esta guía conserva la configuración de los servicios; [CD de test](cd-test.md) explica cómo GitHub automatiza las entregas. `/api/hello` sigue sirviendo como prueba de comunicación, no como prueba de un flujo financiero.
 
 ## Estado del entorno
 
@@ -12,8 +10,8 @@ Este entorno ejecuta un saludo de prueba. Supabase, autenticación y datos finan
 | BFF | Publicado en `https://gastos-test-bff.onrender.com`. |
 | Angular | Publicado en `https://gastos-test-web.onrender.com`. |
 | CI | Comprueba aplicaciones, imágenes de ejecución, comunicación HTTP y configuración del build de prueba de Angular. |
-| CD | Configuración incorporada; primera ejecución real pendiente de configurar GitHub e integrar el cambio. |
-| Base de datos y autenticación | Pendientes de sus stories y ADR. |
+| CD | Operativo: migra Supabase y publica y verifica los tres servicios; ver [ejecución confirmada](https://github.com/aleharo2003/gastos/actions/runs/50409882807/job/155534395354). |
+| Base de datos y autenticación | Supabase PostgreSQL y Auth. Las comprobaciones con el buzón local no validan la entrega de correo del entorno alojado. |
 
 La primera publicación de la API ejecutó el commit `619037c`, comprobado contra su [CI de main](https://github.com/aleharo2003/gastos/actions/runs/39335126642). Al publicar Angular y habilitar CORS se comprobó `aff2bbee` en el sitio y el BFF, con [CI aprobado](https://github.com/aleharo2003/gastos/actions/runs/39483975917). Son registros de esas entregas; cada despliegue siguiente debe comprobar su propio SHA.
 
@@ -24,14 +22,14 @@ Durante las comprobaciones se observó un primer HTTP 502 y una consulta posteri
 1. Trabajar en una rama, comprobar el cambio localmente y abrir el PR.
 2. Revisar el cambio y esperar CI antes de integrarlo en `main`.
 3. GitHub repite CI sobre el commit integrado y habilita la entrega de test cuando aprueban los cinco trabajos de comprobación, incluida la reconstrucción de la base desechable.
-4. El trabajo de despliegue comprueba `main` y los destinos, publica API, BFF y Angular con ese SHA y verifica cada uno antes de continuar.
+4. El trabajo de despliegue comprueba `main`, migra Supabase test, valida los destinos y publica API, BFF y Angular con ese SHA y verifica cada uno antes de continuar.
 5. Revisar el resumen de Actions y probar la aplicación en el navegador; repetir desde el celular cuando cambie la experiencia de uso.
 
-Antes de la primera ejecución automática, configurar el environment `test`, sus variables y su secreto según [CD de test](cd-test.md). Mantener Auto-Deploy en Off en los tres servicios. La recuperación manual usa **Manual Deploy → Deploy a specific commit**, eligiendo un SHA aprobado y comprobando el conjunto de versiones; no ejecutarla mientras haya una entrega automática activa.
+Para recrear el flujo, configurar el environment `test`, sus variables y sus secretos según [CD de test](cd-test.md). Mantener Auto-Deploy en Off en los tres servicios. La recuperación manual usa **Manual Deploy → Deploy a specific commit**, eligiendo un SHA aprobado y comprobando el conjunto de versiones; no ejecutarla mientras haya una entrega automática activa.
 
 Si se recrea un servicio, Render inicia su primer despliegue al crearlo. Preparar esa configuración después de revisión y CI, actualizar su ID en GitHub y volver a verificar la conexión entre los componentes.
 
-Cuando exista la base, el orden ordinario será **CI, migraciones, despliegue y verificación**. El saludo actual no requiere migraciones.
+El orden es **CI, migraciones, despliegue y verificación**. Si falla la migración, no comienza la publicación.
 
 ## API y BFF: configuración de ejecución
 
@@ -62,7 +60,7 @@ Los servidores escuchan en `0.0.0.0` y usan `PORT`, proporcionado por Render. La
 
 `API_TIMEOUT_MS` debe ser un entero positivo. `FRONTEND_ORIGIN`, si está definida, debe ser un origen HTTP(S) completo, sin ruta, credenciales, parámetros ni barra final. Un valor inválido impide arrancar y permite detectar la configuración incorrecta durante el despliegue.
 
-El BFF permite leer sus respuestas desde el origen configurado y admite los métodos GET y HEAD de este incremento. No habilita credenciales CORS. Si la variable está ausente, no habilita CORS. El desarrollo local sigue usando el proxy, que no requiere ese permiso entre orígenes.
+El BFF permite leer sus respuestas desde el origen configurado y admite GET, HEAD, POST y PATCH. No habilita credenciales CORS. Si la variable está ausente, no habilita CORS. El desarrollo local sigue usando el proxy, que no requiere ese permiso entre orígenes.
 
 CORS lo aplica el navegador; no reemplaza autenticación ni autorización. La conexión entre el BFF y FastAPI es una consulta entre servidores y no necesita CORS.
 
@@ -125,12 +123,12 @@ Guardar la variable con **Save only** y coordinar la siguiente entrega del SHA a
 
 La API y el BFF tienen `/health` y `/version`. Salud devuelve `{"status":"ok"}` cuando ese proceso atiende solicitudes; no comprueba todas sus dependencias. Versión devuelve el SHA ejecutado y solicita no guardar la respuesta en caché. La salud del BFF no consulta ni despierta FastAPI.
 
-El sitio estático publica `/version.json`. Comparar su SHA con el commit que terminó CI y fue desplegado. Abrirlo en el navegador no comprueba que Angular funcione: también hay que pulsar el botón y observar el resultado.
+El sitio estático publica `/version.json`. Comparar su SHA con el commit que terminó CI y fue desplegado. Abrirlo en el navegador no comprueba que Angular funcione: verificá el saludo en `/api/hello` y probá en el navegador la funcionalidad afectada por el cambio.
 
 La prueba del recorrido completo debe verificar:
 
 - Carga de Angular por HTTPS y versión esperada del sitio.
-- Botón, espera visible y mensaje `Hola desde FastAPI`.
+- Respuesta `Hola desde FastAPI` en la ruta del saludo; no requiere iniciar sesión.
 - Solicitud al BFF real, con permiso CORS para el origen del sitio.
 - Acceso desde el celular.
 - Comportamiento después del reposo y posibilidad de volver a consultar después de un error.
@@ -145,7 +143,7 @@ La consulta de Angular admite hasta tres minutos, y la llamada del BFF a FastAPI
 
 Las 750 horas gratuitas de los servicios web se comparten en el workspace. No mantenerlos despiertos mediante pings. BFF y API usan HTTPS público porque las instancias Free no reciben tráfico privado. El sitio estático consume las cuotas de transferencia y de construcción de la cuenta.
 
-Faltan la primera ejecución real de CD desde GitHub, la comprobación controlada tras reposo y los criterios restantes de las stories. Las verificaciones HTTP del despliegue no ejecutan Angular en un navegador. Este entorno de prueba no determina todavía el alojamiento final de producción.
+La primera ejecución real de CD desde GitHub ya se verificó. La comprobación controlada tras reposo y los criterios funcionales se evalúan por separado. Las verificaciones HTTP del despliegue no ejecutan Angular en un navegador. Este entorno de prueba no determina todavía el alojamiento final de producción.
 
 ## Referencias
 

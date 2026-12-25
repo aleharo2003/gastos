@@ -10,6 +10,7 @@ import { DueOverview } from './due-overview';
 import { Commitments, type InstallmentReminder } from './commitments';
 import { SavingsGoals, type GoalTransfer } from './savings-goals';
 import { Transfers } from './transfers';
+import { ExpensePeople } from './expense-people';
 import { Incomes } from './incomes';
 import { SavingsSummary } from './savings-summary';
 import { ReminderPreferences } from './reminder-preferences';
@@ -24,9 +25,11 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { DOCUMENT } from '@angular/common';
 import { UsdHolding } from './usd-holding';
 import { UsdSales } from './usd-sales';
-import { installmentLocalDate, watchInstallmentDay } from './installment-date';
+import { watchInstallmentDay } from './installment-date';
 import { UsdReference } from './usd-reference';
+import { UsdReferenceEditor } from './usd-reference-editor';
 import { AuthSession } from './auth-session';
+import { Theme } from './theme';
 
 const accountTypes = {
   efectivo: 'Efectivo', banco: 'Cuenta bancaria', billetera: 'Billetera virtual',
@@ -39,19 +42,81 @@ type AccountProfile = {
 type Account = { id: string; espacio_id: string; nombre: string } & Partial<AccountProfile>;
 type NewAccount = { id: string; nombre: string } & AccountProfile;
 type Page = { items: Account[]; next_offset: number | null };
-type BalanceAmount = { moneda: string; saldo: string };
+type BalanceAmount = { moneda: string; saldo: string; ajustes?: string };
 type AccountBalance = { totales: BalanceAmount[] };
 type AccountBalances = AccountBalance & { saldos_por_cuenta: (BalanceAmount & { cuenta_id: string })[] };
 
 @Component({
-  selector: 'app-accounts', imports: [FormsModule, MoneyInput, AccountBalanceAdjustment, CategorySettings, SpaceExport, ExpenseImport, TodayCategoryReport, ExpenseTrend, Movements, Expenses, Planning, Incomes, Transfers, SavingsGoals, SavingsSummary, Commitments, DueOverview, ReminderPreferences, BudgetAlerts, UsdSales, UsdHolding],
+  selector: 'app-accounts', imports: [FormsModule, MoneyInput, AccountBalanceAdjustment, CategorySettings, SpaceExport, ExpenseImport, ExpensePeople, TodayCategoryReport, ExpenseTrend, Movements, Expenses, Planning, Incomes, Transfers, SavingsGoals, SavingsSummary, Commitments, DueOverview, ReminderPreferences, BudgetAlerts, UsdSales, UsdHolding, UsdReferenceEditor],
   providers: [UsdReference],
-  templateUrl: './accounts.html', styleUrl: './accounts.css',
+  templateUrl: './accounts.html', styleUrls: ['./accounts.css', './account-overview.css'],
 })
 export class Accounts implements OnInit {
   @Input({ required: true }) space = '';
   readonly installmentReminder = signal<InstallmentReminder | null>(null);
   private readonly document = inject(DOCUMENT);
+  readonly theme = inject(Theme);
+  readonly settingsSection = signal<'categories' | 'people' | 'appearance' | 'notifications' | 'data'>('categories');
+
+  goToOpeningBalance(): void {
+    this.tab.set('accounts');
+    const allAccounts = this.items();
+    if (allAccounts.length === 1 && this.next() === null && !this.amountsHidden()) {
+      this.adjustmentAccount.set(allAccounts[0].id);
+    }
+  }
+  readonly guideDismissed = signal(false);
+  readonly guideStarted = signal(false);
+  readonly zeroOpeningBalance = signal(false);
+  readonly firstExpense = signal<boolean | null>(null);
+  private guideRequest = 0;
+  readonly hasOpeningBalance = computed(() => this.zeroOpeningBalance() ||
+    this.items().some(account => !!Number(account.saldo_inicial)) ||
+    !!this.balances()?.saldos_por_cuenta.some(row => !!Number(row.ajustes)));
+  private get guideKey() { return `piggo-primeros-pasos-${this.space}`; }
+
+  dismissGuide(): void {
+    this.guideDismissed.set(true);
+    try { localStorage.setItem(this.guideKey + '-oculta', 'true'); } catch {}
+  }
+
+  restoreGuide(): void {
+    this.guideStarted.set(true);
+    this.guideDismissed.set(false);
+    try {
+      localStorage.removeItem(this.guideKey + '-oculta');
+      localStorage.setItem(this.guideKey + '-iniciada', 'true');
+    } catch {}
+    this.tab.set('today');
+  }
+
+  confirmZeroOpeningBalance(): void {
+    this.zeroOpeningBalance.set(true);
+    try { localStorage.setItem(this.guideKey + '-saldo-cero', 'true'); } catch {}
+  }
+
+  private async checkFirstExpense(): Promise<void> {
+    const request = ++this.guideRequest;
+    try {
+      const result = await this.auth.accountRequest<{ items: unknown[] }>(
+        'GET', `/api/spaces/${encodeURIComponent(this.space)}/expenses?tipo=gasto`,
+      );
+      if (this.alive && request === this.guideRequest && Array.isArray(result?.items)) {
+        const hasExpense = result.items.length > 0;
+        this.firstExpense.set(hasExpense);
+        if (!hasExpense && !this.guideStarted()) {
+          this.guideStarted.set(true);
+          try { localStorage.setItem(this.guideKey + '-iniciada', 'true'); } catch {}
+        }
+      }
+    } catch { /* Existing history remains available from Gastos. */ }
+  }
+
+  showTodayDetail(id: string): void {
+    const detail = this.document.getElementById(id);
+    detail?.focus({ preventScroll: true });
+    detail?.scrollIntoView?.({ block: 'nearest' });
+  }
   private readonly changeDetector = inject(ChangeDetectorRef);
   readonly items = signal<Account[]>([]);
   readonly movementAccount = signal<Account | null>(null);
@@ -74,9 +139,24 @@ export class Accounts implements OnInit {
   readonly saving = signal(false);
   readonly error = signal('');
   readonly createError = signal('');
+  private readonly createOpen = signal<boolean | null>(null);
+  readonly accountFormOpen = computed(() => this.createOpen() ?? (this.tab() !== 'accounts' && !this.items().length));
+  readonly formatAccountRate = formatUsdRate;
+
+  toggleCreateAccount(open: boolean): void {
+    if (this.saving()) return;
+    this.createOpen.set(open);
+    if (!open) this.createError.set('');
+    this.focusAccountControl(open ? 'account-name' : 'new-account-action');
+  }
+
+  private focusAccountControl(id: string): void {
+    this.changeDetector.detectChanges();
+    this.document.getElementById(id)?.focus();
+  }
   readonly notice = signal('');
   readonly next = signal<number | null>(null);
-  readonly tab = signal<'today' | 'expenses' | 'incomes' | 'movements' | 'accounts' | 'plan' | 'savings' | 'debts' | 'reminders' | 'usd' | 'statistics'>(
+  readonly tab = signal<'today' | 'expenses' | 'incomes' | 'movements' | 'accounts' | 'plan' | 'savings' | 'debts' | 'usd' | 'statistics' | 'settings'>(
     inject(DOCUMENT).defaultView?.matchMedia?.('(max-width: 767px)').matches ? 'expenses' : 'today',
   );
   readonly sectionMenuOpen = signal(false);
@@ -100,6 +180,17 @@ export class Accounts implements OnInit {
   readonly amountsHidden = signal(false);
   readonly statisticsFilters = signal<TrendFilters | null>(null);
   readonly balances = signal<AccountBalances | null>(null);
+  readonly todayBalanceTotals = computed(() => (this.balances()?.totales ?? [])
+    .filter(row => row.moneda === 'ARS' || row.moneda === 'USD' || row.saldo !== '0.00'));
+  readonly todayBalanceAccounts = computed(() => {
+    const active = this.items();
+    const activeIds = new Set(active.map(account => account.id));
+    return [
+      ...active.map(account => ({ account, inactive: false })),
+      ...this.inactiveAccounts().filter(account => !activeIds.has(account.id))
+        .map(account => ({ account, inactive: true })),
+    ];
+  });
   private readonly balancesByAccount = computed(() => {
     const balances = new Map<string, BalanceAmount[]>();
     for (const row of this.balances()?.saldos_por_cuenta ?? []) {
@@ -179,7 +270,7 @@ export class Accounts implements OnInit {
   async undoQuickExpense(): Promise<void> {
     await this.expenses?.undoSave();
     if (this.expenses?.error()) this.tab.set('expenses');
-    else if (this.tab() === 'accounts') void this.refreshDisplayedBalances();
+    else if (this.tab() === 'accounts' || this.tab() === 'today') void this.refreshDisplayedBalances();
   }
   @ViewChild(Incomes) incomes?: Incomes;
   openIncome(): void {
@@ -236,6 +327,7 @@ export class Accounts implements OnInit {
     this.planRevision.update(this.incrementPlan);
     void this.expenses?.load();
     void this.commitments?.refreshPayments();
+    if (this.tab() === 'today') void this.loadBalances();
   }
   readonly draftCount=signal(0);
   readonly planRevision=signal(0);
@@ -259,7 +351,7 @@ export class Accounts implements OnInit {
   private readonly usdReference = inject(UsdReference);
   readonly displayedQuote = computed(() => {
     const sale = this.usdReference.lastSale();
-    const fromSale = !!sale && sale.space === this.space && this.referenceDate() !== installmentLocalDate();
+    const fromSale = !!sale && sale.space === this.space;
     const rate = fromSale ? sale.rate : this.referenceRate();
     const date = fromSale ? sale.date : this.referenceDate();
     return { rate, date, fromSale, formatted: formatUsdRate(rate) };
@@ -268,6 +360,7 @@ export class Accounts implements OnInit {
   exchangeHistoryChanged(): void {
     this.planRevision.update(this.incrementPlan);
     this.refreshReference();
+    void this.refreshDisplayedBalances();
   }
 
   private refreshReference(): void {
@@ -292,16 +385,22 @@ export class Accounts implements OnInit {
     try { this.amountsHidden.set(localStorage.getItem('gastos.totals.hidden') === 'true'); } catch {}
     const dayWatch = watchInstallmentDay(() => {
       this.refreshReference();
+      if (this.tab() === 'today') void this.loadBalances();
       return true;
     });
     window.addEventListener('gastos-privacy', this.privacyListener);
     window.addEventListener('gastos-reference', this.rateListener);
     effect(() => {
       const tab = this.tab();
-      if (tab === 'accounts' || tab === 'incomes') void this.loadBalances();
+      if (tab === 'accounts' || tab === 'incomes' || tab === 'today') void this.loadBalances();
     });
     effect(() => {
       if (this.tab() !== 'accounts') this.closeBalance();
+    });
+    effect(() => {
+      if (this.tab() !== 'today' || this.guideDismissed() || this.firstExpense() === true || !this.items().length) return;
+      this.planRevision();
+      void this.checkFirstExpense();
     });
     inject(DestroyRef).onDestroy(() => {
       dayWatch.stop();
@@ -346,7 +445,7 @@ export class Accounts implements OnInit {
     this.balancesError.set(false);
     try {
       const result = await this.auth.accountRequest<AccountBalances>(
-        'GET', `/api/spaces/${encodeURIComponent(this.space)}/account-balance?por_cuenta=true`,
+        'GET', `/api/spaces/${encodeURIComponent(this.space)}/account-balance?por_cuenta=true${this.tab() === 'today' ? '&al_dia=true' : ''}`,
       );
       if (!Array.isArray(result?.totales) || !Array.isArray(result.saldos_por_cuenta)) throw new Error('Saldos inválidos');
       if (this.alive && request === this.balancesRequest) this.balances.set(result);
@@ -376,6 +475,11 @@ export class Accounts implements OnInit {
   private readonly categoryCatalog = inject(CategoryCatalog);
 
   ngOnInit(): void {
+    try {
+      this.guideDismissed.set(localStorage.getItem(this.guideKey + '-oculta') === 'true');
+      this.guideStarted.set(localStorage.getItem(this.guideKey + '-iniciada') === 'true');
+      this.zeroOpeningBalance.set(localStorage.getItem(this.guideKey + '-saldo-cero') === 'true');
+    } catch {}
     const query = new URLSearchParams(this.document.location?.search ?? '');
     const month = query.get('mes');
     const action = query.get('aviso');
@@ -547,6 +651,7 @@ export class Accounts implements OnInit {
     const profile = this.accountProfile();
     if (!profile) return;
     this.saving.set(true);
+    let created = false;
     const values = { nombre: name, ...profile };
     if (!this.pending || Object.keys(this.pending).length !== Object.keys(values).length + 1
       || Object.entries(values).some(([key, value]) => this.pending?.[key as keyof NewAccount] !== value)) {
@@ -563,16 +668,23 @@ export class Accounts implements OnInit {
       this.cardDueDay = null;
       this.investmentDue = '';
       this.annualRate = '';
+      this.createOpen.set(false);
       this.notice.set('Cuenta guardada.');
+      created = true;
       this.planRevision.update(this.incrementPlan);
       if (this.tab() === 'accounts') {
         void this.loadBalances();
       }
     } catch (error) {
-      if (this.alive) this.error.set(error instanceof HttpErrorResponse && error.status === 403
+      if (this.alive) this.createError.set(error instanceof HttpErrorResponse && error.status === 403
         ? 'No tenés permiso para crear cuentas en este espacio.'
         : 'No pudimos confirmar el guardado. Reintentá con los mismos datos; no se duplicará esta solicitud.');
-    } finally { if (this.alive) this.saving.set(false); }
+    } finally {
+      if (this.alive) {
+        this.saving.set(false);
+        if (created) this.focusAccountControl('new-account-action');
+      }
+    }
   }
   private accountProfile(): AccountProfile | null {
     const rawAmount = this.openingBalance.trim();

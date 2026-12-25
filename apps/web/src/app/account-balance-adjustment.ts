@@ -11,7 +11,7 @@ type Currency = typeof currencies[number];
 type Balance = { totales: { moneda: Currency; saldo: string }[] };
 type Adjustment = {
   path: string;
-  body: { id: string; fecha: string; descripcion: string; moneda: Currency; importe: string };
+  body: { id: string; fecha: string; descripcion: string; moneda: Currency; importe: string; ajuste_saldo: true };
 };
 
 function signedCents(value: string): bigint {
@@ -142,7 +142,7 @@ export class AccountBalanceAdjustment implements OnInit {
         request = {
           path: this.spacePath + '/accounts/' + encodeURIComponent(this.account()) + (delta > 0n ? '/incomes' : '/expenses'),
           body: { id: crypto.randomUUID(), fecha: installmentLocalDate(), descripcion: 'Ajuste de saldo',
-            moneda: currency, importe: digits.slice(0, -2) + '.' + digits.slice(-2) },
+            moneda: currency, importe: digits.slice(0, -2) + '.' + digits.slice(-2), ajuste_saldo: true },
         };
         this.pending.set(request);
       }

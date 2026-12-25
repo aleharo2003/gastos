@@ -14,7 +14,8 @@ const formatRate = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 4, us
   imports: [FormsModule, MoneyInput],
   template: `
     <details>
-      <summary>Cargar cotización manual</summary>
+      <summary>Actualizar cotización manualmente</summary>
+      <small>Guardá el precio de referencia sin registrar una compra ni una venta.</small>
       <form (ngSubmit)="save()">
         <label [for]="id() + '-rate'">Pesos por 1 USD</label>
         <input [id]="id() + '-rate'" name="rate" [(ngModel)]="rate" [disabled]="saving()"
@@ -26,18 +27,20 @@ const formatRate = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 4, us
       @if (error()) { <p role="alert">{{ error() }}</p> }
       @if (notice()) { <p role="status">{{ notice() }}</p> }
     </details>
-    <details #market (toggle)="market.open && loadMarket()">
-      <summary>Tipo de dólar de referencia</summary>
-      <form (ngSubmit)="saveMarket()">
-        <label [for]="id() + '-market'">Cotización automática</label>
-        <select [id]="id() + '-market'" name="market" [(ngModel)]="marketType" [disabled]="marketBusy()">
-          @for (choice of markets; track choice[0]) { <option [value]="choice[0]">{{ choice[1] }}</option> }
-        </select>
-        <button type="submit" [disabled]="marketBusy()">Guardar preferencia</button>
-      </form>
-      <small>Se usa el precio vendedor de DolarApi. Para la misma fecha, tiene prioridad tu cotización manual.</small>
-      @if (marketStatus()) { <p role="status">{{ marketStatus() }}</p> }
-    </details>
+    @if (showMarketSettings()) {
+      <details #market (toggle)="market.open && loadMarket()">
+        <summary>Tipo de dólar de referencia</summary>
+        <form (ngSubmit)="saveMarket()">
+          <label [for]="id() + '-market'">Cotización automática</label>
+          <select [id]="id() + '-market'" name="market" [(ngModel)]="marketType" [disabled]="marketBusy()">
+            @for (choice of markets; track choice[0]) { <option [value]="choice[0]">{{ choice[1] }}</option> }
+          </select>
+          <button type="submit" [disabled]="marketBusy()">Guardar preferencia</button>
+        </form>
+        <small>Se usa el precio vendedor de DolarApi. Para hoy, tiene prioridad la última venta o cotización manual que registraste.</small>
+        @if (marketStatus()) { <p role="status">{{ marketStatus() }}</p> }
+      </details>
+    }
   `,
   styles: [`form { display: grid; gap: .5rem; max-width: 18rem; margin-block: .75rem; }
     button { justify-self: start; }`],
@@ -45,6 +48,7 @@ const formatRate = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 4, us
 export class UsdReferenceEditor {
   readonly space = input.required<string>();
   readonly id = input.required<string>();
+  readonly showMarketSettings = input(true);
   readonly saving = signal(false);
   readonly error = signal('');
   readonly notice = signal('');

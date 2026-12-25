@@ -9,8 +9,8 @@ from sqlalchemy.exc import IntegrityError
 
 from app.db.connection import create_migration_engine, create_runtime_engine
 from app.db.unit_of_work import runtime_transaction
-from app.expenses import ExpenseInput, create_expense
-from app.incomes import IncomeInput, account_balance, create_income
+from app.expenses import ExpenseInput, create_expense, list_expenses
+from app.incomes import IncomeInput, account_balance, create_income, list_incomes
 from app.movements import list_movements, parse_cursor, void_movement
 from app.payment_quote import PaymentQuote, resolve_payment_quote
 from app.usd_holdings import usd_holding
@@ -44,7 +44,10 @@ def check_fx_sales(runtime_url, migration_url):
             assert totals['USD']['saldo'] == '75.00' and totals['USD']['gastos'] == '0.00'
             assert totals['ARS']['saldo'] == '42500.10' and totals['ARS']['ingresos'] == '0.00'
         with runtime_transaction(runtime, usuario_id=owner, espacio_id=owner) as s:
-            wrong = sale.model_copy(update={'id': uuid4(), 'origen_id': destination, 'destino_id': origin})
+            bank_ars = uuid4()
+            s.execute(text("""INSERT INTO public.cuentas(id,espacio_id,nombre,tipo,moneda,saldo_inicial)
+                VALUES (:a,:s,'Banco solo ARS','banco','ARS',0)"""), {'a': bank_ars, 's': owner})
+            wrong = sale.model_copy(update={'id': uuid4(), 'origen_id': bank_ars})
             try:
                 save_sale(s, owner, owner, wrong)
             except HTTPException as error:
@@ -187,9 +190,9 @@ def check_fx_sales(runtime_url, migration_url):
             assert sale_cash['origen_id'] == sale_cash['destino_id'] == str(cash)
             assert save_sale(s, owner, owner, sell_cash) == sale_cash
             assert cash_balances() == {'ARS': '4100000.00', 'USD': '0.00', 'EUR': '0.00'}
-            assert 'ultima_venta' not in read_rate(s, owner, owner, day, include_last_sale=True)
-            next_day = day + timedelta(days=1)
             expected_sale = {'tasa': sale_cash['tasa'], 'fecha': day.isoformat()}
+            assert read_rate(s, owner, owner, day, include_last_sale=True)['ultima_venta'] == expected_sale
+            next_day = day + timedelta(days=1)
             assert set(read_rate(s, owner, owner, next_day)) == {'cotizacion'}
             assert read_rate(s, owner, owner, next_day, include_last_sale=True)['ultima_venta'] == expected_sale
             previous = ManualRate(fecha=(day - timedelta(days=1)).isoformat(), tasa='1600')
@@ -200,6 +203,14 @@ def check_fx_sales(runtime_url, migration_url):
             void_movement(s, owner, owner, 'cambio', sell_cash.id)
             assert read_rate(s, owner, owner, next_day, include_last_sale=True)['ultima_venta']['tasa'] == '3400.0080'
             assert cash_balances() == {'ARS': '600000.00', 'USD': '2000.00', 'EUR': '0.00'}
+            later_sale = save_sale(s, owner, owner, sell_cash.model_copy(update={'id': uuid4()}))
+            assert read_rate(s, owner, owner, day, include_last_sale=True)['ultima_venta']['tasa'] == later_sale['tasa']
+            before_quote = cash_balances()
+            manual = ManualRate(fecha=day.isoformat(), tasa='1800')
+            saved = save_rate(s, owner, owner, manual, day, include_last_sale=True)
+            assert saved == {'cotizacion': {'fecha': day.isoformat(), 'tasa': '1800.0000'}}
+            assert read_rate(s, owner, owner, day, include_last_sale=True) == saved
+            assert cash_balances() == before_quote
             try:
                 save_sale(s, owner, owner, sell_cash.model_copy(update={'id': uuid4(), 'origen_id': bank, 'destino_id': bank}))
             except HTTPException as error:
@@ -220,17 +231,35 @@ def check_fx_sales(runtime_url, migration_url):
             assert adjusted_balances() == {'ARS': '70000.00', 'USD': '20.00', 'EUR': '0.00'}
             adjustment = {'fecha': day.isoformat(), 'descripcion': 'Ajuste de saldo', 'moneda': 'USD'}
             expense = ExpenseInput(id=uuid4(), importe='3.00', **adjustment)
-            assert create_expense(s, owner, owner, cash, expense)['moneda'] == 'USD'
+            assert create_expense(s, owner, owner, cash, expense, adjustment=True)['moneda'] == 'USD'
             assert adjusted_balances() == {'ARS': '70000.00', 'USD': '17.00', 'EUR': '0.00'}
             income = IncomeInput(id=uuid4(), importe='5.25', **adjustment)
-            assert create_income(s, owner, owner, cash, income)['moneda'] == 'USD'
-            assert create_expense(s, owner, owner, cash, expense)['id'] == str(expense.id)
-            assert create_income(s, owner, owner, cash, income)['id'] == str(income.id)
+            assert create_income(s, owner, owner, cash, income, adjustment=True)['moneda'] == 'USD'
+            assert create_expense(s, owner, owner, cash, expense, adjustment=True)['id'] == str(expense.id)
+            assert create_income(s, owner, owner, cash, income, adjustment=True)['id'] == str(income.id)
             assert adjusted_balances() == {'ARS': '70000.00', 'USD': '22.25', 'EUR': '0.00'}
             changes = list_movements(s, owner, owner, filters | {
                 'cuenta': cash, 'tipo': None, 'moneda': 'USD', 'texto': 'Ajuste de saldo',
             }, None)
             assert {row['id'] for row in changes['items']} == {str(expense.id), str(income.id)}
+            assert all(row['ajuste_saldo'] for row in changes['items'])
+            assert changes['totales'][0]['gastos'] == changes['totales'][0]['ingresos'] == '0.00'
+            assert changes['totales'][0]['variacion_cuenta'] == '2.25'
+            assert list_expenses(s, owner, owner, cash)['items'] == []
+            assert list_incomes(s, owner, owner, cash)['items'] == []
+            totals = account_balance(s, owner, owner, cash)['totales'][1]
+            assert totals['saldo'] == '22.25' and totals['ajustes'] == '2.25'
+            assert totals['gastos'] == totals['ingresos'] == '0.00'
+
+            wallet = uuid4()
+            s.execute(text("""INSERT INTO public.cuentas(id,espacio_id,nombre,tipo,moneda,saldo_inicial)
+                VALUES (:a,:s,'Mercado Pago','billetera','ARS',1000)"""), {'a': wallet, 's': owner})
+            save_sale(s, owner, owner, SaleInput(
+                id=uuid4(), origen_id=cash, destino_id=wallet, fecha=day.isoformat(),
+                contraparte='Cambio efectivo', usd='10.00', ars='17150.00'))
+            assert adjusted_balances() == {'ARS': '70000.00', 'USD': '12.25', 'EUR': '0.00'}
+            wallet_totals = account_balance(s, owner, owner, wallet)['totales'][0]
+            assert wallet_totals['saldo'] == '18150.00' and wallet_totals['ingresos'] == '0.00'
             reverse = uuid4()
             s.execute(text("""INSERT INTO public.cuentas(id,espacio_id,nombre,tipo,moneda,saldo_inicial)
                 VALUES (:a,:s,'Caja USD para ajustar','efectivo','USD',20)"""), {'a': reverse, 's': owner})

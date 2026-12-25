@@ -14,6 +14,7 @@ from app.expenses import require_account
 from app.movement_categories import lock_catalog, require_active_category
 
 router = APIRouter()
+ARGENTINA = ZoneInfo('America/Argentina/Buenos_Aires')
 AMOUNT = re.compile(r'(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,2})?')
 
 class IncomeInput(BaseModel):
@@ -73,9 +74,11 @@ def public_income(row):
     return item
 
 
-def create_income(session, user, space, account, body):
+def create_income(session, user, space, account, body, *, adjustment=False):
     require_account(session, user, space, account, write=True)
-    params = {'id':body.id, 's':space, 'a':account, 'u':user, 'f':body.fecha,
+    if adjustment and (body.descripcion != 'Ajuste de saldo' or body.categoria is not None):
+        raise HTTPException(422, 'Ajuste de saldo inválido', headers=NO_STORE)
+    params = {'id':body.id, 's':space, 'a':account, 'u':user, 'f':body.fecha, 'adjustment': adjustment,
               'd':body.descripcion, 'm':body.moneda, 'i':body.importe, 'c':body.categoria}
     if body.categoria is not None:
         lock_catalog(session, space)
@@ -83,11 +86,11 @@ def create_income(session, user, space, account, body):
                                    params).scalar_one_or_none()
         if existing is None:
             require_active_category(session, space, 'ingreso', body.categoria)
-    session.execute(text('''INSERT INTO public.ingresos(id,espacio_id,cuenta_id,usuario_id,fecha,descripcion,moneda,importe,categoria)
-        VALUES (:id,:s,:a,:u,:f,:d,:m,:i,:c) ON CONFLICT (id) DO NOTHING'''), params)
+    session.execute(text('''INSERT INTO public.ingresos(id,espacio_id,cuenta_id,usuario_id,fecha,descripcion,moneda,importe,categoria,ajuste_saldo)
+        VALUES (:id,:s,:a,:u,:f,:d,:m,:i,:c,:adjustment) ON CONFLICT (id) DO NOTHING'''), params)
     row = session.execute(text('SELECT * FROM public.ingresos WHERE id=:id AND espacio_id=:s AND cuenta_id=:a'),
                           params).mappings().one_or_none()
-    if (row is None or str(row['usuario_id']) != str(user) or
+    if (row is None or str(row['usuario_id']) != str(user) or row['ajuste_saldo'] != adjustment or
         any(row[key] != getattr(body, key) for key in ('fecha','descripcion','moneda','importe','categoria'))):
         raise HTTPException(409, 'Identificador usado para otro ingreso', headers=NO_STORE)
     return public_income(row)
@@ -100,14 +103,14 @@ def list_incomes(session, user, space, account=None, offset=0):
     rows = session.execute(text("""
         SELECT i.*, c.nombre AS cuenta_nombre FROM public.ingresos i
         JOIN public.cuentas c ON c.espacio_id=i.espacio_id AND c.id=i.cuenta_id
-        WHERE i.espacio_id=:s AND i.anulado_en IS NULL
+        WHERE i.espacio_id=:s AND i.anulado_en IS NULL AND NOT i.ajuste_saldo
     """ + clause + ' ORDER BY i.fecha DESC, i.id DESC LIMIT 101 OFFSET :offset'),
         {'s':space, 'a':account, 'offset':offset}).mappings().all()
     return {'items':[public_income(row) for row in rows[:100]],
             'next_offset':offset + 100 if len(rows) > 100 else None}
 
 
-def account_balance(session, user, space, account=None, *, through=None, split=False, by_account=False):
+def account_balance(session, user, space, account=None, *, through=None, split=False, by_account=False, classify_adjustments=True):
     if account is None: require_member(session, user, space)
     else: require_account(session, user, space, account)
     cutoff = ' AND fecha<=:through' if through is not None else ''
@@ -121,41 +124,42 @@ def account_balance(session, user, space, account=None, *, through=None, split=F
     rows = session.execute(text("""
         WITH movimientos AS (
           SELECT id AS cuenta_id, moneda, COALESCE(saldo_inicial, 0) AS apertura, 0::numeric AS entrada, 0::numeric AS salida,
-              0::numeric AS transferencia_entrada, 0::numeric AS transferencia_salida
+              0::numeric AS transferencia_entrada, 0::numeric AS transferencia_salida, 0::numeric AS ajuste
           FROM public.cuentas WHERE espacio_id=:s AND moneda IS NOT NULL""" + opening + """
           UNION ALL
-          SELECT cuenta_id, moneda, 0::numeric, importe AS entrada, 0::numeric AS salida,
-              0::numeric AS transferencia_entrada, 0::numeric AS transferencia_salida
+          SELECT cuenta_id, moneda, 0::numeric, CASE WHEN NOT (ajuste_saldo AND :classify) THEN importe ELSE 0 END, 0::numeric,
+              0::numeric, 0::numeric, CASE WHEN ajuste_saldo AND :classify THEN importe ELSE 0 END
           FROM public.ingresos WHERE espacio_id=:s AND anulado_en IS NULL""" + clause + """
           UNION ALL
-          SELECT cuenta_id, moneda, 0::numeric, 0::numeric, importe, 0::numeric, 0::numeric
+          SELECT cuenta_id, moneda, 0::numeric, 0::numeric, CASE WHEN NOT (ajuste_saldo AND :classify) THEN importe ELSE 0 END,
+              0::numeric, 0::numeric, CASE WHEN ajuste_saldo AND :classify THEN -importe ELSE 0 END
           FROM public.gastos WHERE espacio_id=:s AND anulado_en IS NULL""" + clause + """
           UNION ALL
-          SELECT destino_id, moneda, 0::numeric, 0::numeric, 0::numeric, importe, 0::numeric
+          SELECT destino_id, moneda, 0::numeric, 0::numeric, 0::numeric, importe, 0::numeric, 0::numeric
           FROM public.transferencias WHERE espacio_id=:s AND anulado_en IS NULL""" + incoming + """
           UNION ALL
-          SELECT origen_id, moneda, 0::numeric, 0::numeric, 0::numeric, 0::numeric, importe
+          SELECT origen_id, moneda, 0::numeric, 0::numeric, 0::numeric, 0::numeric, importe, 0::numeric
           FROM public.transferencias WHERE espacio_id=:s AND anulado_en IS NULL""" + outgoing + """
           UNION ALL
           SELECT destino_id, CASE WHEN tipo='compra' THEN 'USD' ELSE 'ARS' END, 0::numeric, 0::numeric, 0::numeric,
-              CASE WHEN tipo='compra' THEN usd ELSE ars END, 0::numeric
+              CASE WHEN tipo='compra' THEN usd ELSE ars END, 0::numeric, 0::numeric
           FROM public.ventas_usd WHERE espacio_id=:s AND anulado_en IS NULL""" + (cutoff + (' AND destino_id=:a' if account is not None else '')) + """
           UNION ALL
           SELECT origen_id, CASE WHEN tipo='compra' THEN 'ARS' ELSE 'USD' END, 0::numeric, 0::numeric, 0::numeric,
-              0::numeric, CASE WHEN tipo='compra' THEN ars ELSE usd END
+              0::numeric, CASE WHEN tipo='compra' THEN ars ELSE usd END, 0::numeric
           FROM public.ventas_usd WHERE espacio_id=:s AND anulado_en IS NULL""" + (cutoff + (' AND origen_id=:a' if account is not None else '')) + """
         ), saldos_por_cuenta AS (
             SELECT moneda, cuenta_id, SUM(apertura) AS apertura, SUM(entrada) AS ingresos, SUM(salida) AS gastos,
                 SUM(transferencia_entrada) AS transferencias_entrada,
-                SUM(transferencia_salida) AS transferencias_salida,
-                SUM(apertura+entrada-salida+transferencia_entrada-transferencia_salida) AS saldo
+                SUM(transferencia_salida) AS transferencias_salida, SUM(ajuste) AS ajuste,
+                SUM(apertura+entrada-salida+transferencia_entrada-transferencia_salida+ajuste) AS saldo
             FROM movimientos GROUP BY moneda, cuenta_id
         )
         SELECT moneda""" + account_column + """, SUM(apertura) AS saldo_inicial, SUM(ingresos) AS ingresos, SUM(gastos) AS gastos,
             SUM(transferencias_entrada) AS transferencias_entrada,
-            SUM(transferencias_salida) AS transferencias_salida, SUM(saldo) AS saldo,
+            SUM(transferencias_salida) AS transferencias_salida, SUM(saldo) AS saldo, SUM(ajuste) AS ajustes,
             SUM(GREATEST(saldo, 0)) AS activos, SUM(GREATEST(-saldo, 0)) AS saldos_negativos
-        FROM saldos_por_cuenta """ + grouping + " ORDER BY moneda"), {'s':space,'a':account,'through':through}).mappings().all()
+        FROM saldos_por_cuenta """ + grouping + " ORDER BY moneda"), {'s':space,'a':account,'through':through,'classify':classify_adjustments}).mappings().all()
     by_currency = {row['moneda']: row for row in rows if row.get('cuenta_id') is None}
     totals = []
     keys = ('ingresos', 'gastos', 'transferencias_entrada', 'transferencias_salida', 'saldo')
@@ -164,6 +168,8 @@ def account_balance(session, user, space, account=None, *, through=None, split=F
     for currency in ('ARS', 'USD', 'EUR'):
         row = by_currency.get(currency, {})
         total = {'moneda': currency, **{key: format(row.get(key, 0), '.2f') for key in keys}}
+        if row.get('ajustes'):
+            total['ajustes'] = format(row['ajustes'], '.2f')
         if row.get('saldo_inicial'):
             total['saldo_inicial'] = format(row['saldo_inicial'], '.2f')
         totals.append(total)
@@ -187,18 +193,18 @@ def savings_summary(session, user, space, month, today, offset=0):
               'today': today, 'offset': offset}
     activity = session.execute(text("""
         SELECT moneda, 'ingresos_anuales' AS tipo, SUM(importe) AS total, 0 AS usd_fijado, 0 AS ars_fijado FROM public.ingresos
-        WHERE espacio_id=:space AND anulado_en IS NULL AND fecha BETWEEN :year AND :end GROUP BY moneda
+        WHERE espacio_id=:space AND anulado_en IS NULL AND NOT ajuste_saldo AND fecha BETWEEN :year AND :end GROUP BY moneda
         UNION ALL
         SELECT g.moneda, CASE WHEN p.id IS NULL THEN 'otros_gastos' ELSE 'cuotas' END, SUM(g.importe),
             coalesce(sum(g.importe) FILTER (WHERE g.tasa_pago IS NOT NULL),0),
             coalesce(sum(round(g.importe*g.tasa_pago,2)),0)
         FROM public.gastos g LEFT JOIN public.pagos_cuota p ON p.espacio_id=g.espacio_id AND p.id=g.id
-        WHERE g.espacio_id=:space AND g.anulado_en IS NULL AND g.fecha BETWEEN :start AND :end GROUP BY 1,2
+        WHERE g.espacio_id=:space AND g.anulado_en IS NULL AND NOT g.ajuste_saldo AND g.fecha BETWEEN :start AND :end GROUP BY 1,2
     """), params).mappings().all()
     income_sources = session.execute(text("""
         WITH conceptos AS (
             SELECT descripcion, moneda, SUM(importe) AS total FROM public.ingresos
-            WHERE espacio_id=:space AND anulado_en IS NULL AND fecha BETWEEN :start AND :end GROUP BY 1,2
+            WHERE espacio_id=:space AND anulado_en IS NULL AND NOT ajuste_saldo AND fecha BETWEEN :start AND :end GROUP BY 1,2
         ), orden AS (
             SELECT *, ROW_NUMBER() OVER (PARTITION BY moneda ORDER BY total DESC, descripcion) AS posicion FROM conceptos
         )
@@ -261,7 +267,7 @@ def savings_summary(session, user, space, month, today, offset=0):
 def get_savings_summary(space: UUID, request: Request, response: Response,
                         month: str = Query(pattern=r'^(19[0-9]{2}|20[0-9]{2})-(0[1-9]|1[0-2])$'),
                         offset: int = Query(default=0, ge=0, le=100000)):
-    today = datetime.now(ZoneInfo('America/Argentina/Buenos_Aires')).date()
+    today = datetime.now(ARGENTINA).date()
     return execute(request, response, space, lambda session, user: savings_summary(
         session, user, space, month, today, offset,
     ), repeatable_read=True)
@@ -269,7 +275,10 @@ def get_savings_summary(space: UUID, request: Request, response: Response,
 
 @router.post('/spaces/{space}/accounts/{account}/incomes')
 def post_income(space: UUID, account: UUID, body: IncomeInput, request: Request, response: Response):
-    return execute(request,response,space,lambda session,user:create_income(session,user,space,account,body))
+    adjustment = request.headers.get('x-piggo-balance-adjustment') == 'true'
+    return execute(request, response, space, lambda session, user: create_income(
+        session, user, space, account, body, adjustment=adjustment,
+    ))
 
 
 @router.get('/spaces/{space}/accounts/{account}/incomes')
@@ -286,9 +295,11 @@ def get_incomes(space: UUID, request: Request, response: Response,
 
 @router.get('/spaces/{space}/account-balance')
 def get_balance(space: UUID, request: Request, response: Response, account: UUID | None = None,
-                por_cuenta: bool = False):
-    if account is not None and por_cuenta:
+                por_cuenta: bool = False, al_dia: bool = False):
+    if (account is not None and por_cuenta) or (al_dia and not por_cuenta):
         raise HTTPException(422, 'Elegí un tipo de consulta de saldo', headers=NO_STORE)
+    through = datetime.now(ARGENTINA).date() if al_dia else None
     return execute(request, response, space, lambda session, user: account_balance(
-        session, user, space, account, by_account=por_cuenta,
+        session, user, space, account, by_account=por_cuenta, through=through,
+        classify_adjustments=request.headers.get('x-piggo-balance-breakdown') == 'adjustments',
     ))

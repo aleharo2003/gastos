@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { Accounts } from './accounts';
 import { AuthSession } from './auth-session';
+import { installmentLocalDate } from './installment-date';
 
 describe('Cuentas', () => {
   function setup(balance = vi.fn().mockResolvedValue({ totales: [], saldos_por_cuenta: [] }),
@@ -13,9 +14,78 @@ describe('Cuentas', () => {
     fixture.componentRef.setInput('space','space-1'); fixture.detectChanges();
     return { fixture, request, component:fixture.componentInstance };
   }
+  it('agrupa categorías, personas y apariencia en Configuración', async () => {
+    const { fixture, component, request } = setup();
+    await fixture.whenStable();
+    request.mockImplementation(async (_method, path) => String(path).endsWith('/expense-people')
+      ? { personas: [{ id: 'person-1', nombre: 'Persona de prueba' }] }
+      : { items: [], next_offset: null });
+    component.tab.set('statistics');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('#expense-person-name')).toBeNull();
+
+    component.tab.set('settings');
+    component.settingsSection.set('people');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#expense-person-name')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('#people-settings-title').textContent).toContain('Personas');
+    expect(fixture.nativeElement.querySelector('.people-settings-layout').textContent).toContain('Persona de prueba');
+
+    component.settingsSection.set('appearance');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#theme-choice')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('#expense-person-name')).toBeNull();
+  });
+
+  it('ofrece una guía de inicio en Hoy con acciones independientes del resumen', async () => {
+    const { fixture, component } = setup();
+    component.tab.set('today');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.today-guide').textContent).toContain('Creá tu primera cuenta');
+    expect(fixture.nativeElement.querySelectorAll('.today-summary-grid > section')).toHaveLength(4);
+    component.dismissGuide();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.today-guide')).toBeNull();
+    component.restoreGuide();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.today-guide')).not.toBeNull();
+    localStorage.removeItem('piggo-primeros-pasos-space-1-oculta');
+    localStorage.removeItem('piggo-primeros-pasos-space-1-iniciada');
+  });
+
+  it('presenta los saldos por moneda y abre y cierra el alta desde la acción principal', async () => {
+    const balances = vi.fn().mockResolvedValue({
+      totales: [{ moneda: 'ARS', saldo: '-802000.00' }, { moneda: 'USD', saldo: '2700.00' }]
+        .map(row => ({ ...row, ingresos: '0.00', gastos: '0.00' })),
+      saldos_por_cuenta: [],
+    });
+    const { fixture, component } = setup(balances);
+    component.tab.set('accounts');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('.currency-totals')?.textContent).toContain('-802.000,00');
+    expect(root.querySelector('.currency-totals')?.textContent).toContain('2.700,00');
+    const action = root.querySelector<HTMLButtonElement>('#new-account-action')!;
+    const form = root.querySelector<HTMLElement>('#new-account-panel')!;
+    expect(form.hidden).toBe(true);
+    action.click();
+    expect(form.hidden).toBe(false);
+    expect(action.getAttribute('aria-expanded')).toBe('true');
+    form.querySelector<HTMLButtonElement>('button[type="button"]')?.click();
+    expect(form.hidden).toBe(true);
+    expect(action.getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('muestra la última venta en los dos inicios y en Deudas y actualiza al recibir una cotización', async () => {
-    const previous = { fecha: '2025-01-01', tasa: '1100.0000' };
-    const sale = { fecha: '2025-01-02', tasa: '1250.2500' };
+    const previous = { fecha: installmentLocalDate(), tasa: '1705.0000' };
+    const sale = { fecha: previous.fecha, tasa: '1715.0000' };
     const quote = vi.fn().mockResolvedValue({ cotizacion: previous, ultima_venta: sale });
     const { fixture, component } = setup(undefined, quote);
     await fixture.whenStable();
@@ -23,9 +93,10 @@ describe('Cuentas', () => {
       component.tab.set(tab);
       fixture.detectChanges();
       const panel = fixture.nativeElement.querySelector(tab === 'debts' ? '.debt-quote' : '[aria-labelledby="home-dollar-title"]');
-      expect(panel.textContent).toContain('1 USD = ARS 1.250,25');
+      expect(panel.textContent).toContain('1 USD = ARS 1.715');
       expect(panel.textContent).toContain('Última venta');
       expect(panel.querySelector('time').dateTime).toBe(sale.fecha);
+      if (tab === 'today') expect(panel.textContent).toContain('Actualizar cotización manualmente');
     }
     quote.mockResolvedValue({ cotizacion: { fecha: '2025-01-03', tasa: '1300.0000' } });
     component.exchangeHistoryChanged();
@@ -34,6 +105,54 @@ describe('Cuentas', () => {
     const panel = fixture.nativeElement.querySelector('.debt-quote');
     expect(panel.textContent).toContain('1 USD = ARS 1.300');
     expect(panel.textContent).not.toContain('Última venta');
+  });
+
+  it('muestra pesos y dólares en Hoy, abre el detalle por cuenta y oculta los importes', async () => {
+    const balance = vi.fn().mockResolvedValue({
+      totales: [{ moneda: 'ARS', saldo: '1250.00' }, { moneda: 'USD', saldo: '35.50' }, { moneda: 'EUR', saldo: '0.00' }]
+        .map(row => ({ ...row, ingresos: '0.00', gastos: '0.00' })),
+      saldos_por_cuenta: [
+        { cuenta_id: 'cash', moneda: 'ARS', saldo: '1500.00' },
+        { cuenta_id: 'cash', moneda: 'USD', saldo: '35.50' },
+        { cuenta_id: 'bank', moneda: 'ARS', saldo: '-250.00' },
+      ],
+    });
+    const { fixture, component, request } = setup(balance);
+    component.tab.set('today');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    component.items.set([{ id: 'cash', espacio_id: 'space-1', nombre: 'Efectivo', moneda: 'ARS' }]);
+    fixture.detectChanges();
+    request.mockImplementation(async (_method, path) => ({
+      items: String(path).includes('inactivas=true')
+        ? [{ id: 'bank', espacio_id: 'space-1', nombre: 'Banco', moneda: 'ARS' }]
+        : [],
+      next_offset: null,
+    }));
+    expect(balance.mock.calls.filter(([, path]) => String(path).includes('por_cuenta='))).toEqual([
+      ['GET', '/api/spaces/space-1/account-balance?por_cuenta=true&al_dia=true'],
+    ]);
+    const panel: HTMLElement = fixture.nativeElement.querySelector('.today-balances');
+    expect(panel.querySelector('.today-balance-totals')?.textContent).toContain('ARS 1.250,00');
+    expect(panel.querySelector('.today-balance-totals')?.textContent).toContain('USD 35,50');
+    expect(panel.querySelector('.today-account-balances')).toBeNull();
+
+    const details = panel.querySelector('details')!;
+    details.open = true;
+    details.dispatchEvent(new Event('toggle'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const rows = panel.querySelectorAll('.today-account-balances li');
+    expect(rows[0].textContent).toContain('Efectivo');
+    expect(rows[0].textContent).toContain('35,50');
+    expect(rows[1].textContent).toContain('Banco');
+    expect(rows[1].textContent).toContain('-250,00');
+
+    component.amountsHidden.set(true);
+    fixture.detectChanges();
+    expect(panel.textContent).toContain('Importes ocultos');
+    expect(panel.textContent).not.toContain('35,50');
+    expect(panel.querySelector('.today-account-balances')).toBeNull();
   });
 
   it('muestra los saldos al elegir destino en Ingresos y los actualiza al guardar', async () => {

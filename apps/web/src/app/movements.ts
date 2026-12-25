@@ -9,7 +9,7 @@ import { showAmount } from './expenses';
 type Movement = {
   id: string; fecha: string; tipo: 'gasto' | 'ingreso' | 'transferencia' | 'cambio'; descripcion: string;
   moneda: string; importe: string; origen: string | null; destino: string | null; categoria?: string | null; categorias_adicionales?: string[]; nota?: string; anulado?: boolean;
-  moneda_destino?: string; importe_destino?: string;
+  moneda_destino?: string; importe_destino?: string; ajuste_saldo?: true; cuenta_ajuste_id?: string;
 };
 type Totals = { moneda: string; ingresos: string; gastos: string; transferencias: string; variacion_cuenta?: string;
   cambio_entrada?: string; cambio_salida?: string };
@@ -95,6 +95,7 @@ export class Movements implements OnInit {
   readonly labels = { gasto: 'Gasto', ingreso: 'Ingreso', transferencia: 'Transferencia', cambio: 'Cambio' };
   movementLabel(row: Movement): string {
     if (row.tipo === 'cambio') return row.moneda === 'ARS' ? 'Compra de USD' : 'Venta de USD';
+    if (row.ajuste_saldo) return row.tipo === 'ingreso' ? 'Aumento de saldo' : 'Disminución de saldo';
     return this.labels[row.tipo];
   }
 
@@ -256,14 +257,18 @@ export class Movements implements OnInit {
   }
 
   async confirmVoid(row: Movement): Promise<void> {
-    if (this.loading() || this.voiding() || this.exporting() || row.anulado || row.tipo === 'gasto') return;
-    const label = row.tipo === 'ingreso' ? 'el ingreso' : row.tipo === 'cambio' ? 'el cambio' : 'la transferencia';
+    if (this.loading() || this.voiding() || this.exporting() || row.anulado || (row.tipo === 'gasto' && !row.cuenta_ajuste_id)) return;
+    const label = row.ajuste_saldo ? 'el ajuste' : row.tipo === 'ingreso' ? 'el ingreso' : row.tipo === 'cambio' ? 'el cambio' : 'la transferencia';
     if (!window.confirm(`¿Anular ${label} «${row.descripcion}»? Los saldos se actualizarán y el movimiento quedará en Anulados.`)) return;
     this.voiding.set(true);
     this.voidNotice.set('');
     this.voidError.set('');
     try {
-      const path = `/api/spaces/${encodeURIComponent(this.space())}/movements/${row.tipo}/${encodeURIComponent(row.id)}/void`;
+      const base = `/api/spaces/${encodeURIComponent(this.space())}`;
+      const id = encodeURIComponent(row.id);
+      const path = row.cuenta_ajuste_id
+        ? `${base}/accounts/${encodeURIComponent(row.cuenta_ajuste_id)}/expenses/${id}/void`
+        : `${base}/movements/${row.tipo}/${id}/void`;
       await this.auth.accountRequest('POST', path);
     } catch (error) {
       if (!this.destroy.destroyed) {
@@ -280,7 +285,7 @@ export class Movements implements OnInit {
     this.items.update(rows => rows.filter(item => item.id !== row.id || item.tipo !== row.tipo));
     this.totals.set([]);
     this.next.set(null);
-    this.voidNotice.set(row.tipo === 'ingreso' ? 'Ingreso anulado.' : row.tipo === 'cambio' ? 'Cambio anulado.' : 'Transferencia anulada.');
+    this.voidNotice.set(row.ajuste_saldo ? 'Ajuste anulado.' : row.tipo === 'ingreso' ? 'Ingreso anulado.' : row.tipo === 'cambio' ? 'Cambio anulado.' : 'Transferencia anulada.');
     this.changed.emit();
     await this.load(false, false, this.applied);
   }

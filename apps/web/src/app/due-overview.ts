@@ -45,6 +45,15 @@ export class DueOverview implements OnChanges {
   @Output() reviewEstimates = new EventEmitter<void>();
   @Output() refreshRequested = new EventEmitter<void>();
   readonly overview = signal<Overview | null>(null);
+  readonly hasMonthlySpending = computed(() => this.overview()?.presupuesto.gastos.some(row => row.mes !== '0.00') ?? false);
+  readonly nextDue = computed(() => {
+    const groups = this.overview()?.grupos;
+    if (!groups) return null;
+    const overdue = groups.vencidas.items[0];
+    const upcoming = groups.hoy.items[0] ?? groups.semana.items[0] ?? groups.proximos?.items[0];
+    const item = overdue ?? upcoming;
+    return item ? { item, overdue: !!overdue } : null;
+  });
   readonly loading = signal(false);
   readonly error = signal(false);
   readonly hidden = signal(false);

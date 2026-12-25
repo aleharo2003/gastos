@@ -3,6 +3,7 @@ import { vi } from 'vitest';
 import { Expenses, normalizeAmount, showAmount } from './expenses';
 import type { AccountOption } from './account-currency';
 import { AuthSession } from './auth-session';
+import { installmentLocalDate } from './installment-date';
 describe('Gastos', () => {
   function setup(account: AccountOption = {id:'account',nombre:'Banco'}) {
     const request = vi.fn().mockResolvedValue({items:[],next_offset:null});
@@ -11,6 +12,122 @@ describe('Gastos', () => {
     fixture.componentRef.setInput('space','space');fixture.componentRef.setInput('account',account);fixture.detectChanges();
     return {fixture,request,component:fixture.componentInstance};
   }
+  it('muestra el total según el tipo aplicado y vuelve a Solo gastos al limpiar', async () => {
+    const { fixture, request, component } = setup();
+    await fixture.whenStable();
+    const kind: HTMLSelectElement = fixture.nativeElement.querySelector('#filter-kind');
+    expect([...kind.options].map(option => option.value)).toEqual(['gasto', 'todos', 'deuda']);
+    expect(kind.value).toBe('gasto');
+    expect(request).toHaveBeenCalledWith('GET', '/api/spaces/space/accounts/account/expenses?offset=0&tipo=gasto&orden=carga');
+    const cases = [
+      ['gasto', '1200.50', '1.200,50', 'Total de gastos sin deudas'],
+      ['todos', '3350.50', '3.350,50', 'Total de gastos y pagos de deudas'],
+      ['deuda', '2150.00', '2.150,00', 'Total pagado en deudas'],
+    ] as const;
+    for (const [value, total, formatted, title] of cases) {
+      request.mockResolvedValueOnce({ items: [], next_offset: null, totales: [{ moneda: 'ARS', total }] });
+      kind.value = value;
+      kind.dispatchEvent(new Event('change'));
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/space/accounts/account/expenses?offset=0&tipo=' + value + '&orden=carga');
+      const summary = fixture.nativeElement.querySelector('.filtered-total');
+      expect(summary.textContent).toContain(title);
+      expect(summary.textContent).toContain('ARS ' + formatted);
+    }
+    await component.applyFilters(true);
+    fixture.detectChanges();
+    expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/space/accounts/account/expenses?offset=0&tipo=gasto&orden=carga');
+    expect(fixture.nativeElement.querySelector('.filtered-total')).toBeNull();
+  });
+  it('aplica la fecha del gasto al pedir la primera página y las siguientes', async () => {
+    const { fixture, request, component } = setup();
+    await fixture.whenStable();
+    request.mockResolvedValueOnce({ items: [], next_offset: 100 });
+    const order: HTMLSelectElement = fixture.nativeElement.querySelector('#expense-order');
+    order.value = 'fecha';
+    order.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/space/accounts/account/expenses?offset=0&tipo=gasto&orden=fecha');
+    await component.load(true);
+    expect(request).toHaveBeenLastCalledWith('GET', '/api/spaces/space/accounts/account/expenses?offset=100&tipo=gasto&orden=fecha');
+  });
+  it('edita la cuenta desde el historial de la cuenta original sin cambiar la moneda', async () => {
+    const { fixture, request, component } = setup({ id: 'account', nombre: 'Banco', moneda: 'ARS' });
+    fixture.componentRef.setInput('accounts', [
+      { id: 'account', nombre: 'Banco', moneda: 'ARS' },
+      { id: 'cash', nombre: 'Efectivo', tipo: 'efectivo', moneda: 'USD' },
+      { id: 'usd', nombre: 'Banco USD', tipo: 'banco', moneda: 'USD' },
+    ]);
+    await fixture.whenStable();
+    const row = { id: 'one', espacio_id: 'space', cuenta_id: 'account', fecha: '2026-11-06',
+      descripcion: 'Comida', moneda: 'ARS', importe: '12.00' };
+    component.items.set([row]);
+    component.edit(row);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const select: HTMLSelectElement = fixture.nativeElement.querySelector('#edit-expense-account');
+    expect(Array.from(select.options).map(option => option.value)).toEqual(['account', 'cash']);
+    select.value = 'cash';
+    select.dispatchEvent(new Event('change'));
+    request.mockResolvedValueOnce({ ...row, cuenta_id: 'cash' });
+    await component.save();
+    expect(request).toHaveBeenCalledWith('PATCH', '/api/spaces/space/accounts/account/expenses/one',
+      expect.objectContaining({ cuenta_destino_id: 'cash', nuevo: expect.objectContaining({ moneda: 'ARS' }) }));
+    expect(component.items()).toEqual([]);
+  });
+  it.each([
+    ['doce mil', '12000.00'],
+    ['treinta con cinco', '30.05'],
+    ['treinta con 5', '30.05'],
+    ['treinta coma cinco', '30.50'],
+    ['treinta coma 5', '30.50'],
+    ['treinta coma cero cinco', '30.05'],
+    ['treinta coma 05', '30.05'],
+    ['treinta con 123', null],
+  ])('revisa el dictado %s con importe %s antes de guardar', async (spoken, amount) => {
+    class Recognition {
+      onresult?: (event: { results: { transcript: string }[][] }) => void;
+      onend?: () => void;
+      start() {
+        this.onresult?.({ results: [[{ transcript: `Gasté ${spoken} pesos, cuenta Banco, categoría Alimentos, descripción cena familiar` }]] });
+        this.onend?.();
+      }
+      abort() {}
+    }
+    vi.stubGlobal('SpeechRecognition', Recognition);
+    try {
+      const { fixture, request, component } = setup({ id: 'account', nombre: 'Banco', moneda: 'ARS' });
+      await fixture.whenStable();
+      component.openQuickEntry();
+      component.quickPeople = ['existing-person'];
+      fixture.detectChanges();
+      const entry: HTMLElement = fixture.nativeElement.querySelector('app-expense-voice-entry');
+      entry.querySelector('button')!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(request.mock.calls.every(([method]) => method === 'GET')).toBe(true);
+      expect(entry.querySelector<HTMLInputElement>('[name="voiceDescription"]')?.value).toBe('cena familiar');
+      if (amount === null) {
+        fixture.detectChanges();
+        expect(entry.querySelector<HTMLInputElement>('[name="voiceAmount"]')?.value).toBe('');
+        expect(entry.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+        expect(request.mock.calls.every(([method]) => method === 'GET')).toBe(true);
+        return;
+      }
+      const expectedDay = installmentLocalDate();
+      request.mockResolvedValueOnce({ id: 'one', cuenta_id: 'account', fecha: expectedDay,
+        descripcion: 'cena familiar', moneda: 'ARS', importe: amount });
+      entry.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+      await fixture.whenStable();
+      const post = request.mock.calls.find(([method]) => method === 'POST');
+      expect(post?.[1]).toBe('/api/spaces/space/accounts/account/expenses');
+      expect(post?.[2]).toMatchObject({ descripcion: 'cena familiar', moneda: 'ARS', importe: amount,
+        categoria: 'alimentos', fecha: expectedDay });
+      expect(post?.[2]).not.toHaveProperty('personas');
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('normaliza sin float ni redondeo',()=>{
     expect(normalizeAmount('0,10')).toBe('0.10');expect(normalizeAmount('999999999999.99')).toBe('999999999999.99');
     expect(showAmount('1234.50')).toBe('1.234,50');
@@ -328,7 +445,7 @@ describe('Gastos', () => {
     component.filterText = 'otro filtro';
     await component.viewCategoryExpenses(component.reportGroups()[0].rows[1]);
     expect(request).toHaveBeenLastCalledWith(
-      'GET', '/api/spaces/space/accounts/account/expenses?offset=0&desde=2026-11-01&hasta=2026-11-30&categoria=sin_categoria&moneda=ARS',
+      'GET', '/api/spaces/space/accounts/account/expenses?offset=0&desde=2026-11-01&hasta=2026-11-30&categoria=sin_categoria&moneda=ARS&tipo=gasto&orden=carga',
     );
   });
   it('renueva el reporte actual al cambiar de mes y conserva un mes histórico', async () => {

@@ -1,48 +1,82 @@
 section{border-top:1px solid var(--g-border);padding-top:12px;margin-top:20px}h3{font-size:22px;margin-bottom:8px}p{line-height:1.5;color:var(--g-muted);font-size:14px}ul{padding:0;list-style:none}li{padding:14px;background:var(--g-bg);border-radius:8px;margin:8px 0;overflow-wrap:anywhere}label{display:block;font-size:14px;font-weight:600;margin:20px 0 8px}input{box-sizing:border-box;width:100%;padding:12px;border:1px solid var(--g-border);border-radius:8px;font:inherit}button{width:100%;padding:12px;margin-top:12px;border:1px solid var(--g-accent);border-radius:9px;background:var(--g-accent);color:var(--g-on-accent);font:inherit;font-weight:600;cursor:pointer}button:disabled{opacity:.55;cursor:default}.secondary{background:var(--g-surface);color:var(--g-accent)}input:focus-visible,button:focus-visible{outline:3px solid var(--g-focus);outline-offset:3px}.error{color:var(--g-error);background:var(--g-error-bg);padding:12px;border-radius:8px}.notice{color:var(--g-accent);background:var(--g-success);padding:12px;border-radius:8px}
 
-.sections { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0; }
-.sections button {
-  margin: 0;
-  flex: 1;
-  border-color: var(--g-border);
-  background: var(--g-surface);
-  color: var(--g-ink);
-}
-.sections button[aria-current] {
-  border-color: var(--piggo-action-text);
-  background: var(--piggo-action-background);
-  color: var(--piggo-action-foreground);
-}
-#active-account{box-sizing:border-box;width:100%;min-height:44px;padding:10px;margin-top:8px;border:1px solid var(--g-border);border-radius:12px;background:var(--g-surface);color:var(--g-ink);font:inherit}
+:host { display: block; }
+.workspace-content { min-inline-size: 0; }
 
-.sections button{min-width:0;padding:10px 6px;font-size:14px}
+.section-navigation {
+  --rail-surface: color-mix(in srgb, var(--g-surface) 94%, var(--piggo-action-background));
+  min-inline-size: 0;
+}
+.sections {
+  display: grid;
+  gap: .625rem;
+  background: var(--rail-surface);
+  border: 1px solid var(--g-border);
+  border-radius: var(--piggo-radius-card);
+  padding: .75rem;
+}
+.section-group { display: grid; gap: .125rem; --nav-accent: var(--g-accent); --nav-surface: var(--piggo-warning-surface); }
+.section-group[data-tone="organize"] { --nav-accent: var(--piggo-info); --nav-surface: var(--piggo-info-surface); }
+.section-group[data-tone="follow"] { --nav-accent: var(--piggo-planning); --nav-surface: var(--piggo-planning-surface); }
+.section-group + .section-group { border-block-start: 1px solid var(--g-border); padding-block-start: .5rem; }
+.section-group p { margin: .25rem .625rem; color: var(--g-muted); font-size: .8125rem; font-weight: 750; }
+.section-group button {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  width: 100%;
+  max-inline-size: none;
+  min-height: 44px;
+  margin: 0;
+  padding: .5rem .625rem;
+  border: 1px solid transparent;
+  border-radius: .625rem;
+  background: transparent;
+  color: var(--g-ink);
+  font-size: .9375rem;
+  text-align: start;
+}
+.section-group button::before {
+  content: '';
+  inline-size: .5rem;
+  block-size: .5rem;
+  flex: 0 0 .5rem;
+  border-radius: 50%;
+  background: var(--nav-accent);
+}
+.section-group button:hover { background: var(--g-bg); }
+.section-group button[aria-current="page"] {
+  color: var(--nav-accent);
+  background: var(--nav-surface);
+  border-color: color-mix(in srgb, var(--nav-accent) 36%, var(--nav-surface));
+  font-weight: 850;
+}
+.section-menu-button { display: none; }
 
 @media (min-width: 1024px) {
-  .sections button {
-    flex: 0 0 auto;
-    width: auto;
-    min-height: 44px;
-    padding-inline: 18px;
+  :host {
+    display: grid;
+    grid-template-columns: clamp(12rem, 16vw, 15rem) minmax(0, 1fr);
+    align-items: start;
+    gap: clamp(1.25rem, 2.5vw, 3rem);
   }
-
+  .section-navigation { position: sticky; inset-block-start: 1rem; max-block-size: calc(100dvh - 2rem); overflow: auto; border-radius: var(--piggo-radius-card); }
+  .workspace-content > :first-child { margin-block-start: 0; }
   .savings-panels {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
     gap: 16px;
   }
-
   #active-account, section form { max-width: 32rem; }
 }
 
-.section-menu-button { display: none; }
-
-@media (max-width: 767px) {
-  .section-navigation { margin-block: 1rem; }
+@media (max-width: 1023px) {
+  .section-navigation { margin-block: .75rem; }
   .section-menu-button {
     display: inline-flex;
     align-items: center;
-    gap: 0.625rem;
+    gap: .625rem;
     width: auto;
     min-height: 44px;
     margin: 0;
@@ -56,10 +90,13 @@ section{border-top:1px solid var(--g-border);padding-top:12px;margin-top:20px}h3
     background: currentColor;
     box-shadow: 0 -6px currentColor, 0 6px currentColor;
   }
-  .sections { display: none; margin: 0.75rem 0 0; }
-  .sections.is-open { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .sections button { min-height: 44px; }
+  .sections { display: none; margin: .625rem 0 0; }
+  .sections.is-open { display: grid; }
+  .section-group { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .section-group p { grid-column: 1 / -1; }
 }
+
+#active-account{box-sizing:border-box;width:100%;min-height:44px;padding:10px;margin-top:8px;border:1px solid var(--g-border);border-radius:12px;background:var(--g-surface);color:var(--g-ink);font:inherit}
 
 .account-card {
   margin: 0;
@@ -106,7 +143,8 @@ section{border-top:1px solid var(--g-border);padding-top:12px;margin-top:20px}h3
     position: fixed;
     inset-inline-end: 1rem;
     inset-block-end: calc(1rem + env(safe-area-inset-bottom));
-    z-index: 2;
+    /* Above the sticky expense totals (2), below the preferences panel (4). */
+    z-index: 3;
   }
 }
 
@@ -148,3 +186,80 @@ section{border-top:1px solid var(--g-border);padding-top:12px;margin-top:20px}h3
   --workspace-panel-accent: var(--piggo-info);
   --workspace-panel-surface: var(--piggo-info-surface);
 }
+
+.today-balance-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: .75rem;
+  margin: 0 0 1rem;
+}
+.today-balance-totals > div {
+  padding: .75rem 1rem;
+  border: 1px solid var(--g-border);
+  border-radius: var(--piggo-radius-control);
+  background: var(--g-surface);
+}
+.today-balance-totals dt { color: var(--g-muted); font-size: .875rem; }
+.today-balance-totals dd {
+  margin: .25rem 0 0;
+  font-size: clamp(1.125rem, 3vw, 1.5rem);
+  font-weight: 850;
+  overflow-wrap: anywhere;
+}
+.today-account-balances { list-style: none; padding: 0; margin: .625rem 0 0; }
+.today-account-balances li {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+  margin: 0;
+  background: transparent;
+  border-radius: 0;
+  border-block-end: 1px solid var(--g-border);
+  padding: .625rem .25rem;
+}
+.today-account-balances small { color: var(--g-muted); font-weight: 400; }
+.today-account-balances dl { margin: 0; }
+.today-account-balances dl div { display: flex; gap: .5rem; }
+.today-account-balances dd { margin: 0; font-weight: 750; }
+
+.today-header, .today-guide > header, .today-actions, .settings-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+.today-header, .today-guide > header { justify-content: space-between; }
+.today-header h3, .today-guide h4, .today-metric h4 { margin: 0; }
+.today-summary-grid, .today-guide ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: .75rem;
+}
+.today-summary-grid { margin-block: .75rem; }
+.today-summary-grid > section { margin: 0; }
+.today-summary-grid .today-balance-totals { grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); }
+.today-metric { display: grid; align-content: start; gap: .5rem; }
+.today-metric > strong { overflow-wrap: anywhere; font-size: 1.15rem; }
+.today-metric p { margin: 0; }
+.today-guide ol { list-style: none; padding: 0; margin: .75rem 0 0; }
+.today-guide li {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: .35rem;
+  padding: .75rem;
+}
+.guide-done { font-weight: 700; }
+.due-overdue { color: var(--piggo-danger); font-weight: 700; }
+.settings-nav button[aria-pressed="true"] {
+  background: var(--g-accent);
+  color: var(--g-on-accent);
+}
+
+.today-header button, .today-guide button, .today-metric button, .settings-nav button, .restore-guide {
+  width: auto;
+  min-height: 44px;
+  margin: 0;
+}
+.restore-guide { display: block; margin-block-start: .75rem; }

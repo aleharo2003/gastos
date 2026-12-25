@@ -87,9 +87,13 @@ def save_sale(session, user, space, body):
                 raise HTTPException(422, 'El cambio dentro de la misma cuenta requiere efectivo o una cuenta sin moneda fija',
                                     headers=NO_STORE)
         else:
-            codes = {row.id: row.moneda for row in accounts}
+            by_id = {row.id: row for row in accounts}
             source, destination = ('ARS', 'USD') if body.tipo == 'compra' else ('USD', 'ARS')
-            if len(codes) != 2 or codes[body.origen_id] not in (None, source) or codes[body.destino_id] not in (None, destination):
+            if not all(
+                (row := by_id.get(account_id)) is not None
+                and (row.moneda in (None, currency) or (row.tipo == 'efectivo' and row.moneda in ('ARS', 'USD')))
+                for account_id, currency in ((body.origen_id, source), (body.destino_id, destination))
+            ):
                 raise HTTPException(422, 'Elegí una cuenta para USD y una cuenta para ARS', headers=NO_STORE)
         reference = effective_rate(session, space, body.fecha)['cotizacion']
         if reference and not body.confirmar_atipico:

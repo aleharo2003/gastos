@@ -8,7 +8,8 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from app.accounts import AccountInput,create_account
 from app.incomes import IncomeInput,create_income,account_balance
-from app.expenses import ExpenseInput,ExpenseEdit,create_expense,edit_expense
+from app.expense_people import ExpensePersonInput, list_people, save_person
+from app.expenses import ExpenseInput,ExpenseEdit,ExpenseFilters,create_expense,edit_expense,expense_summary,list_expenses
 from app.commitments import CommitmentInput,PaymentInput,create_commitment,list_commitments,list_installments,pay_installment,list_payments,monthly_installments,due_overview,skip_installment,today_overview
 from app.commitments import InstallmentAmountInput, commitment_payment_trend, correct_installment_amount, installment_detail
 from app.db.connection import create_runtime_engine,create_migration_engine
@@ -69,6 +70,71 @@ def check_commitments(runtime_url,migration_url):
         original=payment()
         with ThreadPoolExecutor(max_workers=2) as pool:results=list(pool.map(lambda _:pay(q1,original),range(2)))
         assert results[0]==results[1] and balance()=='970.00'
+
+        def check_expense_kinds(session, user, space):
+            with session.begin_nested() as savepoint:
+                expense = ExpenseInput(id=uuid4(), fecha='2026-11-17', descripcion='Compra diaria',
+                                       moneda='ARS', importe='12.50')
+                create_expense(session, user, space, bank, expense)
+                adjustment = ExpenseInput(id=uuid4(), fecha='2026-11-17', descripcion='Ajuste de saldo',
+                                          moneda='ARS', importe='900.00')
+                create_expense(session, user, space, bank, adjustment, adjustment=True)
+                for account in (bank, None):
+                    for kind, identifier, total in (
+                        ('gasto', expense.id, '12.50'),
+                        ('deuda', original.id, '30.00'),
+                    ):
+                        result = list_expenses(session, user, space, account, filters=ExpenseFilters(tipo=kind))
+                        assert [row['id'] for row in result['items']] == [str(identifier)]
+                        assert bool(result['items'][0].get('pago_cuota')) == (kind == 'deuda')
+                        assert result['totales'] == [{'moneda': 'ARS', 'total': total}]
+                result = list_expenses(session, user, space, bank,
+                                       filters=ExpenseFilters(tipo='gasto', texto='Compra', aproximada=False))
+                assert result['totales'] == [{'moneda': 'ARS', 'total': '12.50'}]
+                overview = today_overview(session, user, space, date(2026, 11, 17))
+                assert overview['presupuesto']['gastos'] == [
+                    {'moneda': 'ARS', 'dia': '12.50', 'semana': '12.50', 'mes': '12.50'},
+                ]
+                assert expense_summary(session, user, space, bank, date(2026, 11, 17))['totales'] == (
+                    overview['presupuesto']['gastos']
+                )
+                people = [
+                    ExpensePersonInput(id=UUID(int=1), nombre='Persona A'),
+                    ExpensePersonInput(id=UUID(int=2), nombre='Persona B'),
+                ]
+                for person in people:
+                    save_person(session, user, space, person)
+                shared = ExpenseInput(id=uuid4(), fecha='2026-11-17', descripcion='Compartido',
+                                      moneda='ARS', importe='11.01', personas=[people[1].id, people[0].id])
+                create_expense(session, user, space, bank, shared)
+                report = list_people(session, user, space, '2026-11')
+                assert [(r['persona_id'], r['total']) for r in report['totales']] == [
+                    (None, '12.50'), (str(people[0].id), '5.51'), (str(people[1].id), '5.50'),
+                ]
+                save_person(session, user, space, ExpensePersonInput(id=people[0].id, nombre='Persona editada'))
+                assert {'id': str(people[0].id), 'nombre': 'Persona editada'} in list_people(session, user, space)['personas']
+                updated = edit_expense(session, user, space, bank, shared.id, ExpenseEdit(
+                    original=shared, nuevo=shared.model_copy(update={'personas': []}),
+                ))
+                assert not updated.get('personas')
+                assert list_people(session, user, space, '2026-11')['totales'] == [
+                    {'persona_id': None, 'moneda': 'ARS', 'total': '23.51'},
+                ]
+                backdated = ExpenseInput(id=uuid4(), fecha='2026-11-16', descripcion='Carga posterior',
+                                         moneda='ARS', importe='2.00')
+                create_expense(session, user, space, bank, backdated)
+                for order in ('carga', 'fecha'):
+                    result = list_expenses(session, user, space, None, filters=ExpenseFilters(tipo='gasto', orden=order))
+                    if order == 'carga':
+                        assert result['items'][0]['id'] == str(backdated.id)
+                    else:
+                        assert result['items'][-1]['id'] == str(backdated.id)
+                combined = list_expenses(session, user, space, None, filters=ExpenseFilters(tipo='todos', orden='carga'))
+                assert any(row.get('pago_cuota') for row in combined['items'])
+                assert combined['totales'] == [{'moneda': 'ARS', 'total': '55.51'}]
+                savepoint.rollback()
+
+        call(check_expense_kinds)
         partial=cuotas(debt['id'])['items'][0]
         assert (partial['pagado'],partial['pendiente'],partial['estado'])==('30.00','70.00','parcial')
         linked_quota=call(lambda s,u,w:installment_detail(s,u,w,q1),reader)
@@ -111,7 +177,7 @@ def check_commitments(runtime_url,migration_url):
             'saldos_negativos': '200.00',
         }
         assert overview['presupuesto']=={'limites':{'diario':None,'semanal':None},
-            'gastos':[{'moneda':'ARS','dia':'30.00','semana':'30.00','mes':'30.00'}]}
+            'gastos':[]}
         tomorrow=call(lambda s,u,w:due_overview(s,u,w,date(2024,2,1)))
         assert tomorrow['grupos']['vencidas']['items'][0]['id']==q1
         denied(lambda:pay(q1,payment(id=original.id,importe='31')),409)

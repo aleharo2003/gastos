@@ -1,6 +1,6 @@
 <section aria-labelledby="due-overview-title">
   <header>
-    <h3 id="due-overview-title">Qué tengo que pagar</h3>
+    <h3 id="due-overview-title" tabindex="-1">Qué tengo que pagar</h3>
     <button type="button" (click)="refreshOverview()" [disabled]="loading() || saving()">Actualizar</button>
   </header>
   @if (error()) {
@@ -61,7 +61,12 @@
             [class.due-week]="section.key === 'semana'"
             [class.overdue]="section.key === 'vencidas' && group.cantidad > 0"
             [attr.aria-labelledby]="'due-group-' + section.key">
-            <h4 [id]="'due-group-' + section.key">{{ section.title }}</h4>
+            <h4 [id]="'due-group-' + section.key" class="mascot-label">
+              @if (section.key === 'vencidas' && group.cantidad > 0) {
+                <img class="piggo-mascot" src="brand/piggo/mascota-pendientes.png" alt="" width="160" height="160" loading="lazy">
+              }
+              {{ section.title }}
+            </h4>
             @if (group.cantidad) {
               <p class="totals">
                 @for (total of group.totales; track total.moneda) {
@@ -70,7 +75,7 @@
               </p>
               <ul class="record-grid">
                 @for (item of group.items; track item.id) {
-                  <li>
+                  <li [id]="'today-due-' + item.id" tabindex="-1">
                     <div><strong>{{ item.nombre }}</strong><small>{{ item.cuenta_id ? 'Gasto pendiente' : 'Cuota ' + item.numero }} · {{ shortDate(item.vencimiento) }}</small></div>
                     <div>
                       <strong>{{ item.moneda }} {{ amount(item.pendiente) }}</strong>
@@ -106,7 +111,7 @@
     <ng-content select="[category-alerts]"></ng-content>
     @if (data.presupuesto.gastos; as spending) {
       <section class="card spending-overview" aria-labelledby="spending-overview-title">
-        <h4 id="spending-overview-title">Gastos registrados</h4>
+        <h4 id="spending-overview-title" tabindex="-1">Gastos registrados</h4>
         @if (spending.length) {
           <div class="groups spending-periods">
             @for (period of spendingPeriods; track period.key) {
@@ -129,16 +134,8 @@
       </section>
     }
     <div class="groups context">
-      <section class="card balances" aria-labelledby="due-balances-title">
-        <h4 id="due-balances-title">Saldo de tus cuentas</h4>
-        <ul>
-          @for (total of data.saldos; track total.moneda) {
-            <li><span>{{ total.moneda }}</span><strong>{{ amount(total.saldo) }}</strong></li>
-          }
-        </ul>
-      </section>
       <section class="card budget-panel" aria-labelledby="due-budget-title">
-        <h4 id="due-budget-title">Presupuesto</h4>
+        <h4 id="due-budget-title" tabindex="-1">Presupuesto</h4>
         @if (data.presupuesto.limites.diario || data.presupuesto.limites.semanal || data.presupuesto.limites.mensual) {
           <ul class="budget">
             @for (period of periods; track period.key) {

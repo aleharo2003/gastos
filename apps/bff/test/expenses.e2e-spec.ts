@@ -24,6 +24,36 @@ describe('Gastos HTTP', () => {
     vi.stubGlobal('fetch', fetchMock);
   });
   afterEach(async () => { await app.close(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+  it('envía la edición a la cuenta original y valida el gasto en la cuenta elegida', async () => {
+    const destination = randomUUID();
+    const edit = { original: payload, nuevo: payload, cuenta_destino_id: destination };
+    const moved = { ...row, cuenta_id: destination };
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(moved)));
+    await request(app.getHttpServer()).patch(path + '/' + id).set('Authorization', 'Bearer token')
+      .send(edit).expect(200).expect(moved);
+    expect(String(fetchMock.mock.calls[0][0])).toBe(`https://api.example/spaces/${space}/accounts/${account}/expenses/${id}`);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual(edit);
+    await request(app.getHttpServer()).patch(path + '/' + id).set('Authorization', 'Bearer token')
+      .send({ ...edit, cuenta_destino_id: 'inválida' }).expect(400);
+  });
+
+  it('guarda una persona del espacio y consulta sus gastos por mes', async () => {
+    const endpoint = `/api/spaces/${space}/expense-people`;
+    const person = { id: randomUUID(), nombre: 'Persona A' };
+    const report = { personas: [person], mes: '2026-11',
+      totales: [{ persona_id: person.id, moneda: 'ARS', total: '5.51' }] };
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(person)))
+      .mockResolvedValueOnce(new Response(JSON.stringify(report)));
+
+    await request(app.getHttpServer()).post(endpoint).set('Authorization', 'Bearer token')
+      .send(person).expect(200).expect(person);
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe(`https://api.example/spaces/${space}/expense-people`);
+    expect(options).toMatchObject({ method: 'POST', body: JSON.stringify(person) });
+    await request(app.getHttpServer()).get(endpoint + '?mes=2026-11')
+      .set('Authorization', 'Bearer token').expect(200).expect(report);
+  });
+
   it('consulta un mes anterior y rechaza meses inválidos', async () => {
     const path = `/api/spaces/${space}/expense-category-summary`;
     const report = { desde: '2024-02-01', hasta: '2024-02-29', items: [] };
@@ -94,7 +124,7 @@ describe('Gastos HTTP', () => {
     await request(app.getHttpServer()).post(path).set('Authorization','Bearer token').send({...payload,categoria:'inventada'}).expect(400);
   });
   it('rechaza filtros desconocidos, repetidos o demasiado largos',async()=>{
-    for(const query of ['categoria=inventada','texto=a&texto=b','usuario_id=other','moneda=XXX','texto='+ 'x'.repeat(161)]) {
+    for(const query of ['categoria=inventada','texto=a&texto=b','usuario_id=other','moneda=XXX','tipo=desconocido','tipo=gasto&tipo=deuda','texto='+ 'x'.repeat(161)]) {
       await request(app.getHttpServer()).get(path+'?'+query).set('Authorization','Bearer token').expect(400);
     }
     expect(fetchMock).not.toHaveBeenCalled();
@@ -105,6 +135,16 @@ describe('Gastos HTTP', () => {
     await request(app.getHttpServer()).get(path).query({texto:'serbesa',aproximada:'true'}).set('Authorization','Bearer token').expect(200).expect(page);
     const url=new URL(String(fetchMock.mock.calls[0][0]));expect(url.searchParams.get('aproximada')).toBe('true');
     expect(url.searchParams.get('texto')).toBe('serbesa');
+  });
+  it('reenvía el filtro de deudas junto con fechas y conserva su total', async () => {
+    const result = { items: [{ ...row, pago_cuota: true }], next_offset: null,
+      totales: [{ moneda: 'ARS', total: '1234.56' }] };
+    fetchMock.mockResolvedValue(new Response(JSON.stringify(result)));
+    await request(app.getHttpServer()).get(path).query({ tipo: 'deuda', desde: '2026-11-01' })
+      .set('Authorization', 'Bearer token').expect(200).expect(result);
+    const url = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(url.searchParams.get('tipo')).toBe('deuda');
+    expect(url.searchParams.get('desde')).toBe('2026-11-01');
   });
   it('rechaza modo invalido o repetido y etiqueta remota mal formada',async()=>{
     await request(app.getHttpServer()).get(path+'?aproximada=maybe').set('Authorization','Bearer token').expect(400);

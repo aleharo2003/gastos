@@ -1,4 +1,4 @@
-<div class="section-navigation" (keydown.escape)="closeSectionMenu(sectionMenuButton)">
+<aside class="section-navigation" (keydown.escape)="closeSectionMenu(sectionMenuButton)">
   <button #sectionMenuButton type="button" class="section-menu-button"
     aria-label="Menú de secciones" aria-controls="workspace-sections" [attr.aria-expanded]="sectionMenuOpen()"
     (click)="sectionMenuOpen.update(toggleMenu)">
@@ -6,22 +6,177 @@
     <span>{{ sectionMenuOpen() ? 'Cerrar menú' : 'Menú' }}</span>
   </button>
   <nav id="workspace-sections" class="sections" [class.is-open]="sectionMenuOpen()" aria-label="Secciones del espacio">
-    <button type="button" (click)="tab.set('today'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'today' ? 'page' : null">Hoy</button>
-    <button type="button" (click)="tab.set('expenses'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'expenses' ? 'page' : null">Gastos</button>
-    <button type="button" (click)="openIncome(); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'incomes' ? 'page' : null">Ingresos</button>
-    <button type="button" (click)="openAccountHistory(); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'movements' ? 'page' : null">Movimientos</button>
-    <button type="button" (click)="tab.set('accounts'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'accounts' ? 'page' : null">Cuentas</button>
-    <button type="button" (click)="tab.set('statistics'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'statistics' ? 'page' : null">Estadísticas</button>
-    <button type="button" (click)="tab.set('plan'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'plan' ? 'page' : null">Presupuesto</button>
-    <button type="button" (click)="tab.set('savings'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'savings' ? 'page' : null">Ahorros</button>
-    <button type="button" (click)="tab.set('debts'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'debts' ? 'page' : null">Deudas</button>
-    <button type="button" (click)="tab.set('reminders'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'reminders' ? 'page' : null">Avisos</button>
-    <button type="button" (click)="tab.set('usd'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'usd' ? 'page' : null">Cambio</button>
+    <div class="section-group" data-tone="daily" role="group" aria-label="Día a día">
+      <p aria-hidden="true">Día a día</p>
+      <button type="button" (click)="tab.set('today'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'today' ? 'page' : null">Hoy</button>
+      <button type="button" (click)="tab.set('expenses'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'expenses' ? 'page' : null">Gastos</button>
+      <button type="button" (click)="openIncome(); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'incomes' ? 'page' : null">Ingresos</button>
+      <button type="button" (click)="openAccountHistory(); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'movements' ? 'page' : null">Movimientos</button>
+    </div>
+    <div class="section-group" data-tone="organize" role="group" aria-label="Organización">
+      <p aria-hidden="true">Organización</p>
+      <button type="button" (click)="tab.set('accounts'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'accounts' ? 'page' : null">Cuentas</button>
+      <button type="button" (click)="tab.set('plan'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'plan' ? 'page' : null">Presupuesto</button>
+      <button type="button" (click)="tab.set('savings'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'savings' ? 'page' : null">Ahorros</button>
+      <button type="button" (click)="tab.set('debts'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'debts' ? 'page' : null">Deudas</button>
+    </div>
+    <div class="section-group" data-tone="follow" role="group" aria-label="Seguimiento">
+      <p aria-hidden="true">Seguimiento</p>
+      <button type="button" (click)="tab.set('statistics'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'statistics' ? 'page' : null">Estadísticas</button>
+      <button type="button" (click)="tab.set('usd'); closeSectionMenu(sectionMenuButton)" [attr.aria-current]="tab() === 'usd' ? 'page' : null">Cambio</button>
+    </div>
+    <div class="section-group" role="group" aria-label="Preferencias">
+      <button type="button" (click)="tab.set('settings'); closeSectionMenu(sectionMenuButton)"
+        [attr.aria-current]="tab() === 'settings' ? 'page' : null">Configuración</button>
+    </div>
   </nav>
-</div>
-@if ((tab() === 'today' || tab() === 'expenses') && !amountsHidden()) {
+</aside>
+<div class="workspace-content">
+@if (tab() === 'today') {
+  <header class="today-header">
+    <h3>Resumen de hoy</h3>
+    <div class="today-actions">
+      <button type="button" class="secondary" (click)="tab.set('plan')">Presupuesto</button>
+      <button type="button" class="secondary" (click)="tab.set('debts')">Deudas</button>
+    </div>
+  </header>
+  @if (!guideDismissed() && !loading() && !error() && (!items().length || firstExpense() !== null)
+      && (firstExpense() !== true || guideStarted())
+      && (!items().length || !hasOpeningBalance() || firstExpense() === false)) {
+    <section class="workspace-panel today-guide" aria-labelledby="today-guide-title">
+      <header>
+        <h4 id="today-guide-title">Primeros pasos</h4>
+        <button type="button" class="secondary" (click)="dismissGuide()">Ocultar guía</button>
+      </header>
+      <ol>
+        <li>
+          <strong>Creá tu primera cuenta</strong>
+          @if (items().length) { <span class="guide-done">Completado</span> }
+          @else { <button type="button" class="secondary" (click)="tab.set('accounts'); toggleCreateAccount(true)">Crear cuenta</button> }
+        </li>
+        <li>
+          <strong>Registrá tu saldo inicial</strong>
+          @if (hasOpeningBalance()) { <span class="guide-done">Completado</span> }
+          @else if (items().length) {
+            <div class="today-actions">
+              <button type="button" class="secondary" (click)="goToOpeningBalance()">Cargar saldo</button>
+              <button type="button" class="secondary" (click)="confirmZeroOpeningBalance()">Mi saldo es cero</button>
+            </div>
+          } @else { <small>Disponible cuando tengas una cuenta</small> }
+        </li>
+        <li>
+          <strong>Registrá tu primer gasto</strong>
+          @if (firstExpense() === true) { <span class="guide-done">Completado</span> }
+          @else if (items().length) { <button type="button" class="secondary" (click)="tab.set('expenses')">Cargar gasto</button> }
+          @else { <small>Disponible cuando tengas una cuenta</small> }
+        </li>
+      </ol>
+    </section>
+  }
+  <div class="today-summary-grid">
+  <section class="workspace-panel accounts-panel today-balances" aria-labelledby="today-balance-title">
+    <h3 id="today-balance-title">Saldos de hoy</h3>
+    @if (amountsHidden()) {
+      <p>Importes ocultos.</p>
+    } @else if (balancesError()) {
+      <p role="alert">No pudimos cargar los saldos.</p>
+      <button type="button" class="secondary" (click)="loadBalances()">Reintentar</button>
+    } @else if (balances()) {
+      <dl class="today-balance-totals">
+        @for (row of todayBalanceTotals(); track row.moneda) {
+          <div>
+            <dt>{{ row.moneda === 'ARS' ? 'Pesos' : row.moneda === 'USD' ? 'Dólares' : row.moneda }}</dt>
+            <dd>{{ row.moneda }} {{ balanceAmount(row.saldo) }}</dd>
+          </div>
+        }
+      </dl>
+    } @else {
+      <p role="status">Cargando saldos…</p>
+    }
+
+    <details #todayDetails [hidden]="amountsHidden() || !balances()" (toggle)="todayDetails.open && loadInactive()">
+      <summary>Ver saldo por cuenta</summary>
+      @if (todayDetails.open && !amountsHidden() && balances()) {
+        <ul class="today-account-balances">
+          @for (entry of todayBalanceAccounts(); track entry.account.id) {
+            <li>
+              <strong>{{ entry.account.nombre }} @if (entry.inactive) { <small>· Inactiva</small> }</strong>
+              <dl>
+                @for (row of visibleAccountBalances(entry.account); track row.moneda) {
+                  <div><dt>{{ row.moneda }}</dt><dd>{{ balanceAmount(row.saldo) }}</dd></div>
+                } @empty {
+                  <div><dt>Saldo</dt><dd>Sin movimientos</dd></div>
+                }
+              </dl>
+            </li>
+          }
+        </ul>
+        @if (loading() || inactiveLoading()) { <p role="status">Cargando cuentas…</p> }
+        @if (!todayBalanceAccounts().length && !loading() && !inactiveLoading() && !error() && inactiveRetry() === null) {
+          <p>Todavía no tenés cuentas.</p>
+        }
+        @if (error()) {
+          <p role="alert">{{ error() }}</p>
+        }
+        @if (next() !== null || error()) {
+          <button type="button" class="secondary" (click)="load(next() !== null && items().length > 0)" [disabled]="loading()">Cargar cuentas</button>
+        }
+        @if (inactiveRetry() !== null) {
+          <p role="alert">No pudimos cargar las cuentas inactivas.</p>
+          <button type="button" class="secondary" (click)="loadInactive(inactiveRetry() === true)" [disabled]="inactiveLoading()">Reintentar cuentas inactivas</button>
+        } @else if (inactiveOffset() !== null && !inactiveLoading()) {
+          <button type="button" class="secondary" (click)="loadInactive(inactiveOffset() !== 0)">Cargar más cuentas inactivas</button>
+        }
+      }
+    </details>
+  </section>
+  <section class="workspace-panel expenses-panel today-metric" aria-labelledby="today-month-title">
+    <h4 id="today-month-title">Gastos del mes</h4>
+    @if (amountsHidden()) { <p>Importes ocultos.</p> }
+    @else if (due.error()) { <p>Gastos no disponibles.</p> }
+    @else if (due.overview(); as data) {
+      @for (row of data.presupuesto.gastos; track row.moneda) {
+        @if (row.mes !== '0.00') { <strong>{{ row.moneda }} {{ due.amount(row.mes) }}</strong> }
+      }
+      @if (!due.hasMonthlySpending()) { <p>Sin gastos este mes.</p> }
+      <button type="button" class="secondary" (click)="showTodayDetail('spending-overview-title')">Ver detalle</button>
+    } @else { <p>Cargando gastos…</p> }
+  </section>
+  <section class="workspace-panel planning-panel today-metric" aria-labelledby="today-week-title">
+    <h4 id="today-week-title">Presupuesto semanal</h4>
+    @if (amountsHidden()) { <p>Importes ocultos.</p> }
+    @else if (due.error()) { <p>Presupuesto no disponible.</p> }
+    @else if (due.overview()) {
+      @if (due.budgetUsage('semanal'); as weekly) {
+        @if (weekly.progress && weekly.difference !== null) {
+          <small>{{ weekly.progress.exceeded ? 'Exceso' : 'Disponible' }}</small>
+          <strong>{{ weekly.moneda }} {{ due.formatBudget(weekly.difference) }}</strong>
+        } @else { <p>Falta una cotización para calcular el saldo.</p> }
+        <button type="button" class="secondary" (click)="showTodayDetail('due-budget-title')">Ver presupuesto</button>
+      } @else {
+        <p>Sin límite semanal.</p>
+        <button type="button" class="secondary" (click)="tab.set('plan')">Configurar límite</button>
+      }
+    } @else { <p>Cargando presupuesto…</p> }
+  </section>
+  <section class="workspace-panel debts-panel today-metric" aria-labelledby="today-due-title">
+    <h4 id="today-due-title">Vencimientos</h4>
+    @if (due.error()) { <p>Vencimientos no disponibles.</p> }
+    @else if (due.nextDue(); as next) {
+      <small [class.due-overdue]="next.overdue">{{ next.overdue ? 'Vencido' : 'Próximo' }} · {{ due.shortDate(next.item.vencimiento) }}</small>
+      <strong>{{ next.item.nombre }}</strong>
+      @if (!amountsHidden()) { <span>{{ next.item.moneda }} {{ due.amount(next.item.pendiente) }}</span> }
+      <button type="button" class="secondary" (click)="showTodayDetail('today-due-' + next.item.id)">
+        {{ next.item.cuenta_id ? 'Ver gasto pendiente' : 'Ver cuota' }}
+      </button>
+    } @else if (due.overview()) { <p>Sin vencimientos próximos.</p> }
+    @else { <p>Cargando vencimientos…</p> }
+  </section>
+  </div>
+}
+@if ((tab() === 'today' || tab() === 'expenses' || tab() === 'usd') && !amountsHidden()) {
   @let quote = displayedQuote();
-  <section class="workspace-panel" aria-labelledby="home-dollar-title">
+  <section class="workspace-panel exchange-panel" aria-labelledby="home-dollar-title">
     <h3 id="home-dollar-title">Cotización USD</h3>
     @if (quote.formatted) {
       <strong>1 USD = ARS {{ quote.formatted }}</strong>
@@ -30,10 +185,13 @@
     } @else {
       <p>Sin cotización disponible.</p>
     }
+    @if (tab() !== 'expenses') {
+      <app-usd-reference-editor [space]="space" id="home-usd-reference" [showMarketSettings]="false" />
+    }
   </section>
 }
 <app-budget-alerts class="budget-notices" [space]="space" [revision]="planRevision()" [hiddenAmounts]="amountsHidden()" />
-@if (items().length) {
+@if (items().length && tab() !== 'settings') {
   <button id="quick-expense-action" type="button" class="quick-expense-action" (click)="openQuickExpense()"
     [disabled]="expenses?.saving() || !!expenses?.editing">+ Gasto rápido</button>
 }
@@ -53,16 +211,16 @@
       <p>Importes ocultos. Podés mostrarlos desde Gastos.</p>
     </section>
   } @else {
-    <app-usd-sales class="workspace-panel" [space]="space" [accounts]="items()"
+    <app-usd-sales class="workspace-panel exchange-panel" [space]="space" [accounts]="items()"
       [moreAccounts]="next() !== null" [accountsLoading]="loading()" (loadAccounts)="load(true)"
       (changed)="exchangeHistoryChanged()" />
   }
 }
 @if(draftCount()>0){<p role="status">Tenés {{ draftCount() }} montos estimados por confirmar. <button type="button" class="secondary" (click)="reviewEstimatedAmounts()">Revisar estimados</button></p>}
-<app-due-overview [space]="space" [active]="tab() === 'today'" [hidden]="tab() !== 'today'"
+<app-due-overview #due class="workspace-panel debts-panel" [space]="space" [active]="tab() === 'today'" [hidden]="tab() !== 'today'"
   [accounts]="items()" [moreAccounts]="next() !== null" [accountsLoading]="loading()"
   (loadAccounts)="load(true)" (paymentSaved)="duePaymentSaved()" (openDebts)="tab.set('debts')" (reviewEstimates)="reviewEstimatedAmounts()"
-  (refreshRequested)="budget.loadCategoryUsage()">
+  (refreshRequested)="budget.loadCategoryUsage(); loadBalances()">
   <div category-alerts>
     @if (tab() === 'today' && budget.categoryAlerts().length) {
       <section class="budget-alerts" aria-labelledby="today-budget-alerts-title">
@@ -86,6 +244,7 @@
 }
 @if (tab() === 'statistics') {
   <h3 class="statistics-title">Estadísticas</h3>
+  <app-expense-people class="workspace-panel statistics-panel" [space]="space" [amountsHidden]="amountsHidden()" />
   @if (amountsHidden()) {
     <p>Importes ocultos. Podés mostrarlos desde Gastos.</p>
   } @else {
@@ -99,55 +258,77 @@
       [space]="space" [revision]="planRevision()" (openCategory)="openCategoryHistory($event)" />
   }
 }
-<app-reminder-preferences class="workspace-panel reminders-panel" [space]="space"
-  [active]="tab() === 'reminders'" [hidden]="tab() !== 'reminders'" (changed)="planRevision.update(incrementPlan)" />
-<section class="workspace-panel accounts-panel" [hidden]="tab() !== 'accounts' && items().length > 0"
+<section class="workspace-panel accounts-panel" [hidden]="tab() !== 'accounts' && (items().length > 0 || tab() === 'today' || tab() === 'settings')"
   aria-labelledby="accounts-title">
-  <h3 id="accounts-title">Tus cuentas</h3>
-  <p>Una cuenta indica dónde tenés tu dinero: efectivo, banco o billetera.</p>
+  <header class="accounts-heading">
+    <h3 id="accounts-title">Tus cuentas</h3>
+    <button id="new-account-action" type="button" class="new-account-action"
+      (click)="toggleCreateAccount(!accountFormOpen())" [disabled]="saving()"
+      [attr.aria-expanded]="accountFormOpen()" aria-controls="new-account-panel">
+      <span aria-hidden="true">{{ accountFormOpen() ? '−' : '+' }}</span>
+      {{ accountFormOpen() ? 'Cerrar formulario' : 'Nueva cuenta' }}
+    </button>
+  </header>
   @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
   @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
   @if (loading()) { <p role="status">Cargando cuentas…</p> }
   @if (!items().length && !loading() && !error()) { <p>Todavía no tenés cuentas. Agregá la primera.</p> }
   @if (tab() === 'accounts') {
-    <section class="account-card" aria-labelledby="account-totals-title">
-      <h4 id="account-totals-title">Saldo de todas las cuentas</h4>
+    <section class="accounts-overview" aria-labelledby="account-totals-title">
+      <header class="accounts-overview-heading">
+        <h4 id="account-totals-title">Saldos de todas las cuentas</h4>
+        @if (!amountsHidden() && balances()) {
+          <button type="button" class="secondary" (click)="refreshDisplayedBalances()">Actualizar saldos</button>
+        }
+      </header>
       @if (amountsHidden()) {
         <p>Importes ocultos.</p>
       } @else if (balancesError()) {
         <p role="alert">No pudimos cargar los saldos.</p>
         <button type="button" class="secondary" (click)="loadBalances()">Reintentar</button>
       } @else if (balances(); as result) {
-        <dl>
-          @for (row of result.totales; track row.moneda) {
-            <div><dt>{{ row.moneda }}</dt><dd>{{ balanceAmount(row.saldo) }}</dd></div>
-          }
-        </dl>
-        <label for="account-total-currency">Consolidar en</label>
-        <select id="account-total-currency" [ngModel]="balanceCurrency()" (ngModelChange)="balanceCurrency.set($event)">
-          <option value="ARS">ARS</option>
-          <option value="USD">USD</option>
-        </select>
-        @if (consolidatedBalance(); as total) {
-          @if (total.value === null) {
-            <p>Hay monedas que no se pueden convertir con la cotización disponible.</p>
-          } @else {
-            <p><strong>{{ balanceCurrency() }} {{ formattedConsolidatedBalance(total.value) }}</strong></p>
-            @if (total.estimated) {
-              <p>Conversión estimada · 1 USD = ARS {{ referenceRate() }}
-                @if (referenceDate(); as date) { · Cotización del <time [attr.datetime]="date">{{ date.split('-').reverse().join('/') }}</time> }
-              </p>
+        <div class="accounts-overview-grid">
+          <dl class="currency-totals">
+            @for (row of result.totales; track row.moneda) {
+              <div class="currency-total" [class.negative]="row.saldo.startsWith('-')">
+                <dt>{{ row.moneda === 'ARS' ? 'Pesos argentinos' : row.moneda === 'USD' ? 'Dólares' : row.moneda === 'EUR' ? 'Euros' : row.moneda }}</dt>
+                <dd><span class="currency-code">{{ row.moneda }}</span> {{ balanceAmount(row.saldo) }}</dd>
+              </div>
+            } @empty { <div class="currency-total"><dt>Sin saldos registrados</dt><dd>—</dd></div> }
+          </dl>
+          <div class="consolidated-balance">
+            <div class="consolidated-heading">
+              <h5>Saldo consolidado</h5>
+              <div>
+                <label for="account-total-currency">Mostrar en</label>
+                <select id="account-total-currency" [ngModel]="balanceCurrency()" (ngModelChange)="balanceCurrency.set($event)">
+                  <option value="ARS">ARS</option>
+                  <option value="USD">USD</option>
+                </select>
+              </div>
+            </div>
+            @if (consolidatedBalance(); as total) {
+              @if (total.value === null) {
+                <p>Falta una cotización para convertir todos los saldos a {{ balanceCurrency() }}.</p>
+              } @else {
+                <p class="consolidated-amount"><span class="currency-code">{{ balanceCurrency() }}</span> {{ formattedConsolidatedBalance(total.value) }}</p>
+                @if (total.estimated) {
+                  <p class="consolidated-rate">Estimado · 1 USD = ARS {{ formatAccountRate(referenceRate()) }}
+                    @if (referenceDate(); as date) { · <time [attr.datetime]="date">{{ date.split('-').reverse().join('/') }}</time> }
+                  </p>
+                }
+              }
             }
-          }
-        }
-        <button type="button" class="secondary" (click)="refreshDisplayedBalances()">Actualizar saldos</button>
+          </div>
+        </div>
       } @else {
         <p role="status">Cargando saldos…</p>
       }
     </section>
   }
-  <details class="account-create" [open]="!items().length">
-    <summary>Nueva cuenta</summary>
+  <div id="new-account-panel" class="account-create" [hidden]="!accountFormOpen()"
+    role="region" aria-labelledby="new-account-title">
+    <h4 id="new-account-title">Agregar una cuenta</h4>
     <form #accountForm="ngForm" (ngSubmit)="save()">
       <label for="account-name">Nombre de la nueva cuenta</label>
       <input id="account-name" name="accountName" [(ngModel)]="name" required maxlength="80"
@@ -177,12 +358,12 @@
         @if (accountType === 'tarjeta_credito') {
           <div>
             <label for="account-statement">Día de cierre</label>
-            <input id="account-statement" name="statementDay" type="number" min="1" max="31" step="1"
+            <input id="account-statement" name="statementDay" type="number" inputmode="numeric" min="1" max="31" step="1"
               [(ngModel)]="statementDay" required [disabled]="saving()">
           </div>
           <div>
             <label for="card-due-day">Día de vencimiento</label>
-            <input id="card-due-day" name="cardDueDay" type="number" min="1" max="31" step="1"
+            <input id="card-due-day" name="cardDueDay" type="number" inputmode="numeric" min="1" max="31" step="1"
               [(ngModel)]="cardDueDay" required [disabled]="saving()">
           </div>
         }
@@ -193,18 +374,22 @@
           </div>
           <div>
             <label for="investment-rate">Tasa anual (%)</label>
-            <input id="investment-rate" name="annualRate" inputmode="decimal" [(ngModel)]="annualRate"
+            <input id="investment-rate" name="annualRate" inputmode="decimal" appMoneyInput [(ngModel)]="annualRate"
               maxlength="8" required [disabled]="saving()">
           </div>
         }
       </div>
       @if (createError()) { <p class="error" role="alert">{{ createError() }}</p> }
-      <button type="submit" [disabled]="accountForm.invalid || !name.trim() || saving() || loading()">
-        {{ saving() ? 'Guardando…' : 'Agregar cuenta' }}
-      </button>
+      <div class="account-create-actions">
+        <button type="submit" [disabled]="accountForm.invalid || !name.trim() || saving() || loading()">
+          {{ saving() ? 'Guardando…' : 'Agregar cuenta' }}
+        </button>
+        <button type="button" class="secondary" (click)="toggleCreateAccount(false)" [disabled]="saving()">Cancelar</button>
+      </div>
     </form>
-  </details>
-  <ul class="account-grid record-grid">
+  </div>
+  @if (items().length) { <h4 class="account-list-heading">Cuentas activas</h4> }
+  <ul class="account-grid active-account-grid record-grid">
     @for (account of items(); track account.id) {
       <li class="account-card">
         <h4>{{ account.nombre }}</h4>
@@ -227,7 +412,7 @@
             @if (rows.length) {
               <dl>
                 @for (row of rows; track row.moneda) {
-                  <div><dt>Saldo {{ row.moneda }}</dt><dd>{{ balanceAmount(row.saldo) }}</dd></div>
+                  <div [class.negative]="row.saldo.startsWith('-')"><dt>Saldo {{ row.moneda }}</dt><dd>{{ balanceAmount(row.saldo) }}</dd></div>
                 }
               </dl>
             } @else { <p>Saldo no disponible</p> }
@@ -243,6 +428,10 @@
             [attr.aria-label]="'Ver gastos de ' + account.nombre">Ver gastos</button>
           <button type="button" class="secondary" (click)="openAccountHistory(account)"
             [attr.aria-label]="'Ver movimientos de ' + account.nombre">Ver movimientos</button>
+        </div>
+        <details class="account-management">
+          <summary>Administrar cuenta<span class="sr-only"> {{ account.nombre }}</span></summary>
+          <div class="account-actions">
           @if (!amountsHidden()) {
             <button type="button" class="secondary" (click)="adjustmentAccount.set(account.id)"
               [disabled]="!!adjustmentAccount() || !!changingState()"
@@ -253,7 +442,8 @@
           <button type="button" class="secondary" (click)="setAccountActive(account, false)"
             [disabled]="!!changingState() || loading() || inactiveLoading() || renaming() || adjustmentAccount() === account.id"
             [attr.aria-label]="'Desactivar ' + account.nombre">Desactivar</button>
-        </div>
+          </div>
+        </details>
         @if (adjustmentAccount() === account.id) {
           <app-account-balance-adjustment [space]="space" [account]="account.id" [name]="account.nombre"
             [openingCurrency]="account.moneda" [amountsHidden]="amountsHidden()"
@@ -279,6 +469,9 @@
                 <dl>
                   @for (total of result.totales; track total.moneda) {
                     <div><dt>{{ total.moneda }}</dt><dd>{{ balanceAmount(total.saldo) }}</dd></div>
+                    @if (total.ajustes) {
+                      <div><dt>Ajustes {{ total.moneda }}</dt><dd>{{ balanceAmount(total.ajustes) }}</dd></div>
+                    }
                   }
                 </dl>
               } @else { <p>No hay saldos disponibles.</p> }
@@ -294,6 +487,7 @@
       </li>
     }
   </ul>
+  <div class="account-list-actions">
   <button type="button" class="secondary" (click)="load()" [disabled]="loading() || saving()">Actualizar lista</button>
   @if (next() !== null) {
     <button type="button" class="secondary" (click)="load(true)" [disabled]="loading() || saving()">Ver más</button>
@@ -301,6 +495,7 @@
   <button type="button" class="secondary" (click)="toggleInactive()" [attr.aria-expanded]="showInactive()">
     {{ showInactive() ? 'Ocultar cuentas inactivas' : 'Ver cuentas inactivas' }}
   </button>
+  </div>
   @if (showInactive()) {
     <section aria-labelledby="inactive-accounts-title">
       <h4 id="inactive-accounts-title">Cuentas inactivas</h4>
@@ -348,26 +543,69 @@
   }
 </section>
 
-@if (tab() === 'accounts') {
-  <details class="workspace-panel" #categorySettings>
-    <summary>Categorías de gastos e ingresos</summary>
-    @defer (on interaction(categorySettings)) {
-      <app-category-settings [space]="space" />
-    } @placeholder {
-      <p>Administrá el catálogo del espacio.</p>
+@if (tab() === 'settings') {
+  <section class="workspace-panel" aria-labelledby="settings-title">
+    <h3 id="settings-title">Configuración</h3>
+    <nav class="settings-nav" aria-label="Secciones de configuración">
+      <button type="button" class="secondary" [attr.aria-pressed]="settingsSection() === 'categories'"
+        (click)="settingsSection.set('categories')">Categorías</button>
+      <button type="button" class="secondary" [attr.aria-pressed]="settingsSection() === 'people'"
+        (click)="settingsSection.set('people')">Personas</button>
+      <button type="button" class="secondary" [attr.aria-pressed]="settingsSection() === 'appearance'"
+        (click)="settingsSection.set('appearance')">Apariencia</button>
+      <button type="button" class="secondary" [attr.aria-pressed]="settingsSection() === 'notifications'"
+        (click)="settingsSection.set('notifications')">Avisos</button>
+      <button type="button" class="secondary" [attr.aria-pressed]="settingsSection() === 'data'"
+        (click)="settingsSection.set('data')">Datos</button>
+    </nav>
+  </section>
+  @switch (settingsSection()) {
+    @case ('categories') {
+      <section class="workspace-panel" aria-labelledby="category-settings-title">
+        <h3 id="category-settings-title">Categorías de gastos e ingresos</h3>
+        <app-category-settings [space]="space" />
+      </section>
     }
-  </details>
-}
-
-@if (tab() === 'accounts' && !amountsHidden()) {
-  <app-space-export [space]="space" />
-  <details class="workspace-panel" #expenseImport>
-    <summary>Importar movimientos desde CSV</summary>
-    @defer (on interaction(expenseImport)) {
-      <app-expense-import [space]="space" [accounts]="items()" [moreAccounts]="next() !== null"
-        (loadAccounts)="load(true)" (changed)="duePaymentSaved(); loadBalances()" />
+    @case ('people') {
+      <section class="workspace-panel" aria-labelledby="people-settings-title">
+        <app-expense-people [space]="space" [manage]="true" />
+      </section>
     }
-  </details>
+    @case ('appearance') {
+      <section class="workspace-panel" aria-labelledby="appearance-settings-title">
+        <h3 id="appearance-settings-title">Apariencia</h3>
+        <label for="theme-choice">Tema</label>
+        <select id="theme-choice" [ngModel]="theme.mode()" (ngModelChange)="theme.set($event)">
+          @for (option of theme.options; track option.id) {
+            <option [value]="option.id">{{ option.label }}</option>
+          }
+        </select>
+        @if (guideDismissed()) {
+          <button type="button" class="secondary restore-guide" (click)="restoreGuide()">Volver a mostrar la guía de inicio</button>
+        }
+      </section>
+    }
+    @case ('notifications') {
+      <app-reminder-preferences class="workspace-panel reminders-panel" [space]="space"
+        [active]="true" (changed)="planRevision.update(incrementPlan)" />
+    }
+    @case ('data') {
+      <section class="workspace-panel" aria-labelledby="data-settings-title">
+        <h3 id="data-settings-title">Datos</h3>
+        @if (amountsHidden()) { <p>Los importes están ocultos. Podés mostrarlos desde Gastos.</p> }
+        @else {
+          <app-space-export [space]="space" />
+          <details #expenseImport>
+            <summary>Importar movimientos desde CSV</summary>
+            @defer (on interaction(expenseImport)) {
+              <app-expense-import [space]="space" [accounts]="items()" [moreAccounts]="next() !== null"
+                (loadAccounts)="load(true)" (changed)="duePaymentSaved(); loadBalances()" />
+            }
+          </details>
+        }
+      </section>
+    }
+  }
 }
 
 <app-commitments class="workspace-panel debts-panel"
@@ -381,7 +619,7 @@
 
 <div class="savings-panels" [hidden]="tab() !== 'savings'">
   @if (tab() === 'savings') {
-    <app-savings-summary class="workspace-panel" [space]="space" [revision]="planRevision()" (registerIncome)="openIncome()" />
+    <app-savings-summary class="workspace-panel savings-panel" [space]="space" [revision]="planRevision()" (registerIncome)="openIncome()" />
   }
   <app-savings-goals class="workspace-panel savings-panel" [space]="space" [accounts]="items()"
     [moreAccounts]="next() !== null" [accountsLoading]="loading()" [revision]="planRevision()"
@@ -405,7 +643,7 @@
   }
 @for (account of selected(); track account.id) {
   <app-expenses class="workspace-panel expenses-panel" [space]="space" [account]="account" [accounts]="items()"
-    [hidden]="tab() !== 'expenses'" (quickSaved)="finishQuickExpense()" (quickClosed)="finishQuickExpense(false)" (summaryChanged)="planRevision.update(incrementPlan)" />
+    [active]="tab() === 'expenses'" [hidden]="tab() !== 'expenses'" (quickSaved)="finishQuickExpense()" (quickClosed)="finishQuickExpense(false)" (summaryChanged)="planRevision.update(incrementPlan)" />
   <app-incomes class="workspace-panel savings-panel" [space]="space" [account]="account" [accounts]="items()"
     [hidden]="tab() !== 'incomes'" [revision]="planRevision()" [referenceRate]="referenceRate()"
     [referenceDate]="referenceDate()" [accountBalances]="incomeAccountBalances()" (changed)="incomeSaved()" />
@@ -419,7 +657,8 @@
   (openCategory)="openCategoryHistory($event)" />
 
 @if (tab() === 'movements') {
-  <app-movements [space]="space" [accounts]="items()" [initialAccount]="movementAccount()" [initialReport]="movementReport()" [amountsHidden]="amountsHidden()"
+  <app-movements class="workspace-panel activity-panel" [space]="space" [accounts]="items()" [initialAccount]="movementAccount()" [initialReport]="movementReport()" [amountsHidden]="amountsHidden()"
     [moreAccounts]="next() !== null" [accountsLoading]="loading()" (loadAccounts)="load(true)"
     (changed)="exchangeHistoryChanged()" />
 }
+</div>

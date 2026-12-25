@@ -119,24 +119,6 @@ describe('AuthSession', () => {
     await initialize();
     await assertOnboarding();
     http.verify();
-
-    TestBed.resetTestingModule();
-    setup();
-    auth.getSession.mockResolvedValue({ data: { session }, error: null });
-    await initialize();
-    http.expectOne('/api/me').flush({ usuario_id: 'user-1' });
-    await Promise.resolve();
-    http.expectNone('/api/personal-space');
-  });
-
-  it('solo retoma el alta pendiente de la cuenta que se verificó', async () => {
-    localStorage.setItem('gastos-auth-cyxhyfbiacfayixbmotq-pending-space-otra-cuenta', '1');
-    auth.getSession.mockResolvedValue({ data: { session }, error: null });
-    await initialize();
-    http.expectOne('/api/me').flush({ usuario_id: 'user-1' });
-    await Promise.resolve();
-    expect(service.verified()).toBe(true);
-    http.expectNone('/api/personal-space');
   });
 
   it('solicita la recuperación sin exponer errores del proveedor', async () => {
@@ -203,25 +185,43 @@ describe('AuthSession', () => {
     expect(recoveryAuth.updateUser).not.toHaveBeenCalled();
   });
 
-  it('crea espacio con token y permite repetir sin duplicados de UI', async () => {
+  it('abre el espacio automáticamente al iniciar sesión y evita solicitudes duplicadas', async () => {
     await initialize(); await service.login('test@example.com', 'password');
-    http.expectOne('/api/me').flush({ usuario_id: 'user-1' }); await Promise.resolve();
+    await assertOnboarding();
+    expect(service.personalSpaceId()).toBe('user-1');
+    await service.createPersonalSpace();
+    http.expectNone('/api/personal-space');
+
+    event('TOKEN_REFRESHED', { ...session, access_token: 'renewed' });
+    http.expectOne('/api/me').flush({ usuario_id: 'user-1' });
+    await Promise.resolve();
+    http.expectNone('/api/personal-space');
+    expect(service.personalSpace()).toBe('Mi espacio');
+    await service.logout();
+    expect(service.personalSpace()).toBe('');
+  });
+  it('permite reintentar si falla la apertura automática', async () => {
+    await initialize(); await service.login('test@example.com', 'password');
+    http.expectOne('/api/me').flush({ usuario_id: 'user-1' });
+    await Promise.resolve();
+    http.expectOne('/api/personal-space').flush({}, { status: 503, statusText: 'Service Unavailable' });
+    await Promise.resolve();
+    expect(service.creatingSpace()).toBe(false);
+    expect(service.message()).toContain('No pudimos preparar tu espacio');
+
     const pending = service.createPersonalSpace();
-    const request = http.expectOne('/api/personal-space');
-    expect(request.request.method).toBe('POST');
-    expect(request.request.headers.get('Authorization')).toBe('Bearer test-token');
-    request.flush({ usuario_id: 'user-1', espacio_id: 'user-1', nombre: 'Mi espacio' });
-    await pending; expect(service.personalSpace()).toBe('Mi espacio');
-    await service.logout(); expect(service.personalSpace()).toBe('');
+    http.expectOne('/api/personal-space').flush({ usuario_id: 'user-1', espacio_id: 'user-1', nombre: 'Mi espacio' });
+    await pending;
+    expect(service.personalSpace()).toBe('Mi espacio');
   });
   it('ignora alta que llega despues de cerrar sesion', async () => {
     await initialize(); await service.login('test@example.com', 'password');
     http.expectOne('/api/me').flush({ usuario_id: 'user-1' }); await Promise.resolve();
-    const pending = service.createPersonalSpace();
     const request = http.expectOne('/api/personal-space');
     await service.logout();
     request.flush({ usuario_id: 'user-1', espacio_id: 'user-1', nombre: 'Mi espacio' });
-    await pending; expect(service.personalSpace()).toBe('');
+    await Promise.resolve();
+    expect(service.personalSpace()).toBe('');
   });
   it('rechaza configuracion incompleta', async () => {
     const pending = service.initialize();
@@ -232,16 +232,13 @@ describe('AuthSession', () => {
   it('restaura la sesion y exige identidad coincidente del BFF', async () => {
     auth.getSession.mockResolvedValue({ data: { session }, error: null });
     await initialize();
-    const request = http.expectOne('/api/me');
-    expect(request.request.headers.get('Authorization')).toBe('Bearer test-token');
-    request.flush({ usuario_id: 'user-1' }); await Promise.resolve();
+    await assertOnboarding();
     expect(service.verified()).toBe(true);
   });
   it('cancela la solicitud HTTP del ZIP cuando se aborta la descarga', async () => {
     auth.getSession.mockResolvedValue({ data: { session }, error: null });
     await initialize();
-    http.expectOne('/api/me').flush({ usuario_id: 'user-1' });
-    await Promise.resolve();
+    await assertOnboarding();
 
     const controller = new AbortController();
     const pending = service.downloadSpaceExport('test-space', controller.signal);
@@ -279,6 +276,9 @@ describe('AuthSession', () => {
     const request = http.expectOne('/api/me');
     expect(request.request.headers.get('Authorization')).toBe('Bearer renewed');
     request.flush({ usuario_id: 'user-1' }); await Promise.resolve();
+    const opening = http.expectOne('/api/personal-space');
+    expect(opening.request.headers.get('Authorization')).toBe('Bearer renewed');
+    opening.flush({ usuario_id: 'user-1', espacio_id: 'user-1', nombre: 'Mi espacio' });
     expect(service.verified()).toBe(true);
   });
   it('permite reintentar un fallo de red', async () => {
@@ -287,5 +287,6 @@ describe('AuthSession', () => {
     expect(service.checking()).toBe(false); expect(service.verified()).toBe(false);
     const retry = service.verify(); http.expectOne('/api/me').flush({ usuario_id: 'user-1' });
     await retry; expect(service.verified()).toBe(true);
+    http.expectOne('/api/personal-space').flush({ usuario_id: 'user-1', espacio_id: 'user-1', nombre: 'Mi espacio' });
   });
 });

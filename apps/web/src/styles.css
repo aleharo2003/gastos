@@ -21,15 +21,18 @@ body {
 button, input, select, summary { touch-action: manipulation; }
 button, select, input:not([type=checkbox]) { min-height: var(--piggo-touch-target); }
 input, select { font-size: 16px; }
+input:is([type="date"], [type="month"]):enabled:not([readonly]) { cursor: pointer; }
 
 .workspace .workspace-panel {
+  --panel-surface: var(--workspace-panel-surface, var(--g-surface));
+  --panel-accent: var(--workspace-panel-accent, var(--g-accent));
   display: block;
   min-inline-size: 0;
   margin-block: 16px;
   padding: clamp(12px, 2vw, 24px);
-  background: var(--workspace-panel-surface);
-  border: 1px solid color-mix(in srgb, var(--g-border) 45%, var(--workspace-panel-surface));
-  border-inline-start: 3px solid var(--workspace-panel-accent);
+  background: var(--panel-surface);
+  border: 1px solid color-mix(in srgb, var(--g-border) 60%, var(--panel-surface));
+  border-inline-start: 4px solid var(--panel-accent);
   border-radius: var(--piggo-radius-card);
 }
 
@@ -42,7 +45,7 @@ input, select { font-size: 16px; }
 
 .workspace .workspace-panel h3 {
   margin-block-start: 0;
-  color: var(--workspace-panel-accent);
+  color: var(--panel-accent);
 }
 
 app-accounts:has(app-expenses:not([hidden]) :is(.expense-editor[open], .quick-expense)) .quick-expense-action {
@@ -66,12 +69,43 @@ app-accounts:has(app-expenses:not([hidden]) :is(.expense-editor[open], .quick-ex
   --workspace-panel-surface: var(--piggo-positive-surface);
 }
 .debts-panel {
-  --workspace-panel-accent: var(--g-ink);
-  --workspace-panel-surface: var(--g-surface);
+  --workspace-panel-accent: var(--piggo-danger);
+  --workspace-panel-surface: color-mix(in srgb, var(--piggo-danger-surface) 40%, var(--g-surface));
+}
+.exchange-panel {
+  --workspace-panel-accent: var(--piggo-info);
+  --workspace-panel-surface: color-mix(in srgb, var(--piggo-info-surface) 50%, var(--g-surface));
+}
+.activity-panel {
+  --workspace-panel-accent: var(--piggo-planning);
+  --workspace-panel-surface: color-mix(in srgb, var(--piggo-planning-surface) 42%, var(--g-surface));
 }
 .reminders-panel {
   --workspace-panel-accent: var(--piggo-reminder);
   --workspace-panel-surface: var(--piggo-reminder-surface);
+}
+
+/* Skins drop the tint per section: white panels and a single accent. */
+:root:is([data-theme='cobalt'], [data-theme='piglet'], [data-theme='jungle']) .workspace .workspace-panel {
+  --panel-surface: var(--g-surface);
+  --panel-accent: var(--g-accent);
+  border-color: transparent;
+  border-inline-start-width: 1px;
+}
+:root:is([data-theme='cobalt'], [data-theme='piglet'], [data-theme='jungle']) .workspace .section-group {
+  --nav-accent: var(--g-accent);
+  --nav-surface: var(--g-soft);
+}
+:root:is([data-theme='cobalt'], [data-theme='piglet'], [data-theme='jungle']) .workspace .section-navigation { --rail-surface: var(--g-surface); }
+:root:is([data-theme='cobalt'], [data-theme='piglet'], [data-theme='jungle']) .workspace .sections { border-color: transparent; }
+:root:is([data-theme='cobalt'], [data-theme='piglet'], [data-theme='jungle']) .workspace .quick-expense-action {
+  border-color: transparent;
+  background: var(--piggo-action-background);
+  color: var(--piggo-action-foreground);
+}
+:root:is([data-theme='cobalt'], [data-theme='piglet'], [data-theme='jungle']) .workspace .expense-disclosure-icon {
+  background: var(--piggo-action-background);
+  color: var(--piggo-action-foreground);
 }
 
 @media (min-width: 1024px) {
@@ -136,3 +170,66 @@ ul.record-grid {
 app-commitments :is(tr, li)[data-tone="pending"] { --debt-row-bg: var(--piggo-warning-surface); }
 app-commitments :is(tr, li)[data-tone="overdue"] { --debt-row-bg: var(--piggo-danger-surface); }
 app-commitments .month-ledger tbody tr { background: var(--debt-row-bg, transparent); }
+
+.workspace details > summary,
+.preferences > summary {
+  list-style: none;
+}
+.workspace details > summary::-webkit-details-marker {
+  display: none;
+}
+.workspace details > summary {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  min-block-size: 44px;
+  padding: .625rem .875rem;
+  background: var(--g-surface);
+  border: 1px solid var(--g-border);
+  border-radius: var(--piggo-radius-control);
+  color: var(--g-ink);
+  font-weight: 750;
+  cursor: pointer;
+}
+.workspace details > summary::after,
+.preferences > summary::after {
+  content: '';
+  flex: 0 0 .4rem;
+  inline-size: .4rem;
+  block-size: .4rem;
+  margin-inline-start: auto;
+  border-inline-end: 2px solid currentColor;
+  border-block-end: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+.preferences > summary::after { margin-inline-start: .5rem; }
+.workspace details[open] > summary::after,
+.preferences[open] > summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+.workspace details > summary:hover,
+.workspace details[open] > summary {
+  background: color-mix(in srgb, var(--panel-surface, var(--g-bg)) 60%, var(--g-surface));
+  border-color: var(--panel-accent, var(--g-accent));
+}
+.workspace details[open] > summary { margin-block-end: .625rem; }
+.workspace details > summary:focus-visible {
+  outline: 3px solid var(--g-focus);
+  outline-offset: 2px;
+}
+
+.mascot-label {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+}
+.piggo-mascot {
+  display: block;
+  inline-size: 3rem;
+  block-size: auto;
+  flex: none;
+}
+.piggo-mascot.mascot-registration {
+  border-radius: .55rem;
+}

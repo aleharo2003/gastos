@@ -116,3 +116,58 @@
     125deg, #24553A 0 18px, #E4BC66 18px 24px, #902D40 24px 42px, #E4BC66 42px 48px
   );
 }
+
+/* Skins: colored header and plain panels. Panel rules live in styles.css. */
+:root[data-theme='cobalt'] {
+  --piggo-background: light-dark(#F2F4FF, #0D1030);
+  --piggo-surface: light-dark(#FFFFFF, #171B45);
+  --piggo-text: light-dark(#12194A, #F1F3FF);
+  --piggo-muted: light-dark(#4C5482, #B4BBE6);
+  --piggo-border: light-dark(#737DB4, #8089C4);
+  --piggo-focus: light-dark(#2B3CF5, #FFC629);
+  --piggo-soft: light-dark(#E4E9FF, #20265A);
+  --piggo-stripe: light-dark(#F2F4FF, #1C2150);
+  --piggo-action-background: #FFC629;
+  --piggo-action-foreground: #12194A;
+  --piggo-action-hover: #FFD45C;
+  --piggo-action-text: light-dark(#2636DB, #C3CAFF);
+  --piggo-on-action-text: light-dark(#FFFFFF, #12194A);
+  --piggo-header-background: #2B3CF5;
+  --piggo-header-foreground: #FFFFFF;
+}
+
+:root[data-theme='piglet'] {
+  --piggo-background: light-dark(#FFF4F8, #230A1B);
+  --piggo-surface: light-dark(#FFFFFF, #321228);
+  --piggo-text: light-dark(#3A0B2B, #FFEFF5);
+  --piggo-muted: light-dark(#6F3F5A, #DDB2C8);
+  --piggo-border: light-dark(#A06A86, #B47A98);
+  --piggo-focus: light-dark(#A3205F, #FFB5CC);
+  --piggo-soft: light-dark(#FCE4ED, #421B36);
+  --piggo-stripe: light-dark(#FFF4F8, #3A1730);
+  --piggo-action-background: #FFC629;
+  --piggo-action-foreground: #3A0B2B;
+  --piggo-action-hover: #FFD45C;
+  --piggo-action-text: light-dark(#93195A, #FFB5CC);
+  --piggo-on-action-text: light-dark(#FFFFFF, #3A0B2B);
+  --piggo-header-background: #FF8DB0;
+  --piggo-header-foreground: #3A0B2B;
+}
+
+:root[data-theme='jungle'] {
+  --piggo-background: light-dark(#EFF7F1, #08201A);
+  --piggo-surface: light-dark(#FFFFFF, #0F2E25);
+  --piggo-text: light-dark(#0E2F22, #EDF8F1);
+  --piggo-muted: light-dark(#436155, #A9CBBB);
+  --piggo-border: light-dark(#64877A, #6F9A89);
+  --piggo-focus: light-dark(#0B5A3C, #FFA573);
+  --piggo-soft: light-dark(#DDEFE3, #173D32);
+  --piggo-stripe: light-dark(#EFF7F1, #13362C);
+  --piggo-action-background: #FFA573;
+  --piggo-action-foreground: #0E2F22;
+  --piggo-action-hover: #FFBA93;
+  --piggo-action-text: light-dark(#0B5A3C, #FFBE9B);
+  --piggo-on-action-text: light-dark(#FFFFFF, #0E2F22);
+  --piggo-header-background: #0B5A3C;
+  --piggo-header-foreground: #FFFFFF;
+}

@@ -18,7 +18,7 @@ describe('Operaciones desde Todas las cuentas',()=>{
   }
   it('edita y consulta comprobantes en la cuenta original de cada fila',async()=>{
     const {c,request,rows}=await setup();
-    expect(request.mock.calls[0][1]).toBe('/api/spaces/s/expenses?offset=0');
+    expect(request.mock.calls[0][1]).toBe('/api/spaces/s/expenses?offset=0&tipo=gasto&orden=carga');
     expect(c.receiptPath('two')).toBe('/api/spaces/s/accounts/cash/expenses/two/receipts');
     expect(c.similarPath('one')).toBe('/api/spaces/s/accounts/bank/expenses/one/similar');
     c.edit(rows[0]);c.date='2026-11-10';await c.save();

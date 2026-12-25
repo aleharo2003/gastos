@@ -9,13 +9,19 @@
         <span class="brand-tagline">Tu futuro, gasto a gasto</span>
       </div>
     </div>
-    <label class="theme-picker">Tema
-      <select aria-label="Tema" [ngModel]="theme.mode()" (ngModelChange)="theme.set($event)">
-        @for (option of theme.options; track option.id) {
-          <option [value]="option.id">{{ option.label }}</option>
-        }
-      </select>
-    </label>
+    @if (!auth.personalSpace() || !auth.verified() || registrationMode || recoveryMode) {
+    <details class="preferences" #preferences (keydown.escape)="preferences.open = false; settingsTrigger.focus()">
+      <summary #settingsTrigger>Configuración</summary>
+      <div class="preferences-panel">
+        <label for="theme-choice">Tema</label>
+        <select id="theme-choice" [ngModel]="theme.mode()" (ngModelChange)="theme.set($event)">
+          @for (option of theme.options; track option.id) {
+            <option [value]="option.id">{{ option.label }}</option>
+          }
+        </select>
+      </div>
+    </details>
+    }
   </header>
   <app-install-piggo />
   <section class="card" [class.workspace]="!recoveryMode && !registrationMode && auth.verified() && !!auth.personalSpace()" aria-labelledby="page-title">
@@ -84,12 +90,10 @@
         @if (auth.personalSpace()) {
           <h2>{{ auth.personalSpace() }}</h2>
           <app-accounts [space]="auth.personalSpaceId()" />
+        } @else if (auth.creatingSpace()) {
+          <p role="status">Preparando tu espacio personal…</p>
         } @else {
-          @if (auth.creatingSpace()) { <p role="status">Preparando tu espacio personal…</p> }
-          @else { <p>Prepará tu espacio personal para empezar a organizar tus gastos.</p> }
-          <button (click)="auth.createPersonalSpace()" [disabled]="auth.creatingSpace()">
-            {{ auth.creatingSpace() ? 'Preparando tu espacio…' : 'Abrir mi espacio' }}
-          </button>
+          <button type="button" (click)="auth.createPersonalSpace()">Volver a intentar</button>
         }
       }
       @if (auth.message()) { <p class="error" role="alert">{{ auth.message() }}</p> }

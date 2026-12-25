@@ -21,7 +21,7 @@
           <p>El saldo ya coincide.</p>
         } @else {
           <p>Diferencia <strong>{{ currency() }} {{ amount(difference()!) }}</strong></p>
-          <small>Se registra como {{ direction() }} en Movimientos.</small>
+          <small>Se registra como ajuste en Movimientos y queda fuera de Gastos e Ingresos.</small>
         }
       }
     } @else if (loading()) {

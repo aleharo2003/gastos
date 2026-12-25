@@ -4,6 +4,8 @@ import { CategoryCatalog } from './category-catalog';
 import { ExpenseTrend } from './expense-trend';
 import { FormsModule } from '@angular/forms';
 import { MoneyInput } from './money-input';
+import { ExpensePersonPicker } from './expense-people';
+import { ExpenseVoiceEntry, type VoiceExpense } from './expense-voice-entry';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AnomalyCancelled, confirmAnomaly } from './confirm-anomaly';
 import type { SavedQuote } from './payment-quote';
@@ -16,12 +18,16 @@ import { cents } from './money-reference';
 import { progress } from './planning-math';
 
 type ExpenseDetails = { nota?: string | null; fecha_devengamiento?: string | null; fecha_vencimiento?: string | null };
-type Expense = ExpenseDetails & SavedQuote & { id: string; espacio_id: string; cuenta_id: string; fecha: string; descripcion: string; moneda: string; importe: string; categoria?: string | null; categorias_adicionales?: string[]; coincidencia_aproximada?: boolean; cuenta_nombre?: string; pago_cuota?: boolean };
+type Expense = ExpenseDetails & SavedQuote & { id: string; espacio_id: string; cuenta_id: string; fecha: string; descripcion: string; moneda: string; importe: string; categoria?: string | null; categorias_adicionales?: string[]; personas?: string[]; coincidencia_aproximada?: boolean; cuenta_nombre?: string; pago_cuota?: boolean };
+type ExpenseKind = 'gasto' | 'deuda' | 'todos';
+type ExpenseOrder = 'carga' | 'fecha';
+const defaultExpenseKind = 'gasto';
+const defaultExpenseFilters = 'tipo=' + defaultExpenseKind;
 type FilterTotal = { moneda: string; total: string };
 type CategoryTotal = FilterTotal & { categoria: string | null };
 type CategoryReport = { desde: string; hasta: string; items: CategoryTotal[] };
 type CategorySuggestion = {categoria:string|null;coincidencias:number;total:number};
-type Payload = Pick<Expense, 'id' | 'fecha' | 'descripcion' | 'moneda' | 'importe' | 'categoria' | 'categorias_adicionales'> & ExpenseDetails;
+type Payload = Pick<Expense, 'id' | 'fecha' | 'descripcion' | 'moneda' | 'importe' | 'categoria' | 'categorias_adicionales' | 'personas'> & ExpenseDetails;
 type PendingPayload = Omit<Payload, 'fecha'>;
 const expenseDetailFields = ['nota', 'fecha_devengamiento', 'fecha_vencimiento'] as const;
 export function normalizeAmount(value: string): string | null {
@@ -34,16 +40,19 @@ export function showAmount(value: string): string {
   const [whole, fraction] = value.split('.');
   return whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + fraction;
 }
-@Component({ selector: 'app-expenses', imports: [ExpenseTrend, FormsModule, Receipts, SimilarExpenses, ExpenseTotals, MoneyInput], templateUrl: './expenses.html', styleUrl: './expenses.css' })
+@Component({ selector: 'app-expenses', imports: [ExpenseTrend, FormsModule, Receipts, SimilarExpenses, ExpenseTotals, MoneyInput, ExpensePersonPicker, ExpenseVoiceEntry], templateUrl: './expenses.html', styleUrl: './expenses.css' })
 export class Expenses implements OnInit {
   @Input({ required: true }) space = '';
   @Input({ required: true }) account: AccountOption = { id: '', nombre: '' };
   @Input() accounts: AccountOption[] = [];
+  @Input() active = true;
   @Output() summaryChanged=new EventEmitter<void>();
   @Output() quickSaved = new EventEmitter<void>();
   @Output() quickClosed = new EventEmitter<void>();
   readonly quickOpen = signal(false);
   quickAmount = '';
+  quickPeople: string[] = [];
+  selectedPeople: string[] = [];
   private quickPreferredId = '';
   private quickRecentCategories: string[] = [];
   private pendingQuick?: { path: string; body: Payload };
@@ -80,6 +89,7 @@ export class Expenses implements OnInit {
     const currency = this.editing
       ? accountCurrency(this.accounts, this.editAccount) ?? (this.account.id === this.editAccount ? this.account.moneda : null)
       : this.account.id ? this.account.moneda : accountCurrency(this.accounts, this.createAccount);
+    if (this.editing && this.editAccount !== this.editSourceAccount) return this.editing.moneda;
     return (this.editing && this.editingQuote) || (currency ? this.editing?.moneda ?? currency : null);
   }
 
@@ -118,17 +128,45 @@ export class Expenses implements OnInit {
       this.error.set(account ? 'Ingresá un importe mayor que cero, con hasta dos decimales.' : 'Elegí la cuenta habitual del gasto.');
       return;
     }
+    await this.submitQuickExpense(account, category.id, category.label, this.quickCurrency, amount, this.quickPeople);
+  }
+
+  get voiceAccounts(): readonly AccountOption[] {
+    return this.account.id && !this.accounts.some(account => account.id === this.account.id)
+      ? [this.account, ...this.accounts] : this.accounts;
+  }
+
+  async saveVoiceExpense(draft: VoiceExpense): Promise<void> {
+    if (!this.quickOpen() || this.editing || this.saving()) return;
+    const amount = normalizeAmount(draft.amount);
+    const description = draft.description.trim();
+    if (!amount || !description || [...description].length > 160 ||
+        !this.voiceAccounts.some(account => account.id === draft.account) ||
+        !this.quickCategories.some(category => category.id === draft.category) ||
+        !['ARS', 'USD', 'EUR'].includes(draft.currency)) {
+      this.error.set('Revisá el importe, la cuenta, la categoría y la descripción antes de guardar.');
+      return;
+    }
+    await this.submitQuickExpense(draft.account, draft.category, description, draft.currency, amount, []);
+  }
+
+  private async submitQuickExpense(account: string, category: string, description: string, currency: string,
+    amount: string, people: string[]): Promise<void> {
     this.error.set('');
+    this.notice.set('');
     const path = this.accountPath(account);
     const previous = this.pendingQuick;
-    if (previous?.path !== path || previous.body.importe !== amount || previous.body.categoria !== category.id || previous.body.moneda !== this.quickCurrency) {
-      this.pendingQuick = { path, body: { id: crypto.randomUUID(), fecha: today(), descripcion: category.label,
-        moneda: this.quickCurrency, importe: amount, categoria: category.id } };
+    if (previous?.path !== path || previous.body.importe !== amount || previous.body.categoria !== category ||
+        previous.body.moneda !== currency || previous.body.descripcion !== description ||
+        (previous.body.personas ?? []).join(',') !== people.join(',')) {
+      this.pendingQuick = { path, body: { id: crypto.randomUUID(), fecha: today(), descripcion: description,
+        moneda: currency, importe: amount, categoria: category, ...(people.length ? { personas: people } : {}) } };
     }
     await this.savePaid(path, this.pendingQuick!.body, null, true);
   }
   createAccount = '';
   editAccount = '';
+  editSourceAccount = '';
   private savedAccount = '';
   readonly summaryRevision = signal(0);
   readonly items = signal<Expense[]>([]);
@@ -185,6 +223,7 @@ export class Expenses implements OnInit {
   private pendingExpense?: { path: string; body: PendingPayload };
   private clearDetails(): void {
     this.additionalCategories = [];
+    this.selectedPeople = [];
     this.note = '';
     this.incurredDate = '';
     this.dueDate = '';
@@ -294,6 +333,7 @@ export class Expenses implements OnInit {
     this.filterCurrency = filters.moneda;
     this.filterText = '';
     this.filterPrimaryOnly = true;
+    this.expenseKind.set(defaultExpenseKind);
     await this.applyFilters();
     if (this.alive) document.getElementById('expense-results')?.focus();
   }
@@ -301,16 +341,30 @@ export class Expenses implements OnInit {
   filterApproximate = true;
   filterPrimaryOnly = false;
   filterFrom = ''; filterTo = ''; filterCategory = ''; filterCurrency = ''; filterText = '';
-  readonly appliedFilters = signal('');
+  readonly expenseKind = signal<ExpenseKind>(defaultExpenseKind);
+  readonly expenseOrder = signal<ExpenseOrder>('carga');
+  readonly appliedFilters = signal(defaultExpenseFilters);
+  readonly hasActiveFilters = computed(() => {
+    const params = new URLSearchParams(this.appliedFilters());
+    params.delete('tipo');
+    return params.size > 0;
+  });
+  readonly appliedKind = computed(() => new URLSearchParams(this.appliedFilters()).get('tipo'));
+  readonly filteredTotalLabel = computed(() => {
+    const kind = this.appliedKind();
+    if (kind === 'gasto') return 'Total de gastos sin deudas';
+    if (kind === 'deuda') return 'Total pagado en deudas';
+    return 'Total de gastos y pagos de deudas';
+  });
   readonly filteredTotals = signal<FilterTotal[] | null>(null);
   categoryName(id?:string|null) { return this.catalog.label(this.space, 'gasto', id); }
   receiptOutsideList() { return !!this.receiptExpense() && !this.items().some(r=>r.id===this.receiptExpense()); }
   async applyFilters(clear = false) {
     if(this.loading() || this.saving())return;
-    if(clear){this.filterPrimaryOnly=false;this.filterApproximate=true;this.filterFrom='';this.filterTo='';this.filterCategory='';this.filterCurrency='';this.filterText='';}
+    if(clear){this.filterPrimaryOnly=false;this.filterApproximate=true;this.filterFrom='';this.filterTo='';this.filterCategory='';this.filterCurrency='';this.filterText='';this.expenseKind.set(defaultExpenseKind);}
     if(this.filterFrom && this.filterTo && this.filterFrom>this.filterTo){this.error.set('La fecha Desde no puede ser posterior a Hasta.');return;}
     const params=new URLSearchParams();
-    for(const [key,value] of Object.entries({desde:this.filterFrom,hasta:this.filterTo,categoria:this.filterCategory,moneda:this.filterCurrency,texto:this.filterText.trim()})) {
+    for(const [key,value] of Object.entries({desde:this.filterFrom,hasta:this.filterTo,categoria:this.filterCategory,moneda:this.filterCurrency,texto:this.filterText.trim(),tipo:this.expenseKind()})) {
       if(value)params.set(key,value);
     }
     if (this.filterCategory && this.filterCategory !== 'sin_categoria' && this.filterPrimaryOnly) params.set('solo_principal', 'true');
@@ -318,6 +372,18 @@ export class Expenses implements OnInit {
     this.appliedFilters.set(params.toString()); this.next.set(null); this.items.set([]);
     await this.load();
   }
+  async changeHistory(kind: ExpenseKind, order: ExpenseOrder): Promise<void> {
+    if (this.loading() || this.saving()) return;
+    this.expenseKind.set(kind);
+    this.expenseOrder.set(order);
+    const params = new URLSearchParams(this.appliedFilters());
+    params.set('tipo', kind);
+    this.appliedFilters.set(params.toString());
+    this.items.set([]);
+    this.next.set(null);
+    await this.load();
+  }
+
   date = today(); description = ''; currency = 'ARS'; amount = '';
   readonly showAmount = showAmount;
   readonly normalizeAmount = normalizeAmount;
@@ -383,10 +449,13 @@ export class Expenses implements OnInit {
     this.clearDetails();
     this.editorOpen = true;
     this.similarExpense.set(null);
+    this.editSourceAccount = item.cuenta_id;
     this.editAccount = item.cuenta_id;
     this.editingQuote = item.tasa_pago ? item.moneda : null;
     this.editing = {id:item.id,fecha:item.fecha,descripcion:item.descripcion,moneda:item.moneda,importe:item.importe,categoria:item.categoria ?? null, ...(item.categorias_adicionales?.length ? { categorias_adicionales: item.categorias_adicionales } : {})};
     this.additionalCategories = item.categorias_adicionales ?? [];
+    this.selectedPeople = item.personas ?? [];
+    if (item.personas?.length) this.editing.personas = item.personas;
     this.note = item.nota ?? '';
     this.incurredDate = item.fecha_devengamiento ?? '';
     this.dueDate = item.fecha_vencimiento ?? '';
@@ -475,7 +544,7 @@ export class Expenses implements OnInit {
   ngOnInit() { void this.load(); }
   private accountPath(id:string) { return `/api/spaces/${encodeURIComponent(this.space)}/accounts/${encodeURIComponent(id)}/expenses`; }
   private get path() { return this.account.id ? this.accountPath(this.account.id) : `/api/spaces/${encodeURIComponent(this.space)}/expenses`; }
-  private get writePath() { return this.accountPath(this.editing ? this.editAccount : this.account.id || this.createAccount); }
+  private get writePath() { return this.accountPath(this.editing ? this.editSourceAccount : this.account.id || this.createAccount); }
   private itemPath(id:string) { return this.accountPath(this.items().find(row=>row.id===id)?.cuenta_id ?? (this.lastSaved()===id ? this.savedAccount : this.account.id)); }
   accountName(id:string) { return this.accounts.find(row=>row.id===id)?.nombre ?? this.recentPage().find(row => row.cuenta_id === id)?.cuenta_nombre ?? this.items().find(row=>row.cuenta_id===id)?.cuenta_nombre ?? (this.account.id===id ? this.account.nombre : 'Cuenta'); }
   repeatedAccountOption(): { id: string; nombre: string } | undefined {
@@ -483,6 +552,13 @@ export class Expenses implements OnInit {
     const item = this.recentPage().find(row => row.cuenta_id === this.createAccount);
     return item && { id: item.cuenta_id, nombre: item.cuenta_nombre ?? this.accountName(item.cuenta_id) };
   }
+  get editAccountOptions(): readonly AccountOption[] {
+    const currency = this.editing?.moneda;
+    return this.accounts.filter(account => account.id === this.editSourceAccount || !account.moneda ||
+      account.moneda === currency || (account.tipo === 'efectivo' && account.moneda !== 'EUR' &&
+        (currency === 'ARS' || currency === 'USD')));
+  }
+
   changeCreateAccount() { this.clearSuggestion(); this.pending=undefined; }
 
   async load(more = false): Promise<void> {
@@ -497,10 +573,12 @@ export class Expenses implements OnInit {
     const version = ++this.historyVersion;
     this.loading.set(true); this.error.set('');
     try {
-      const page = await this.auth.accountRequest<{items: Expense[]; next_offset: number|null; totales?: FilterTotal[]}>('GET', `${this.path}?offset=${offset}${this.appliedFilters() ? '&' + this.appliedFilters() : ''}`);
+      const page = await this.auth.accountRequest<{items: Expense[]; next_offset: number|null; totales?: FilterTotal[]}>('GET', `${this.path}?offset=${offset}&${this.appliedFilters()}&orden=${this.expenseOrder()}`);
       if (!this.alive || version !== this.historyVersion) return;
-      if (!more && this.appliedFilters()) this.filteredTotals.set(page.totales ?? null);
-      if (!more && !this.appliedFilters()) this.recentPage.set(page.items);
+      if (!more) this.filteredTotals.set(page.totales ?? null);
+      if (!more && !this.hasActiveFilters() && this.expenseOrder() === 'carga' && this.expenseKind() === 'gasto') {
+        this.recentPage.set(page.items);
+      }
       const rows = more ? [...this.items(), ...page.items] : page.items;
       this.items.set([...new Map(rows.map(row => [row.id, row])).values()]);
       this.next.set(page.next_offset);
@@ -522,6 +600,7 @@ export class Expenses implements OnInit {
     }
     const categories = this.additionalCategories.length
       ? { categorias_adicionales: this.additionalCategories } : {};
+    const people = this.selectedPeople.length ? { personas: this.selectedPeople } : {};
     const details = { nota: note, fecha_devengamiento: this.incurredDate || null, fecha_vencimiento: this.dueDate || null };
     if (this.unpaid && !this.editing) {
       if (!this.dueDate) {
@@ -529,13 +608,17 @@ export class Expenses implements OnInit {
         return;
       }
       await this.savePending({ descripcion: description, moneda: this.movementCurrency, importe: amount,
-        categoria: this.category || null, ...categories, ...details });
+        categoria: this.category || null, ...categories, ...people, ...details });
       return;
     }
     if (!this.date) return;
-    const values: Omit<Payload, 'id'> = {fecha: this.date, descripcion: description, moneda: this.movementCurrency, importe: amount, categoria: this.category || null, ...categories};
+    const values: Omit<Payload, 'id'> = {fecha: this.date, descripcion: description, moneda: this.movementCurrency, importe: amount, categoria: this.category || null, ...categories, ...people};
     const original = this.editing ? { ...this.editing } : null;
     if (original) {
+      if (original.personas?.length || this.selectedPeople.length) {
+        original.personas ??= [];
+        values.personas = this.selectedPeople;
+      }
       const previous = original.categorias_adicionales ?? [];
       if (previous.length || this.additionalCategories.length) {
         original.categorias_adicionales = previous;
@@ -552,6 +635,7 @@ export class Expenses implements OnInit {
         values[key] = details[key];
       }
     }
+    if (this.pending?.personas && !values.personas) values.personas = this.selectedPeople;
     if (this.pending?.categorias_adicionales && !values.categorias_adicionales) {
       values.categorias_adicionales = this.additionalCategories;
     }
@@ -566,10 +650,12 @@ export class Expenses implements OnInit {
     let refreshHistory = false;
     try {
       const editing = this.editing;
+      const moving = !!original && this.editSourceAccount !== this.editAccount;
       const row = original
         ? await this.auth.accountRequest<Expense>('PATCH', `${path}/${original.id}`, {
           original,
           nuevo: { ...payload, id: original.id },
+          ...(moving ? { cuenta_destino_id: this.editAccount } : {}),
         })
         : await confirmAnomaly(confirmation => this.auth.accountRequest<Expense>('POST', path, { ...payload, ...confirmation }));
       if (!this.alive) return;
@@ -578,30 +664,42 @@ export class Expenses implements OnInit {
         this.loading.set(false);
         refreshHistory = true;
       }
-      this.items.update(items => [row, ...items.filter(item => item.id !== row.id)].sort((a,b) => b.fecha.localeCompare(a.fecha) || b.id.localeCompare(a.id)));
-      this.recentPage.update(items => [row, ...items.filter(item => item.id !== row.id)]
-        .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id.localeCompare(a.id)));
+      const update = (items: Expense[]) => editing
+        ? moving && this.account.id && row.cuenta_id !== this.account.id
+          ? items.filter(item => item.id !== row.id)
+          : items.map(item => item.id === row.id ? row : item)
+        : [row, ...items.filter(item => item.id !== row.id)];
+      const matchesAccount = !this.account.id || row.cuenta_id === this.account.id;
+      if ((!quick || matchesAccount) && this.expenseKind() !== 'deuda' && !this.hasActiveFilters()) this.items.update(items => {
+        const rows = update(items);
+        return this.expenseOrder() === 'fecha'
+          ? rows.sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id.localeCompare(a.id))
+          : rows;
+      });
+      if (!quick || matchesAccount) this.recentPage.update(update);
       if (quick) {
         this.pendingQuick = undefined;
         this.quickAmount = '';
+        this.quickPeople = [];
         this.quickOpen.set(false);
       } else {
         this.pending = undefined; this.description = ''; this.amount = '';
         this.clearDetails();
         this.editing = null; this.category = ''; this.date = today();
       }
-      this.notice.set(editing ? 'Cambios guardados.' : 'Gasto guardado.');
+      this.notice.set(moving ? 'Gasto movido a ' + this.accountName(row.cuenta_id) + '.' : editing ? 'Cambios guardados.' : 'Gasto guardado.');
       saved = true;
+      refreshHistory ||= moving;
       this.similarExpense.set(null);
       this.lastSaved.set(row.id); this.savedAccount=row.cuenta_id;
       if (!editing) this.offerUndo(row);
       this.summaryRevision.update(n=>n+1); this.summaryChanged.emit();
-      if(this.appliedFilters()){this.notice.set('Guardado. La lista respeta los filtros; el gasto puede quedar fuera de los resultados.');}
+      if(this.hasActiveFilters() || this.expenseKind() === 'deuda'){this.notice.set('Guardado. La lista respeta los filtros; el gasto puede quedar fuera de los resultados.');}
       if (quick) this.quickSaved.emit();
     } catch (error) {
       if (error instanceof AnomalyCancelled) return;
       if (this.alive) this.error.set(error instanceof HttpErrorResponse && error.status === 409 && this.editing
-        ? 'El gasto cambió desde otra sesión o corresponde a un pago de cuota. Tu formulario se conserva. Los pagos de cuotas no se editan desde Gastos; para otros gastos, actualizá la lista y revisá los valores actuales.'
+        ? 'El gasto cambió en otra sesión, la cuenta está archivada o el movimiento es un pago de cuota. Revisá la cuenta o actualizá la lista antes de reintentar.'
         : error instanceof HttpErrorResponse && error.status === 403
         ? 'No tenés permiso para registrar gastos en este espacio.'
         : error instanceof HttpErrorResponse && error.status === 422
@@ -609,9 +707,9 @@ export class Expenses implements OnInit {
         : 'No pudimos confirmar el guardado. Reintentá sin cambiar los datos para evitar duplicar esta solicitud.');
     } finally { if (this.alive) this.saving.set(false); }
     if (saved && this.alive && this.reportOpen) void this.loadCategoryReport();
-    if(saved && this.alive && this.appliedFilters()) {
+    if(saved && this.alive && this.hasActiveFilters()) {
       this.items.set([]); this.next.set(null); await this.load();
-    } else if (refreshHistory && this.alive) {
+    } else if (this.alive && (refreshHistory || (saved && this.filteredTotals() !== null))) {
       await this.load();
     }
   }
@@ -619,6 +717,7 @@ export class Expenses implements OnInit {
   private async savePending(values: Omit<PendingPayload, 'id'>): Promise<void> {
     const path = this.writePath + '/pending';
     const previous = this.pendingExpense;
+    if (previous?.body.personas && !values.personas) values.personas = this.selectedPeople;
     if (previous?.body.categorias_adicionales && !values.categorias_adicionales) {
       values.categorias_adicionales = this.additionalCategories;
     }

@@ -12,13 +12,14 @@ const MAX_CATEGORY_SUMMARY_ROWS = 3 * (MAX_MOVEMENT_CATEGORIES + 1);
 const TREND_MONTHS = 12;
 const MAX_TREND_ROWS = TREND_MONTHS * MAX_CATEGORY_SUMMARY_ROWS;
 const MAX_TREND_BYTES = 512 * 1024;
-type ExpenseInput = { id: string; fecha: string; descripcion: string; moneda: string; importe: string;
-  cotizacion_pago?: PaymentQuote; confirmar_atipico?: boolean; categoria?: string | null; categorias_adicionales?: string[]; nota?: string | null; fecha_devengamiento?: string | null; fecha_vencimiento?: string | null };
-const expenseFields = ['id', 'fecha', 'descripcion', 'moneda', 'importe', 'categoria', 'categorias_adicionales', 'nota',
+type ExpenseInput = { ajuste_saldo?: true; id: string; fecha: string; descripcion: string; moneda: string; importe: string;
+  cotizacion_pago?: PaymentQuote; confirmar_atipico?: boolean; categoria?: string | null; categorias_adicionales?: string[]; personas?: string[]; nota?: string | null; fecha_devengamiento?: string | null; fecha_vencimiento?: string | null };
+const expenseFields = ['id', 'fecha', 'descripcion', 'moneda', 'importe', 'categoria', 'categorias_adicionales', 'personas', 'nota',
   'fecha_devengamiento', 'fecha_vencimiento'];
 const isoDate = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+type ExpensePerson = { id: string; nombre: string };
 type Expense = ExpenseInput & SavedQuote & { espacio_id: string; cuenta_id: string; coincidencia_aproximada?: boolean; cuenta_nombre?: string; pago_cuota?: boolean };
-type ExpenseEdit = { original: ExpenseInput; nuevo: ExpenseInput };
+type ExpenseEdit = { original: ExpenseInput; nuevo: ExpenseInput; cuenta_destino_id?: string | null };
 type PendingExpense = Omit<ExpenseInput, 'fecha'>;
 type PendingPayment = Pick<ExpenseInput, 'fecha' | 'cotizacion_pago'>;
 function validAdditionalCategories(row: ExpenseInput): boolean {
@@ -26,9 +27,21 @@ function validAdditionalCategories(row: ExpenseInput): boolean {
   return categories === undefined || (Array.isArray(categories) && categories.length <= 10 &&
     categories.every(isExpenseCategory) && new Set(categories).size === categories.length);
 }
+function validPeople(ids: unknown): ids is string[] | undefined {
+  return ids === undefined || (Array.isArray(ids) && ids.length <= 25 &&
+    ids.every(id => typeof id === 'string' && UUID.test(id)) &&
+    new Set(ids.map(id => id.toLowerCase())).size === ids.length);
+}
+function validPerson(value: unknown): value is ExpensePerson {
+  if (!value || typeof value !== 'object') return false;
+  const person = value as ExpensePerson;
+  return typeof person.id === 'string' && UUID.test(person.id) &&
+    typeof person.nombre === 'string' && person.nombre.trim().length > 0 &&
+    [...person.nombre].length <= 80 && !/[\x00-\x1f\x7f]/.test(person.nombre);
+}
 function valid(value: unknown): value is ExpenseInput {
   const row = value as ExpenseInput;
-  return !!row && validAdditionalCategories(row) && validConfirmation(row) && validPaymentQuote(row.cotizacion_pago) && (row.nota == null || (typeof row.nota === 'string' && [...row.nota.trim()].length <= 500 && !/[\x00-\x1f\x7f]/.test(row.nota.trim()))) && (row.categoria == null || isExpenseCategory(row.categoria)) && typeof row.id === 'string' && UUID.test(row.id) && !/^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(row.id) &&
+  return !!row && validPeople(row.personas) && validAdditionalCategories(row) && validConfirmation(row) && validPaymentQuote(row.cotizacion_pago) && (row.nota == null || (typeof row.nota === 'string' && [...row.nota.trim()].length <= 500 && !/[\x00-\x1f\x7f]/.test(row.nota.trim()))) && (row.categoria == null || isExpenseCategory(row.categoria)) && typeof row.id === 'string' && UUID.test(row.id) && !/^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(row.id) &&
     isoDate(row.fecha) && (row.fecha_devengamiento == null || isoDate(row.fecha_devengamiento)) &&
     (row.fecha_vencimiento == null || isoDate(row.fecha_vencimiento)) &&
     typeof row.descripcion === 'string' && [...row.descripcion.trim()].length >= 1 && [...row.descripcion.trim()].length <= 160 &&
@@ -42,6 +55,7 @@ function expense(value: unknown, space: string, account: string | undefined): Ex
   if (row?.cuenta_nombre !== undefined && (typeof row.cuenta_nombre !== 'string' || row.cuenta_nombre.length < 1 || row.cuenta_nombre.length > 160)) throw new Error();
   if (!valid(row) || row.espacio_id !== space || (account !== undefined ? row.cuenta_id !== account : typeof row.cuenta_id !== 'string' || !UUID.test(row.cuenta_id))) throw new Error();
   return { ...savedQuote(row), id: row.id, espacio_id: space, cuenta_id: row.cuenta_id, fecha: row.fecha, descripcion: row.descripcion, moneda: row.moneda, importe: row.importe, ...(row.cuenta_nombre !== undefined ? {cuenta_nombre:row.cuenta_nombre} : {}), ...(row.nota != null ? { nota: row.nota } : {}), ...(row.categoria !== undefined ? {categoria:row.categoria} : {}), ...(row.coincidencia_aproximada !== undefined ? {coincidencia_aproximada:row.coincidencia_aproximada} : {}), ...(row.pago_cuota ? { pago_cuota: true } : {}),
+    ...(row.personas?.length ? { personas: row.personas } : {}),
     ...(row.categorias_adicionales?.length ? { categorias_adicionales: row.categorias_adicionales } : {}),
     ...(row.fecha_devengamiento != null ? { fecha_devengamiento: row.fecha_devengamiento } : {}),
     ...(row.fecha_vencimiento != null ? { fecha_vencimiento: row.fecha_vencimiento } : {}) };
@@ -54,6 +68,33 @@ export class ExpensesController {
   @Get('expenses')
   async all(@Param('space') space: string, @Query() query: Record<string, unknown>, @Req() request: Request, @Res({passthrough:true}) response: Response) {
     return this.list(space, undefined, query, request, response);
+  }
+
+  @Get('expense-people')
+  async people(@Param('space') space: string, @Query() query: Record<string, unknown>,
+    @Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    response.setHeader('Cache-Control', 'no-store');
+    const token = await this.token(request, response);
+    const month = query.mes;
+    if (Object.keys(query).some(key => key !== 'mes') ||
+      (month !== undefined && (typeof month !== 'string' || !/^(19[0-9]{2}|20[0-9]{2})-(0[1-9]|1[0-2])$/.test(month)))) {
+      throw new BadRequestException('Mes inválido');
+    }
+    const filters = new URLSearchParams(typeof month === 'string' ? { mes: month } : {});
+    return this.forward(token, space, undefined, undefined, 0, undefined, filters, false, undefined, 'expense-people');
+  }
+
+  @Post('expense-people')
+  @HttpCode(200)
+  async savePerson(@Param('space') space: string, @Body() body: unknown,
+    @Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    response.setHeader('Cache-Control', 'no-store');
+    const token = await this.token(request, response);
+    if (!validPerson(body) || Object.keys(body).some(key => key !== 'id' && key !== 'nombre')) {
+      throw new BadRequestException('Persona inválida');
+    }
+    return this.forward(token, space, undefined, { id: body.id.toLowerCase(), nombre: body.nombre.trim() }, 0, undefined,
+      new URLSearchParams(), false, undefined, 'expense-people');
   }
 
   @Get('expense-summary')
@@ -101,14 +142,16 @@ export class ExpensesController {
     if (offset !== undefined && (typeof offset !== 'string' || !/^\d{1,6}$/.test(offset) || Number(offset) > 100000)) throw new BadRequestException('Pagina invalida');
     const filters = new URLSearchParams();
     for (const key of Object.keys(query)) {
-      if (!['offset','desde','hasta','categoria','moneda','texto','aproximada','solo_principal'].includes(key)) throw new BadRequestException('Filtro invalido');
+      if (!['offset','desde','hasta','categoria','moneda','texto','aproximada','solo_principal','tipo','orden'].includes(key)) throw new BadRequestException('Filtro invalido');
       if (key === 'offset') continue;
       const value = query[key];
       if (typeof value !== 'string' || value.length > 160 || /[\x00-\x1f\x7f]/.test(value)) throw new BadRequestException('Filtro invalido');
       if (['desde','hasta'].includes(key) && !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new BadRequestException('Fecha invalida');
       if (key === 'categoria' && value !== 'sin_categoria' && !isExpenseCategory(value)) throw new BadRequestException('Categoria invalida');
       if (key === 'moneda' && !['ARS','USD','EUR'].includes(value)) throw new BadRequestException('Moneda invalida');
+      if (key === 'tipo' && !['gasto', 'deuda', 'todos'].includes(value)) throw new BadRequestException('Tipo de gasto inválido');
       if (['aproximada', 'solo_principal'].includes(key) && !['true','false'].includes(value)) throw new BadRequestException('Modo de busqueda invalido');
+      if (key === 'orden' && !['carga', 'fecha'].includes(value)) throw new BadRequestException('Orden inválido');
       filters.set(key,value);
     }
     return this.forward(token, space, account, undefined, Number(offset ?? 0), undefined, filters);
@@ -137,7 +180,8 @@ export class ExpensesController {
   async create(@Param('space') space: string, @Param('account') account: string, @Body() body: unknown, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
     response.setHeader('Cache-Control', 'no-store');
     const token = await this.token(request, response);
-    if (!valid(body) || Object.keys(body).some(key => !expenseFields.includes(key) && key !== 'confirmar_atipico' && key !== 'cotizacion_pago')) throw new BadRequestException('Gasto invalido');
+    if (!valid(body) || Object.keys(body).some(key => !expenseFields.includes(key) && key !== 'confirmar_atipico' && key !== 'cotizacion_pago' && key !== 'ajuste_saldo') ||
+        (body.ajuste_saldo !== undefined && body.ajuste_saldo !== true)) throw new BadRequestException('Gasto invalido');
     return this.forward(token, space, account, { ...body, id: body.id.toLowerCase(), descripcion: body.descripcion.trim() });
   }
 
@@ -188,7 +232,8 @@ export class ExpensesController {
     const body = value as ExpenseEdit;
     if (!UUID.test(id) || !body || !valid(body.original) || !valid(body.nuevo) ||
         body.original.id.toLowerCase() !== id.toLowerCase() || body.nuevo.id.toLowerCase() !== id.toLowerCase() ||
-        Object.keys(body).some(k => !['original','nuevo'].includes(k)) ||
+        Object.keys(body).some(k => !['original','nuevo','cuenta_destino_id'].includes(k)) ||
+        (body.cuenta_destino_id != null && (typeof body.cuenta_destino_id !== 'string' || !UUID.test(body.cuenta_destino_id))) ||
         [body.original,body.nuevo].some(r => Object.keys(r).some(k => !expenseFields.includes(k)))) throw new BadRequestException('Edicion invalida');
     return this.forward(token, space, account, body, 0, id.toLowerCase());
   }
@@ -203,8 +248,8 @@ export class ExpensesController {
     return this.forward(token, space, account, undefined, 0, undefined, new URLSearchParams(), false, undefined, false, target);
   }
 
-  private async forward(token: string, rawSpace: string, rawAccount: string | undefined, body?: ExpenseInput | ExpenseEdit | PendingExpense | PendingPayment, offset = 0, editId?: string, filters = new URLSearchParams(), suggestion = false, similarId?:string, summary: 'expense-summary' | 'expense-category-summary' | 'expense-trend' | false = false, voidTarget?: { id: string }, pending?: string) {
-    if (!UUID.test(rawSpace) || (rawAccount !== undefined && !UUID.test(rawAccount)) || (rawAccount === undefined && !!(body || editId || suggestion || similarId || voidTarget))) throw new BadRequestException('Espacio invalido');
+  private async forward(token: string, rawSpace: string, rawAccount: string | undefined, body?: ExpenseInput | ExpenseEdit | PendingExpense | PendingPayment | ExpensePerson, offset = 0, editId?: string, filters = new URLSearchParams(), suggestion = false, similarId?:string, summary: 'expense-summary' | 'expense-category-summary' | 'expense-trend' | 'expense-people' | false = false, voidTarget?: { id: string }, pending?: string) {
+    if (!UUID.test(rawSpace) || (rawAccount !== undefined && !UUID.test(rawAccount)) || (rawAccount === undefined && !!((body && summary !== 'expense-people') || editId || suggestion || similarId || voidTarget))) throw new BadRequestException('Espacio invalido');
     const space = rawSpace.toLowerCase();
     const account = rawAccount?.toLowerCase();
     try {
@@ -218,15 +263,35 @@ export class ExpensesController {
       const summaryParams = new URLSearchParams(filters);
       if (account) summaryParams.set('account', account);
       const pendingPath = pending === 'pending' ? '/pending' : pending ? `/${pending}/pay-pending` : '';
+      const { ajuste_saldo, ...payload } = (body ?? {}) as Partial<ExpenseInput>;
       const result = await fetch(new URL(summary ? `/spaces/${space}/${summary}${summaryParams.size ? '?' + summaryParams : ''}` : `/spaces/${space}${account ? '/accounts/'+account : ''}/expenses${pendingPath || (voidTarget ? '/' + voidTarget.id + '/void' : similarId ? '/' + similarId + '/similar' : suggestion ? '/category-suggestion?' + filters.toString() : editId ? '/' + editId : '?offset=' + offset + (filters.size ? '&' + filters.toString() : ''))}`, base), {
         method: editId ? 'PATCH' : body || voidTarget ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(timeout),
-        headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
-        ...(body ? { body: JSON.stringify(body) } : {}),
+        headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}), ...(ajuste_saldo ? { 'X-Piggo-Balance-Adjustment': 'true' } : {}) },
+        ...(body ? { body: JSON.stringify(payload) } : {}),
       });
       if (result.status === 409) await movementConflict(result);
       if ([400, 401, 403, 404, 409, 422, 503].includes(result.status)) throw new HttpException('No se pudo completar la operacion', result.status);
       if (!result.ok) throw new Error();
       const data = await boundedJson(result, summary === 'expense-trend' ? MAX_TREND_BYTES : 131072);
+      if (summary === 'expense-people') {
+        if (body) {
+          if (!validPerson(data) || data.id !== (body as ExpensePerson).id) throw new Error();
+          return { id: data.id, nombre: data.nombre };
+        }
+        const report = data as { personas: ExpensePerson[]; mes?: string;
+          totales?: { persona_id: string | null; moneda: string; total: string }[] };
+        if (!report || !Array.isArray(report.personas) || report.personas.length > 100 ||
+            !report.personas.every(validPerson)) throw new Error();
+        const personas = report.personas.map(({ id, nombre }) => ({ id, nombre }));
+        const month = filters.get('mes');
+        if (!month) return { personas };
+        const ids = new Set(personas.map(person => person.id));
+        if (report.mes !== month || !Array.isArray(report.totales) || report.totales.length > 303 ||
+            !report.totales.every(row => row && (row.persona_id === null || ids.has(row.persona_id)) &&
+              ['ARS', 'USD', 'EUR'].includes(row.moneda) &&
+              typeof row.total === 'string' && /^[0-9]+\.[0-9]{2}$/.test(row.total))) throw new Error();
+        return { personas, mes: month, totales: report.totales.map(({ persona_id, moneda, total }) => ({ persona_id, moneda, total })) };
+      }
       if (pending === 'pending') {
         const result = data as { id: string; pendiente: boolean } | null;
         if (result?.id !== (body as PendingExpense).id || typeof result.pendiente !== 'boolean') throw new Error();
@@ -299,6 +364,12 @@ export class ExpensesController {
         const result = data as { id?: string; anulado?: boolean } | null;
         if (result?.id !== voidTarget.id || result?.anulado !== true) throw new Error();
         return { id: result.id, anulado: true };
+      }
+      if (editId) {
+        const destination = (body as ExpenseEdit).cuenta_destino_id?.toLowerCase() ?? account;
+        const updated = expense(data, space, destination);
+        if (updated.id !== editId) throw new Error();
+        return updated;
       }
       if (body) return expense(data, space, account);
       const page = data as { items: unknown[]; next_offset: number | null; totales?: { moneda: string; total: string }[] };

@@ -59,6 +59,22 @@ describe('Formato de importes', () => {
     expect(model.amount).toBe('0.50');
   });
 
+  it('rechaza texto escrito o pegado sin perder el importe anterior', async () => {
+    const { field, model, edit } = await setup('1234.56');
+    const typing = new InputEvent('beforeinput', {
+      inputType: 'insertText', data: 'L', cancelable: true,
+    });
+    field.dispatchEvent(typing);
+    expect(typing.defaultPrevented).toBe(true);
+
+    edit('Luz 2000', 8, 'insertFromPaste');
+    expect(field.value).toBe('1.234,56');
+    expect(model.amount).toBe('1234.56');
+    edit('2.500,20', 8, 'insertFromPaste');
+    expect(field.value).toBe('2.500,20');
+    expect(model.amount).toBe('2500.20');
+  });
+
   it('borra un dígito al retroceder sobre un separador de miles', async () => {
     const { field, model } = await setup('1234');
     field.setSelectionRange(2, 2);

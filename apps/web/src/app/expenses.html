@@ -12,7 +12,12 @@
   }
   @if (quickOpen()) {
     <section class="quick-expense" aria-labelledby="quick-expense-title">
-      <h3 id="quick-expense-title">Carga rápida</h3>
+      <h3 id="quick-expense-title" class="mascot-label">
+        <img class="piggo-mascot mascot-registration" src="brand/piggo/mascota-registro.png" alt="" width="160" height="120">
+        Carga rápida
+      </h3>
+      <app-expense-voice-entry [accounts]="voiceAccounts" [categories]="quickCategories" [saving]="saving()" [active]="active"
+        (submitted)="saveVoiceExpense($event)" />
       <label for="quick-expense-amount">Importe en {{ quickCurrency }}</label>
       @let validQuickAmount = !!normalizeAmount(quickAmount);
       <input class="expense-amount" id="quick-expense-amount" type="text" inputmode="decimal" appMoneyInput
@@ -20,7 +25,7 @@
         [attr.aria-invalid]="quickAmountControl.touched && quickAmount.trim() && !validQuickAmount ? 'true' : null"
         [attr.aria-describedby]="quickAmountControl.touched && quickAmount.trim() && !validQuickAmount ? 'quick-amount-error' : null">
       @if (quickAmountControl.touched && quickAmount.trim() && !validQuickAmount) {
-        <small id="quick-amount-error" class="error">Usá un importe mayor que cero, sin separador de miles y con hasta dos decimales.</small>
+        <small id="quick-amount-error" class="error">Usá un importe mayor que cero, con hasta dos decimales.</small>
       }
       @if (!account.id) {
         <label for="quick-expense-account">Cuenta habitual</label>
@@ -33,6 +38,7 @@
       } @else {
         <p>Cuenta · {{ account.nombre }}</p>
       }
+      <app-expense-person-picker [space]="space" [(selected)]="quickPeople" [disabled]="saving()" />
       <fieldset class="recent-expenses">
         <legend>Elegí una categoría para guardar</legend>
         <div class="quick-expense-categories">
@@ -46,10 +52,14 @@
       <button type="button" class="secondary" [disabled]="saving()" (click)="closeQuickEntry()">Cerrar carga rápida</button>
     </section>
   }
-  <details class="expense-editor" [hidden]="quickOpen()" [open]="editorOpen" (toggle)="editorOpen = editorPanel.open" #editorPanel>
-    <summary id="expense-entry-title">{{ editing ? 'Editar gasto' : 'Registrar gasto' }}</summary>
+  <details class="expense-editor expense-disclosure" [hidden]="quickOpen()" [open]="editorOpen" (toggle)="editorOpen = editorPanel.open" #editorPanel>
+    <summary id="expense-entry-title">
+      @if (!editing) { <img class="piggo-mascot mascot-registration" src="brand/piggo/mascota-registro.png" alt="" width="160" height="120"> }
+      <span class="expense-disclosure-title">{{ editing ? 'Editar gasto' : 'Registrar gasto' }}</span>
+      <span class="expense-disclosure-icon" aria-hidden="true"></span>
+    </summary>
   <form #expenseForm="ngForm" (ngSubmit)="save()">
-    @if (editing) { <h4>Editar gasto · {{ accountName(editAccount) }}</h4> }
+    @if (editing) { <h4>Editar gasto</h4> }
     <label for="expense-amount">Importe en {{ movementCurrency }}</label>
     <input class="expense-amount" id="expense-amount" name="amount" inputmode="decimal" appMoneyInput [(ngModel)]="amount"
       #amountControl="ngModel" required placeholder="0,00" [disabled]="saving()"
@@ -80,7 +90,20 @@
     }
     <label for="expense-description">Descripción</label>
     <input id="expense-description" name="description" [(ngModel)]="description" (ngModelChange)="clearSuggestion()" (blur)="requestSuggestion()" maxlength="160" required placeholder="Por ejemplo, supermercado" [disabled]="saving()">
-    @if (!account.id && !editing) {
+    @if (editing) {
+      <label for="edit-expense-account">Cuenta del gasto</label>
+      <select id="edit-expense-account" name="editExpenseAccount" [(ngModel)]="editAccount" [disabled]="saving()" required
+        aria-describedby="edit-expense-account-help">
+        <option [value]="editSourceAccount">{{ accountName(editSourceAccount) }} · Cuenta original</option>
+        @for (item of editAccountOptions; track item.id) {
+          @if (item.id !== editSourceAccount) { <option [value]="item.id">{{ item.nombre }}</option> }
+        }
+      </select>
+      <small id="edit-expense-account-help">
+        @if (editAccount === editSourceAccount) { Podés cambiar el gasto a una cuenta compatible con {{ editing.moneda }}. }
+        @else { El gasto se descontará de {{ accountName(editAccount) }} y se corregirá el saldo de {{ accountName(editSourceAccount) }}. }
+      </small>
+    } @else if (!account.id) {
       <label for="expense-account">Cuenta del gasto</label>
       <select id="expense-account" name="expenseAccount" [(ngModel)]="createAccount" (ngModelChange)="changeCreateAccount()" required [disabled]="saving()">
         <option value="">Elegí dónde lo pagaste</option>
@@ -108,8 +131,11 @@
       @if(suggestionNote()){<small role="status">{{ suggestionNote() }}</small>}
     }
     @if (category) {
-      <details class="expense-extra-categories">
-        <summary>Categorías adicionales @if (additionalCategories.length) { ({{ additionalCategories.length }}) }</summary>
+      <details class="expense-extra-categories expense-disclosure">
+        <summary>
+          <span class="expense-disclosure-title">Categorías adicionales @if (additionalCategories.length) { ({{ additionalCategories.length }}) }</span>
+          <span class="expense-disclosure-icon" aria-hidden="true"></span>
+        </summary>
         <small>El importe se atribuye a la categoría principal.</small>
         <label for="expense-additional-category">Agregar otra categoría</label>
         <select id="expense-additional-category" #additionalCategory (change)="addAdditionalCategory(additionalCategory)"
@@ -129,6 +155,7 @@
         }
       </div>
     }
+    <app-expense-person-picker [space]="space" [(selected)]="selectedPeople" [disabled]="saving()" />
     <div class="expense-date-currency">
       @if (!unpaid) { <div>
         <label for="expense-date">Fecha de pago</label>
@@ -145,8 +172,11 @@
     @if (!editing) {
       <label><input type="checkbox" name="unpaid" [(ngModel)]="unpaid" [disabled]="saving()"> Todavía no lo pagué</label>
     }
-    <details class="expense-optional" [open]="!!editing || unpaid">
-      <summary>{{ unpaid ? 'Vencimiento, fecha del gasto y nota' : 'Fechas y nota opcionales' }}</summary>
+    <details class="expense-optional expense-disclosure" [open]="!!editing || unpaid">
+      <summary>
+        <span class="expense-disclosure-title">{{ unpaid ? 'Vencimiento, fecha del gasto y nota' : 'Fechas y nota opcionales' }}</span>
+        <span class="expense-disclosure-icon" aria-hidden="true"></span>
+      </summary>
       <div class="expense-date-currency">
         <div>
           <label for="expense-incurred-date">Fecha del gasto</label>
@@ -215,8 +245,27 @@
       }
     </details>
   }
-  <details class="filters" [open]="!!appliedFilters()">
-    <summary>Filtrar gastos {{ appliedFilters() ? '· Filtros aplicados' : '' }}</summary>
+  <div class="expense-history-toolbar" aria-label="Opciones del historial">
+    <div>
+      <label for="filter-kind">Mostrar</label>
+      <select id="filter-kind" [ngModel]="expenseKind()" (ngModelChange)="changeHistory($event, expenseOrder())"
+        [disabled]="loading() || saving()" aria-controls="expense-results">
+        <option value="gasto">Solo gastos</option>
+        <option value="todos">Gastos y pagos de deudas</option>
+        <option value="deuda">Solo pagos de deudas</option>
+      </select>
+    </div>
+    <div>
+      <label for="expense-order">Ordenar por</label>
+      <select id="expense-order" [ngModel]="expenseOrder()" (ngModelChange)="changeHistory(expenseKind(), $event)"
+        [disabled]="loading() || saving()" aria-controls="expense-results">
+        <option value="carga">Últimos cargados</option>
+        <option value="fecha">Fecha del gasto</option>
+      </select>
+    </div>
+  </div>
+  <details class="filters" [open]="hasActiveFilters()">
+    <summary>Filtrar gastos {{ hasActiveFilters() ? '· Filtros aplicados' : '' }}</summary>
     <form #filtersForm="ngForm" (ngSubmit)="applyFilters()">
       <label for="filter-text">Buscar en la descripción</label>
       <input id="filter-text" name="filterText" type="search" [(ngModel)]="filterText" maxlength="160" placeholder="Por ejemplo, cerveza" [disabled]="loading() || saving()">
@@ -247,7 +296,7 @@
   </details>
   @if (filteredTotals(); as totals) {
     <section class="filtered-total" aria-labelledby="filtered-total-title">
-      <h4 id="filtered-total-title">Total gastado con estos filtros</h4>
+      <h4 id="filtered-total-title">{{ filteredTotalLabel() }}</h4>
       @if (reportAmountsHidden()) { <strong>••••</strong> }
       @else {
         @for (row of totals; track row.moneda) {
@@ -256,9 +305,9 @@
       }
     </section>
   }
-  <p id="expense-results" tabindex="-1">Buscando en todos los gastos de {{ account.nombre }}. {{ items().length }} resultados cargados{{ next() !== null ? '; hay más disponibles.' : '.' }}</p>
+  <p id="expense-results" tabindex="-1" aria-live="polite">{{ appliedKind() === 'deuda' ? 'Pagos de deudas' : appliedKind() === 'gasto' ? 'Gastos sin deudas' : 'Gastos y pagos de deudas' }} · {{ account.nombre }}. {{ items().length }} resultados cargados{{ next() !== null ? '; hay más disponibles.' : '.' }}</p>
   @if (loading()) { <p role="status">Cargando gastos…</p> }
-  @if (!items().length && !loading() && !error()) { <p>{{ appliedFilters() ? 'No hay gastos que coincidan. Probá ampliar las fechas o limpiar los filtros.' : 'Todavía no registraste gastos en esta cuenta.' }}</p> }
+  @if (!items().length && !loading() && !error()) { <p>{{ hasActiveFilters() ? 'No hay resultados que coincidan. Probá ampliar las fechas o limpiar los filtros.' : appliedKind() === 'deuda' ? 'Todavía no hay pagos de deudas.' : 'Todavía no registraste gastos en esta cuenta.' }}</p> }
   <ul class="expense-list record-grid">
     @for (item of items(); track item.id) {
       <li class="expense-item">
@@ -271,6 +320,7 @@
                 <span>{{ categoryName(item.categoria) }}
                   @for (id of item.categorias_adicionales ?? []; track id) { · {{ categoryName(id) }} }
                 </span>
+                @if (item.pago_cuota) { <span>Pago de deuda</span> }
                 @if (item.coincidencia_aproximada) { <span class="approximate">Coincidencia aproximada</span> }
               </span>
             </span>

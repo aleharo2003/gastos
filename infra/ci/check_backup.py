@@ -13,11 +13,12 @@ from psycopg import connect
 from psycopg.errors import InsufficientPrivilege
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'jobs'))
-from backup_space import BackupConfigError, check_access, encrypt_archive, tables_for, read_archive, restore, snapshot, validate_archive
+from backup_space import BackupConfigError, check_access, encrypt_archive, read_archive, restore, snapshot, tables_for, validate_archive
 
 
 def check_backup(migration_url, password, grant_path):
     owner, other, account, expense, commitment, installment = (uuid4() for _ in range(6))
+    shared, person_a, person_b, outside_person = (uuid4() for _ in range(4))
     conninfo = dict(host=migration_url.host, port=migration_url.port, dbname=migration_url.database)
     migrator = conninfo | dict(user=migration_url.username, password=migration_url.password)
     reader = conninfo | dict(user='app_backup', password=password)
@@ -42,6 +43,14 @@ def check_backup(migration_url, password, grant_path):
         """, (installment, owner, commitment))
         connection.execute('INSERT INTO public.pagos_cuota (id, espacio_id, cuota_id) VALUES (%s,%s,%s)',
                            (expense, owner, installment))
+        for space, person, name in [(owner, person_a, 'Persona A'), (owner, person_b, 'Persona B'),
+                                    (other, outside_person, 'Otro espacio')]:
+            connection.execute('INSERT INTO public.personas_gastos(espacio_id,id,nombre) VALUES (%s,%s,%s)',
+                               (space, person, name))
+        connection.execute("""
+            INSERT INTO public.gastos(id,espacio_id,cuenta_id,usuario_id,fecha,descripcion,moneda,importe,personas)
+            VALUES (%s,%s,%s,%s,'2026-11-02','Gasto compartido','ARS',11.01,%s)
+        """, (shared, owner, account, owner, [person_a, person_b]))
         connection.execute('UPDATE public.cuentas SET activa=false WHERE id=%s', (account,))
         connection.execute("INSERT INTO public.cotizaciones_manuales VALUES (%s,'2026-11-01',1725.25)", (owner,))
         connection.execute("SELECT set_config('piggo.backup_space', %s, true)", (str(owner),))
@@ -49,9 +58,7 @@ def check_backup(migration_url, password, grant_path):
         connection.execute('DO $grant$' + body)
 
     with connect(**reader) as connection:
-        with connection.transaction():
-            revisions = [row[0] for row in connection.execute('SELECT version_num FROM public.alembic_version')]
-        assert check_access(connection, owner) == len(tables_for(revisions))
+        accessible = check_access(connection, owner)
         try:
             check_access(connection, other)
         except BackupConfigError:
@@ -59,7 +66,14 @@ def check_backup(migration_url, password, grant_path):
         else:
             raise AssertionError('El diagnóstico aceptó un espacio distinto')
         payload = snapshot(connection, owner)
-        assert [row['usuario_id'] for row in json.loads(payload)['tables']['perfiles']] == [str(owner)]
+        document = json.loads(payload)
+        tables = document['tables']
+        assert accessible == len(tables_for(document['revisions']))
+        assert [row['usuario_id'] for row in tables['perfiles']] == [str(owner)]
+        assert {(row['id'], row['nombre']) for row in tables['personas_gastos']} == {
+            (str(person_a), 'Persona A'), (str(person_b), 'Persona B')}
+        assert next(row['personas'] for row in tables['gastos'] if row['id'] == str(shared)) == [
+            str(person_a), str(person_b)]
         with connection.transaction():
             connection.execute("SELECT set_config('piggo.backup_space', %s, true)", (str(other),))
             assert connection.execute('SELECT id FROM public.espacios').fetchall() == [(owner,)]
@@ -98,7 +112,8 @@ def check_backup(migration_url, password, grant_path):
         connection.execute('DELETE FROM public.pagos_cuota WHERE id=%s', (expense,))
         connection.execute('DELETE FROM public.cuotas WHERE id=%s', (installment,))
         connection.execute('DELETE FROM public.compromisos WHERE id=%s', (commitment,))
-        connection.execute('DELETE FROM public.gastos WHERE id=%s', (expense,))
+        connection.execute('DELETE FROM public.gastos WHERE id IN (%s,%s)', (expense, shared))
+        connection.execute('DELETE FROM public.personas_gastos WHERE espacio_id IN (%s,%s)', (owner, other))
         connection.execute('DELETE FROM public.cuentas WHERE id=%s', (account,))
         connection.execute('DELETE FROM public.miembros_espacio WHERE espacio_id IN (%s,%s)', (owner, other))
         connection.execute('DELETE FROM public.espacios WHERE id IN (%s,%s)', (owner, other))
@@ -109,6 +124,10 @@ def check_backup(migration_url, password, grant_path):
         restore(connection, data)
         assert connection.execute('SELECT importe,descripcion,nota FROM public.gastos WHERE id=%s', (expense,)).fetchone() == (
             Decimal('98765.43'), '=1+1', 'Prueba de restauración')
+        assert set(connection.execute('SELECT id,nombre FROM public.personas_gastos').fetchall()) == {
+            (person_a, 'Persona A'), (person_b, 'Persona B')}
+        assert connection.execute('SELECT importe,personas FROM public.gastos WHERE id=%s',
+                                  (shared,)).fetchone() == (Decimal('11.01'), [person_a, person_b])
         assert connection.execute('SELECT activa FROM public.cuentas WHERE id=%s', (account,)).fetchone() == (False,)
         assert connection.execute('SELECT tasa FROM public.cotizaciones_manuales WHERE espacio_id=%s',
                                   (owner,)).fetchone() == (Decimal('1725.2500'),)

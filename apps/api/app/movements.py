@@ -20,13 +20,13 @@ HISTORY = text("""
     WITH movimientos AS (
         SELECT id, fecha, 'gasto' AS tipo, descripcion, moneda, importe,
                cuenta_id AS origen_id, NULL::uuid AS destino_id, categoria, nota, anulado_en IS NOT NULL AS anulado,
-               NULL::text AS moneda_destino, NULL::numeric AS importe_destino, categorias_adicionales
+               NULL::text AS moneda_destino, NULL::numeric AS importe_destino, categorias_adicionales, ajuste_saldo
         FROM public.gastos WHERE espacio_id=:space
         UNION ALL
-        SELECT id, fecha, 'ingreso', descripcion, moneda, importe, NULL::uuid, cuenta_id, categoria, NULL::text, anulado_en IS NOT NULL, NULL, NULL, ARRAY[]::text[]
+        SELECT id, fecha, 'ingreso', descripcion, moneda, importe, NULL::uuid, cuenta_id, categoria, NULL::text, anulado_en IS NOT NULL, NULL, NULL, ARRAY[]::text[], ajuste_saldo
         FROM public.ingresos WHERE espacio_id=:space
         UNION ALL
-        SELECT id, fecha, 'transferencia', descripcion, moneda, importe, origen_id, destino_id, NULL::text, NULL::text, anulado_en IS NOT NULL, NULL, NULL, ARRAY[]::text[]
+        SELECT id, fecha, 'transferencia', descripcion, moneda, importe, origen_id, destino_id, NULL::text, NULL::text, anulado_en IS NOT NULL, NULL, NULL, ARRAY[]::text[], false
         FROM public.transferencias WHERE espacio_id=:space
         UNION ALL
         SELECT id, fecha, 'cambio', contraparte,
@@ -34,24 +34,24 @@ HISTORY = text("""
                CASE WHEN tipo='compra' THEN ars ELSE usd END,
                origen_id, destino_id, NULL, NULL, anulado_en IS NOT NULL,
                CASE WHEN tipo='compra' THEN 'USD' ELSE 'ARS' END,
-               CASE WHEN tipo='compra' THEN usd ELSE ars END, ARRAY[]::text[]
+               CASE WHEN tipo='compra' THEN usd ELSE ars END, ARRAY[]::text[], false
         FROM public.ventas_usd WHERE espacio_id=:space
     ), filtrados AS (
         SELECT * FROM movimientos
         WHERE anulado=:anulados
           AND (CAST(:desde AS date) IS NULL OR fecha>=:desde)
           AND (CAST(:hasta AS date) IS NULL OR fecha<=:hasta)
-          AND (CAST(:tipo AS text) IS NULL OR tipo=:tipo)
+          AND (CAST(:tipo AS text) IS NULL OR (tipo=:tipo AND NOT ajuste_saldo))
           AND (CAST(:moneda AS text) IS NULL
                OR (moneda=:moneda AND (tipo<>'cambio' OR CAST(:cuenta AS uuid) IS NULL OR origen_id=:cuenta))
                OR (moneda_destino=:moneda AND (CAST(:cuenta AS uuid) IS NULL OR destino_id=:cuenta)))
           AND (CAST(:cuenta AS uuid) IS NULL OR origen_id=:cuenta OR destino_id=:cuenta)
-          AND (CAST(:categoria AS text) IS NULL OR (tipo='gasto' AND (
+          AND (CAST(:categoria AS text) IS NULL OR (tipo='gasto' AND NOT ajuste_saldo AND (
                COALESCE(categoria,'sin_categoria')=:categoria OR
                (NOT :solo_principal AND :categoria = ANY(categorias_adicionales))
           )))
           AND (CAST(:categoria_ingreso AS text) IS NULL OR
-               (tipo='ingreso' AND COALESCE(categoria,'sin_categoria')=:categoria_ingreso))
+               (tipo='ingreso' AND NOT ajuste_saldo AND COALESCE(categoria,'sin_categoria')=:categoria_ingreso))
           AND (strpos(
               translate(lower(descripcion), 'áéíóúü', 'aeiouu'),
               translate(lower(:texto), 'áéíóúü', 'aeiouu')
@@ -62,7 +62,8 @@ HISTORY = text("""
     ), pagina AS (
         SELECT f.id, f.fecha, f.tipo, f.descripcion, f.moneda, f.importe::text AS importe,
                o.nombre AS origen, d.nombre AS destino, f.categoria, f.nota, f.anulado,
-               f.moneda_destino, f.importe_destino::text AS importe_destino, f.categorias_adicionales
+               f.moneda_destino, f.importe_destino::text AS importe_destino, f.categorias_adicionales, f.ajuste_saldo,
+               CASE WHEN f.ajuste_saldo AND f.tipo='gasto' THEN f.origen_id END AS cuenta_ajuste_id
         FROM filtrados f
         LEFT JOIN public.cuentas o ON o.id=f.origen_id AND o.espacio_id=:space
         LEFT JOIN public.cuentas d ON d.id=f.destino_id AND d.espacio_id=:space
@@ -71,7 +72,7 @@ HISTORY = text("""
         ORDER BY f.fecha DESC, f.tipo DESC, f.id DESC
         LIMIT :limit
     ), apuntes AS (
-        SELECT f.tipo, f.origen_id, f.destino_id, a.moneda, a.importe, a.entrada
+        SELECT f.tipo, f.origen_id, f.destino_id, a.moneda, a.importe, a.entrada, f.ajuste_saldo
         FROM filtrados f
         CROSS JOIN LATERAL (VALUES
             (f.moneda, f.importe, f.origen_id, false),
@@ -82,8 +83,8 @@ HISTORY = text("""
           AND (f.tipo<>'cambio' OR CAST(:cuenta AS uuid) IS NULL OR a.cuenta=:cuenta)
     ), totales AS (
         SELECT moneda,
-               round(COALESCE(sum(importe) FILTER (WHERE tipo='ingreso'),0),2)::text AS ingresos,
-               round(COALESCE(sum(importe) FILTER (WHERE tipo='gasto'),0),2)::text AS gastos,
+               round(COALESCE(sum(importe) FILTER (WHERE tipo='ingreso' AND NOT ajuste_saldo),0),2)::text AS ingresos,
+               round(COALESCE(sum(importe) FILTER (WHERE tipo='gasto' AND NOT ajuste_saldo),0),2)::text AS gastos,
                round(COALESCE(sum(importe) FILTER (WHERE tipo='transferencia'),0),2)::text AS transferencias,
                CASE WHEN bool_or(tipo='cambio') THEN
                    round(COALESCE(sum(importe) FILTER (WHERE tipo='cambio' AND entrada),0),2)::text END AS cambio_entrada,
@@ -111,6 +112,10 @@ def list_movements(session, user, space, filters, cursor):
     }).mappings().one()
     items = row['items'][:PAGE_SIZE]
     for item in items:
+        if not item.get('ajuste_saldo'):
+            item.pop('ajuste_saldo', None)
+        if not item.get('cuenta_ajuste_id'):
+            item.pop('cuenta_ajuste_id', None)
         if not item.get('categorias_adicionales'):
             item.pop('categorias_adicionales', None)
         if item['nota'] is None:
