@@ -77,6 +77,20 @@ describe('Detalle de la evolución mensual', () => {
 
     component.toggleCategory('sin_categoria', true);
     fixture.detectChanges();
+    clickAmount();
+    expect(open).toHaveBeenLastCalledWith({ ...month, categoria: '', categorias: ['ocio', 'sin_categoria'] });
+    expect(component.chart()[0].amount).toBe(3350n);
+    component.clearCategories();
+    component.toggleCategory('sin_categoria', true);
+    component.toggleCategory('ocio', true);
+    fixture.detectChanges();
+    clickAmount();
+    expect(open).toHaveBeenLastCalledWith({ ...month, categoria: '', categorias: ['sin_categoria', 'ocio'] });
+    expect(component.chart()[0].amount).toBe(3350n);
+    component.clearCategories();
+    component.toggleCategory('ocio', true);
+    component.toggleCategory('sin_categoria', true);
+    fixture.detectChanges();
     const uncategorized = fixture.nativeElement.querySelector('button[aria-label^="Ver gastos de Sin categoría"]');
     uncategorized.click();
     expect(open).toHaveBeenLastCalledWith({ ...month, categoria: 'sin_categoria' });

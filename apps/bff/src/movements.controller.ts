@@ -8,7 +8,7 @@ const day = /^\d{4}-\d{2}-\d{2}$/;
 const amount = /^(?:0|[1-9][0-9]*)\.[0-9]{2}$/;
 const kinds = ['gasto', 'ingreso', 'transferencia', 'cambio'];
 const currencies = ['ARS', 'USD', 'EUR'];
-const keys = ['desde', 'hasta', 'tipo', 'moneda', 'cuenta', 'texto', 'cursor', 'categoria', 'categoria_ingreso', 'anulados', 'solo_principal'];
+const keys = ['desde', 'hasta', 'tipo', 'moneda', 'cuenta', 'texto', 'cursor', 'categoria', 'categoria_ingreso', 'anulados', 'solo_principal', 'informe_gastos', 'categorias_principales'];
 const categoryKey = /^[a-z0-9_-]{1,36}$/;
 const isName = (value: unknown) => value === null || (typeof value === 'string' && value.length <= 160);
 
@@ -24,16 +24,24 @@ export class MovementsController {
   async list(@Param('space') space: string, @Query() query: Record<string, unknown>, @Req() req: Request,
       @Res({ passthrough: true }) res: Response) {
     const token = await this.authorize(req, res);
+    const rawCategories = query.categorias_principales;
+    const reportCategories = typeof rawCategories === 'string' ? [rawCategories] : rawCategories;
     if (!uuid.test(space) || Object.entries(query).some(([key, value]) => !keys.includes(key) ||
-        typeof value !== 'string' || [...value].length > 160 || /[\x00-\x1f\x7f]/.test(value))) {
+        (key !== 'categorias_principales' && (typeof value !== 'string' || [...value].length > 160 || /[\x00-\x1f\x7f]/.test(value))))) {
       throw new BadRequestException('Filtros inválidos');
     }
-    const { desde, hasta, tipo, moneda, cuenta, cursor, anulados, solo_principal } = query as Record<string, string | undefined>;
+    const { desde, hasta, tipo, moneda, cuenta, cursor, anulados, solo_principal, informe_gastos } = query as Record<string, string | undefined>;
     if ((desde && !day.test(desde)) || (hasta && !day.test(hasta)) || (desde && hasta && desde > hasta) ||
         (tipo && !kinds.includes(tipo)) || (moneda && !currencies.includes(moneda)) ||
         (cuenta && !uuid.test(cuenta)) || (cursor && cursor.length > 70) ||
         (solo_principal !== undefined && solo_principal !== 'true' && solo_principal !== 'false') ||
-        (anulados !== undefined && anulados !== 'true' && anulados !== 'false')) {
+        (anulados !== undefined && anulados !== 'true' && anulados !== 'false') ||
+        (informe_gastos !== undefined && informe_gastos !== 'true' && informe_gastos !== 'false') ||
+        (informe_gastos === 'true' && (tipo !== 'gasto' || anulados === 'true' || query.categoria_ingreso !== undefined)) ||
+        (rawCategories !== undefined && (informe_gastos !== 'true' || query.categoria !== undefined ||
+          !Array.isArray(reportCategories) || !reportCategories.length || reportCategories.length > 101 ||
+          reportCategories.some(value => typeof value !== 'string' || !categoryKey.test(value)) ||
+          new Set(reportCategories).size !== reportCategories.length))) {
       throw new BadRequestException('Filtros inválidos');
     }
 
@@ -136,7 +144,10 @@ export class MovementsController {
     const timeout = Number(rawTimeout);
     if (!/^\d+$/.test(rawTimeout) || !Number.isSafeInteger(timeout) || timeout < 1 || timeout > 2147483647) throw new Error();
     const url = new URL(`/spaces/${space.toLowerCase()}/movements${path}`, base);
-    for (const [key, value] of Object.entries(query)) if (value) url.searchParams.set(key, String(value));
+    for (const [key, value] of Object.entries(query)) {
+      if (Array.isArray(value)) for (const entry of value) url.searchParams.append(key, String(entry));
+      else if (value) url.searchParams.set(key, String(value));
+    }
     return fetch(url, {
       method,
       headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },

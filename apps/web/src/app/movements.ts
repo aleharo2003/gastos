@@ -3,6 +3,7 @@ import { Component, computed, DestroyRef, effect, ElementRef, inject, input, OnI
 import { FormsModule } from '@angular/forms';
 import { CategoryCatalog, CategoryKind } from './category-catalog';
 import { AuthSession } from './auth-session';
+import type { ExpenseReport } from './expense-trend';
 import { movementCsv } from './movement-csv';
 import { showAmount } from './expenses';
 
@@ -14,6 +15,7 @@ type Movement = {
 type Totals = { moneda: string; ingresos: string; gastos: string; transferencias: string; variacion_cuenta?: string;
   cambio_entrada?: string; cambio_salida?: string };
 type Page = { items: Movement[]; totales: Totals[]; next_cursor: string | null };
+const reportCategories = 'informe:categorias';
 const emptyFilters = { desde: '', hasta: '', tipo: '', moneda: '', cuenta: '', texto: '', categoria: '', anulados: '' };
 
 function filterParams(filters: typeof emptyFilters): URLSearchParams {
@@ -37,7 +39,9 @@ function filterParams(filters: typeof emptyFilters): URLSearchParams {
 })
 export class Movements implements OnInit {
   readonly space = input.required<string>();
-  readonly initialReport = input<{ desde: string; hasta: string; categoria: string; moneda: string } | null>(null);
+  readonly initialReport = input<ExpenseReport | null>(null);
+  readonly reportCategoryValue = reportCategories;
+  readonly reportCategoryNames = computed(() => (this.initialReport()?.categorias ?? []).map(id => this.categoryName(id === 'sin_categoria' ? null : id)).join(', '));
   readonly initialAccount = input<{ id: string; nombre: string } | null>(null);
   readonly accounts = input<readonly { id: string; nombre: string }[]>([]);
   readonly moreAccounts = input(false);
@@ -102,7 +106,7 @@ export class Movements implements OnInit {
   filters = { ...emptyFilters };
   private applied = { ...emptyFilters };
   get filtersChanged(): boolean {
-    return filterParams(this.filters).toString() !== filterParams(this.applied).toString();
+    return this.queryParams(this.filters).toString() !== this.queryParams(this.applied).toString();
   }
   private request = 0;
   private readonly auth = inject(AuthSession);
@@ -135,9 +139,26 @@ export class Movements implements OnInit {
     const account = this.initialAccount();
     const report = this.initialReport();
     if (account) this.filters.cuenta = account.id;
-    if (report) Object.assign(this.filters, report, { tipo: 'gasto' });
+    if (report) {
+      const { categorias, ...fields } = report;
+      Object.assign(this.filters, fields, { tipo: 'gasto' });
+      if (categorias?.length) this.filters.categoria = reportCategories;
+    }
     if (!account && !report) this.restoreFilters();
     void this.load(false, false);
+  }
+
+  private queryParams(filters: typeof emptyFilters): URLSearchParams {
+    const params = filterParams(filters);
+    if (this.initialReport()) {
+      params.set('informe_gastos', 'true');
+      params.set('solo_principal', 'true');
+      if (params.get('categoria') === reportCategories) {
+        params.delete('categoria');
+        for (const id of this.initialReport()?.categorias ?? []) params.append('categorias_principales', id);
+      }
+    }
+    return params;
   }
 
   setType(type: string): void {
@@ -200,7 +221,7 @@ export class Movements implements OnInit {
   }
 
   reset(): void {
-    this.filters = { ...emptyFilters };
+    this.filters = { ...emptyFilters, tipo: this.initialReport() ? 'gasto' : '' };
     void this.load();
   }
 
@@ -219,8 +240,7 @@ export class Movements implements OnInit {
     const request = this.request;
     const exportVersion = ++this.exportVersion;
     this.exportedRows.set(0);
-    const params = filterParams(this.applied);
-    if (this.initialReport()) params.set('solo_principal', 'true');
+    const params = this.queryParams(this.applied);
     this.exporting.set(true);
     this.exportError.set('');
     try {
@@ -304,8 +324,7 @@ export class Movements implements OnInit {
       return;
     }
     const filters = more ? this.applied : { ...selectedFilters };
-    const params = filterParams(filters);
-    if (this.initialReport()) params.set('solo_principal', 'true');
+    const params = this.queryParams(filters);
     if (cursor) params.set('cursor', cursor);
 
     const version = ++this.request;
@@ -322,7 +341,7 @@ export class Movements implements OnInit {
       this.totals.set(page.totales);
       this.next.set(page.next_cursor);
       this.applied = filters;
-      if (!more && remember) this.rememberFilters(filters);
+      if (!more && remember && !this.initialReport()) this.rememberFilters(filters);
       this.loaded.set(true);
     } catch {
       if (version === this.request) {

@@ -3,12 +3,13 @@ import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { AuthSession } from './auth-session';
 import { Movements } from './movements';
+import type { ExpenseReport } from './expense-trend';
 
 describe('Paginación de Movimientos', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   async function setup(accountRequest: ReturnType<typeof vi.fn>,
-                       initialReport?: { desde: string; hasta: string; categoria: string; moneda: string }) {
+                       initialReport?: ExpenseReport) {
     const callbacks: Array<() => void> = [];
     vi.stubGlobal('IntersectionObserver', class {
       constructor(callback: IntersectionObserverCallback) {
@@ -56,6 +57,51 @@ describe('Paginación de Movimientos', () => {
     expect(rows[0].textContent).toContain('Alimentos');
     expect(rows[0].textContent).toContain('Salud');
     expect(rows[0].textContent).toContain('Transporte');
+  });
+
+  it('mantiene el conjunto de categorías principales en el detalle, más páginas y exportación', async () => {
+    const rows = [{ id: 'ocio', fecha: '2026-11-02', tipo: 'gasto', descripcion: 'Ocio',
+      moneda: 'ARS', importe: '9.00', origen: 'Banco', destino: null, categoria: 'ocio' },
+      { id: 'salud', fecha: '2026-11-01', tipo: 'gasto', descripcion: 'Salud',
+        moneda: 'ARS', importe: '6.00', origen: 'Banco', destino: null, categoria: 'salud' }];
+    const totals = [{ moneda: 'ARS', ingresos: '0.00', gastos: '15.00', transferencias: '0.00' }];
+    const request = vi.fn().mockImplementation(async (_method: string, path: string) =>
+      new URL(path, 'https://piggo.example').searchParams.has('cursor')
+        ? { items: [rows[1]], next_cursor: null, totales: totals }
+        : { items: [rows[0]], next_cursor: 'next', totales: totals });
+    const { fixture, component, refresh } = await setup(request, { desde: '2026-11-01', hasta: '2026-11-30',
+      categoria: '', categorias: ['ocio', 'salud'], moneda: 'ARS' });
+    const query = (index: number) => new URL(request.mock.calls[index][1], 'https://piggo.example').searchParams;
+    expect(query(0).getAll('categorias_principales')).toEqual(['ocio', 'salud']);
+    expect(query(0).get('informe_gastos')).toBe('true');
+    expect(query(0).get('categoria')).toBeNull();
+    expect(fixture.nativeElement.querySelector('select[name="categoria"]').selectedOptions[0].textContent)
+      .toContain('Ocio, Salud');
+    expect(fixture.nativeElement.querySelector('select[name="tipo"]')).toBeNull();
+    expect(component.totals()[0].gastos).toBe('15.00');
+    await component.load(true);
+    expect(component.items()).toEqual(rows);
+    expect(query(1).getAll('categorias_principales')).toEqual(['ocio', 'salud']);
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:report');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    try {
+      await component.exportCsv();
+      expect(click).toHaveBeenCalledOnce();
+      expect(query(2).getAll('categorias_principales')).toEqual(['ocio', 'salud']);
+      expect(query(3).getAll('categorias_principales')).toEqual(['ocio', 'salud']);
+      expect(component.exportedRows()).toBe(2);
+      component.filters.categoria = 'ocio';
+      await component.load();
+      expect(query(4).get('categoria')).toBe('ocio');
+      expect(query(4).getAll('categorias_principales')).toEqual([]);
+      component.reset();
+      await refresh();
+      expect(query(5).get('tipo')).toBe('gasto');
+      expect(query(5).get('informe_gastos')).toBe('true');
+    } finally {
+      click.mockRestore(); create.mockRestore(); revoke.mockRestore();
+    }
   });
 
   it('conserva categorías compatibles y descarta las incompatibles al cambiar el tipo', async () => {

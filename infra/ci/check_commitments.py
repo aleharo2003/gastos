@@ -9,9 +9,10 @@ from sqlalchemy.exc import DBAPIError
 from app.accounts import AccountInput,create_account
 from app.incomes import IncomeInput,create_income,account_balance
 from app.expense_people import ExpensePersonInput, list_people, save_person
-from app.expenses import ExpenseInput,ExpenseEdit,ExpenseFilters,create_expense,edit_expense,expense_summary,list_expenses
+from app.expenses import ExpenseInput,ExpenseEdit,ExpenseFilters,create_expense,edit_expense,expense_summary,list_expenses,expense_trend
 from app.commitments import CommitmentInput,PaymentInput,create_commitment,list_commitments,list_installments,pay_installment,list_payments,monthly_installments,due_overview,skip_installment,today_overview
 from app.commitments import InstallmentAmountInput, commitment_payment_trend, correct_installment_amount, installment_detail
+from app.movements import list_movements
 from app.db.connection import create_runtime_engine,create_migration_engine
 from app.db.unit_of_work import runtime_transaction
 
@@ -98,6 +99,39 @@ def check_commitments(runtime_url,migration_url):
                 assert expense_summary(session, user, space, bank, date(2026, 11, 17))['totales'] == (
                     overview['presupuesto']['gastos']
                 )
+                # Chart and drill-down reconcile over the same real rows, including a linked
+                # uncategorized installment and other kinds that must not enter the report.
+                report_rows = [
+                    ExpenseInput(id=uuid4(), fecha='2026-11-18', descripcion='Ocio', moneda='ARS',
+                                 importe='9.00', categoria='ocio', categorias_adicionales=['salud']),
+                    ExpenseInput(id=uuid4(), fecha='2026-11-18', descripcion='Salud', moneda='ARS',
+                                 importe='6.00', categoria='salud'),
+                    ExpenseInput(id=uuid4(), fecha='2026-11-18', descripcion='Otra categoría', moneda='ARS',
+                                 importe='8.00', categoria='alimentos', categorias_adicionales=['salud']),
+                    ExpenseInput(id=uuid4(), fecha='2026-11-18', descripcion='Otra moneda', moneda='USD',
+                                 importe='99.00', categoria='ocio'),
+                ]
+                with session.begin_nested() as report_savepoint:
+                    for row in report_rows:
+                        create_expense(session, user, space, bank, row)
+                    filters = dict(desde=date(2026,11,1), hasta=date(2026,11,30), tipo='gasto',
+                                   moneda='ARS', cuenta=bank, texto='', informe_gastos=True)
+                    chart = expense_trend(session, user, space, bank, date(2026,11,18))
+                    total = sum(Decimal(row['total']) for row in chart['items']
+                                if row['mes']=='2026-11' and row['moneda']=='ARS' and row['categoria'] in ('ocio','salud'))
+                    history = list_movements(session, user, space, filters | {'categorias_principales':['ocio','salud']}, None)
+                    assert {row['id'] for row in history['items']} == {str(row.id) for row in report_rows[:2]}
+                    assert history['totales'][0]['gastos'] == format(total, '.2f') == '15.00'
+                    assert list_movements(session, user, space, filters | {'categoria':'salud'}, None)['totales'][0]['gastos'] == '6.00'
+                    all_report = list_movements(session, user, space, filters, None)
+                    assert all_report['totales'][0]['gastos'] == '35.50'
+                    uncategorized = list_movements(session, user, space, filters | {'categoria':'sin_categoria'}, None)
+                    assert [row['id'] for row in uncategorized['items']] == [str(expense.id)]
+                    ordinary = list_movements(session, user, space, filters | {'informe_gastos':False}, None)
+                    assert str(original.id) in {row['id'] for row in ordinary['items']}
+                    secondary = list_movements(session, user, space, filters | {'informe_gastos':False,'categoria':'salud'}, None)
+                    assert secondary['totales'][0]['gastos'] == '23.00'
+                    report_savepoint.rollback()
                 people = [
                     ExpensePersonInput(id=UUID(int=1), nombre='Persona A'),
                     ExpensePersonInput(id=UUID(int=2), nombre='Persona B'),

@@ -241,7 +241,7 @@
       <summary>Evolución mensual de gastos</summary>
       @defer (on interaction(trendPanel)) {
         <app-expense-trend [space]="space" [account]="account.id" [revision]="summaryRevision()"
-          (openExpenses)="viewReportedExpenses($event)" />
+          (openExpenses)="trendDetail.emit($event)" />
       }
     </details>
   }

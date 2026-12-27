@@ -1,9 +1,11 @@
 <section class="workspace-panel expenses-panel" aria-labelledby="movement-title">
   <h3 id="movement-title">Movimientos</h3>
+  @if (initialReport()) { <p>Detalle del informe: gastos vigentes por categoría principal, sin cuotas ni ajustes de saldo.</p> }
   <form (ngSubmit)="load()" class="movement-filters">
     <label>Buscar por descripción o nota <input name="texto" [(ngModel)]="filters.texto" maxlength="160"></label>
     <label>Desde <input name="desde" type="date" [(ngModel)]="filters.desde"></label>
     <label>Hasta <input name="hasta" type="date" [(ngModel)]="filters.hasta"></label>
+    @if (!initialReport()) {
     <label>Tipo <select name="tipo" [ngModel]="filters.tipo" (ngModelChange)="setType($event)">
       <option value="">Todos</option><option value="gasto">Gastos</option>
       <option value="ingreso">Ingresos</option><option value="transferencia">Transferencias</option>
@@ -12,9 +14,13 @@
     <label>Estado <select name="anulados" [(ngModel)]="filters.anulados">
       <option value="">Vigentes</option><option value="true">Anulados</option>
     </select></label>
+    }
     @if (!filters.tipo || filters.tipo === 'gasto' || filters.tipo === 'ingreso') {
       <label>Categoría <select name="categoria" [(ngModel)]="filters.categoria">
         <option value="">Todas</option>
+        @if (initialReport()?.categorias?.length) {
+          <option [value]="reportCategoryValue">{{ reportCategoryNames() }}</option>
+        }
         @if (!filters.tipo || filters.tipo === 'gasto') {
           <optgroup label="Gastos">
             <option value="sin_categoria">Gastos sin categoría</option>

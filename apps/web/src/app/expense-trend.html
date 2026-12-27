@@ -48,7 +48,7 @@
       <li>
         <span>{{ row.month }}</span>
         <span class="trend-track" aria-hidden="true"><span [style.width.%]="row.width"></span></span>
-        @if (row.amount && selectedCategories().length < 2) {
+        @if (row.amount) {
           <button type="button" class="secondary" (click)="viewMonth(row.month)"
             [attr.aria-label]="'Ver gastos de ' + row.month + ', ' + currency() + ' ' + money(row.amount)">
             {{ currency() }} {{ money(row.amount) }}

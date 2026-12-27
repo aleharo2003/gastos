@@ -5,6 +5,8 @@ import { CategoryCatalog } from './category-catalog';
 import { watchLocalMonth } from './installment-date';
 import { cents, money } from './money-reference';
 
+export type ExpenseReport = { desde: string; hasta: string; categoria: string; moneda: string; categorias?: string[] };
+
 export type TrendFilters = { space: string; currency: string; from: string; to: string; categories: string[] };
 
 type Trend = { meses: string[]; items: { mes: string; moneda: string; categoria: string | null; total: string }[] };
@@ -22,7 +24,7 @@ export class ExpenseTrend implements OnChanges {
   @Input() showStatistics = false;
   @Input() restoredFilters: TrendFilters | null = null;
   readonly filtersChanged = output<TrendFilters>();
-  readonly openExpenses = output<{ desde: string; hasta: string; categoria: string; moneda: string }>();
+  readonly openExpenses = output<ExpenseReport>();
   readonly data = signal<Trend | null>(null);
   readonly failed = signal(false);
   readonly loading = signal(false);
@@ -128,13 +130,15 @@ export class ExpenseTrend implements OnChanges {
       categories: this.selectedCategories() });
   }
 
-  viewMonth(month: string, category = this.selectedCategories()[0] ?? ''): void {
+  viewMonth(month: string, category?: string): void {
+    const categories = category === undefined ? this.selectedCategories() : [category];
     const end = new Date(month + '-01T00:00:00Z');
     end.setUTCMonth(end.getUTCMonth() + 1, 0);
     this.openExpenses.emit({
       desde: month + '-01',
       hasta: end.toISOString().slice(0, 10),
-      categoria: category,
+      categoria: categories.length === 1 ? categories[0] : '',
+      ...(categories.length > 1 ? { categorias: [...categories] } : {}),
       moneda: this.currency(),
     });
   }

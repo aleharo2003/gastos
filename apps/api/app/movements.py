@@ -7,7 +7,8 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response
 from sqlalchemy import text
 
 from app.accounts import execute, require_member, NO_STORE
-from app.movement_categories import ExpenseFilter
+from app.movement_categories import ExpenseFilter, MAX_CATEGORIES
+from app.expense_classification import DEBT_PAYMENT
 
 router = APIRouter()
 Kind = Literal['gasto', 'ingreso', 'transferencia', 'cambio']
@@ -16,12 +17,13 @@ MOVEMENT_TABLES = {'ingreso': 'ingresos', 'transferencia': 'transferencias', 'ca
 Currency = Literal['ARS', 'USD', 'EUR']
 PAGE_SIZE = 50
 
-HISTORY = text("""
+HISTORY = text(f"""
     WITH movimientos AS (
         SELECT id, fecha, 'gasto' AS tipo, descripcion, moneda, importe,
                cuenta_id AS origen_id, NULL::uuid AS destino_id, categoria, nota, anulado_en IS NOT NULL AS anulado,
                NULL::text AS moneda_destino, NULL::numeric AS importe_destino, categorias_adicionales, ajuste_saldo
         FROM public.gastos WHERE espacio_id=:space
+          AND (NOT :informe_gastos OR (NOT ajuste_saldo AND anulado_en IS NULL AND NOT {DEBT_PAYMENT}))
         UNION ALL
         SELECT id, fecha, 'ingreso', descripcion, moneda, importe, NULL::uuid, cuenta_id, categoria, NULL::text, anulado_en IS NOT NULL, NULL, NULL, ARRAY[]::text[], ajuste_saldo
         FROM public.ingresos WHERE espacio_id=:space
@@ -39,6 +41,9 @@ HISTORY = text("""
     ), filtrados AS (
         SELECT * FROM movimientos
         WHERE anulado=:anulados
+          AND (NOT :informe_gastos OR tipo='gasto')
+          AND (CAST(:categorias_principales AS text[]) IS NULL OR
+               (tipo='gasto' AND COALESCE(categoria,'sin_categoria')=ANY(CAST(:categorias_principales AS text[]))))
           AND (CAST(:desde AS date) IS NULL OR fecha>=:desde)
           AND (CAST(:hasta AS date) IS NULL OR fecha<=:hasta)
           AND (CAST(:tipo AS text) IS NULL OR (tipo=:tipo AND NOT ajuste_saldo))
@@ -48,7 +53,7 @@ HISTORY = text("""
           AND (CAST(:cuenta AS uuid) IS NULL OR origen_id=:cuenta OR destino_id=:cuenta)
           AND (CAST(:categoria AS text) IS NULL OR (tipo='gasto' AND NOT ajuste_saldo AND (
                COALESCE(categoria,'sin_categoria')=:categoria OR
-               (NOT :solo_principal AND :categoria = ANY(categorias_adicionales))
+               (NOT :solo_principal AND NOT :informe_gastos AND :categoria = ANY(categorias_adicionales))
           )))
           AND (CAST(:categoria_ingreso AS text) IS NULL OR
                (tipo='ingreso' AND NOT ajuste_saldo AND COALESCE(categoria,'sin_categoria')=:categoria_ingreso))
@@ -107,7 +112,8 @@ def list_movements(session, user, space, filters, cursor):
     require_member(session, user, space)
     cursor_date, cursor_kind, cursor_id = cursor or (None, None, None)
     row = session.execute(HISTORY, {
-        'categoria': None, 'categoria_ingreso': None, 'solo_principal': False, 'anulados': False, **filters, 'space': space, 'limit': PAGE_SIZE + 1,
+        'categoria': None, 'categoria_ingreso': None, 'solo_principal': False, 'anulados': False,
+        'informe_gastos': False, 'categorias_principales': None, **filters, 'space': space, 'limit': PAGE_SIZE + 1,
         'cursor_fecha': cursor_date, 'cursor_tipo': cursor_kind, 'cursor_id': cursor_id,
     }).mappings().one()
     items = row['items'][:PAGE_SIZE]
@@ -149,6 +155,8 @@ def movement_history(space: UUID, request: Request, response: Response,
                      cuenta: UUID | None = None,
                      categoria: ExpenseFilter | None = None,
                      solo_principal: bool = False,
+                     informe_gastos: bool = False,
+                     categorias_principales: list[ExpenseFilter] | None = Query(default=None, max_length=MAX_CATEGORIES + 1),
                      categoria_ingreso: str | None = Query(default=None, pattern=r'^[a-z0-9_-]{1,36}$'),
                      texto: str = Query(default='', max_length=160, pattern=r'^[^\x00-\x1f\x7f]*$'),
                      anulados: bool = False,
@@ -157,7 +165,13 @@ def movement_history(space: UUID, request: Request, response: Response,
         raise HTTPException(422, 'El rango de fechas es inválido', headers=NO_STORE)
     if categoria is not None and categoria_ingreso is not None:
         raise HTTPException(422, 'Elegí una sola categoría', headers=NO_STORE)
+    if informe_gastos and (tipo != 'gasto' or anulados or categoria_ingreso is not None):
+        raise HTTPException(422, 'Filtro de informe inválido', headers=NO_STORE)
+    if categorias_principales is not None and (not informe_gastos or categoria is not None or
+            len(set(categorias_principales)) != len(categorias_principales)):
+        raise HTTPException(422, 'Categorías de informe inválidas', headers=NO_STORE)
     filters = {'categoria': categoria, 'categoria_ingreso': categoria_ingreso,
+               'informe_gastos': informe_gastos, 'categorias_principales': categorias_principales,
                'desde': desde, 'hasta': hasta, 'tipo': tipo, 'moneda': moneda,
                'cuenta': cuenta, 'solo_principal': solo_principal, 'texto': texto.strip(), 'anulados': anulados}
     after = parse_cursor(cursor)

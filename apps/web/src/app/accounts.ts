@@ -3,7 +3,7 @@ import { AccountBalanceAdjustment } from './account-balance-adjustment';
 import { CategorySettings } from './category-settings';
 import { SpaceExport } from './space-export';
 import { ExpenseImport } from './expense-import';
-import { ExpenseTrend, type TrendFilters } from './expense-trend';
+import { ExpenseTrend, type TrendFilters, type ExpenseReport } from './expense-trend';
 import { TodayCategoryReport } from './today-category-report';
 import { Movements } from './movements';
 import { DueOverview } from './due-overview';
@@ -120,10 +120,10 @@ export class Accounts implements OnInit {
   private readonly changeDetector = inject(ChangeDetectorRef);
   readonly items = signal<Account[]>([]);
   readonly movementAccount = signal<Account | null>(null);
-  readonly movementReport = signal<{ desde: string; hasta: string; categoria: string; moneda: string } | null>(null);
+  readonly movementReport = signal<ExpenseReport | null>(null);
 
-  openCategoryHistory(report: { desde: string; hasta: string; categoria: string; moneda: string }): void {
-    this.movementAccount.set(null);
+  openCategoryHistory(report: ExpenseReport, account: Account | null = null): void {
+    this.movementAccount.set(account?.id ? account : null);
     this.movementReport.set(report);
     this.tab.set('movements');
   }
