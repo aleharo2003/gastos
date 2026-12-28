@@ -5,6 +5,7 @@ import { AuthSession } from './auth-session';
 import { CategoryCatalog } from './category-catalog';
 import { Expenses } from './expenses';
 import { QuickEntry } from './quick-entry';
+import { installmentLocalDate as today } from './installment-date';
 
 const accounts = [
   { id: 'cash', nombre: 'Efectivo', tipo: 'efectivo', moneda: 'ARS' as const },
@@ -24,7 +25,7 @@ describe('Carga en el celular', () => {
         { id: 'alimentos', tipo: 'gasto', nombre: 'Alimentos', activa: true, color: null },
         { id: 'sueldo', tipo: 'ingreso', nombre: 'Sueldo', activa: true, color: null },
       ] };
-      if (path.endsWith('/expense-summary')) return { totales: [{ moneda: 'ARS', dia: '1500.00', mes: '1500.00' }] };
+      if (path.endsWith('/expense-summary')) return { fecha: today(), totales: [{ moneda: 'ARS', dia: '1500.00', mes: '1500.00' }] };
       return { items: [], next_offset: null };
     });
     TestBed.configureTestingModule({ providers: [{ provide: AuthSession, useValue: { accountRequest: request, verified: signal(true) } }] });
@@ -76,6 +77,83 @@ describe('Carga en el celular', () => {
     expect(button('Deshacer')).toBeUndefined();
   });
 
+  it('actualiza la etiqueta de una fecha explícita y el total diario al volver en Año Nuevo', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-01-01T02:59:58Z'));
+    const { fixture, component, screen, refresh, tap, posts } = await setup();
+    component.selectDate('2026-12-30');
+    await refresh();
+    expect(component.dateName()).toBe('Ayer');
+    expect(screen.textContent).toContain('Hoy llevás $ 1.500,00');
+
+    // Retener la respuesta de enero para observar el estado durante la recarga.
+    const previous = request.getMockImplementation()!;
+    let resolveSummary!: (value: object) => void;
+    const pendingSummary = new Promise<object>(resolve => { resolveSummary = resolve; });
+    request.mockImplementation((method: string, path: string, body?: object) =>
+      method === 'GET' && path.endsWith('/expense-summary') ? pendingSummary : previous(method, path, body));
+    vi.setSystemTime(new Date('2027-01-01T03:00:02Z'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    fixture.detectChanges();
+    expect(component.dateName()).toBe('30/12');
+    expect(component.date()).toBe('2026-12-30');
+    expect(screen.textContent).not.toContain('Hoy llevás $ 1.500,00');
+    resolveSummary({ fecha: '2027-01-01', totales: [{ moneda: 'ARS', dia: '4.00' }] });
+    await refresh();
+    expect(screen.textContent).toContain('Hoy llevás $ 4,00');
+    request.mockImplementation(previous);
+    await tap('9', 'Alimentos');
+    expect(posts()[0][2].fecha).toBe('2026-12-30');
+    await tap('8', 'Alimentos');
+    expect(posts()[1][2].fecha).toBe('2027-01-01');
+  });
+
+  it('descarta un resumen del día anterior que llega tarde o con fecha incorrecta', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-31T02:59:58Z'));
+    const { fixture, component, screen, refresh } = await setup();
+    const previous = request.getMockImplementation()!;
+    let resolveOld!: (value: object) => void;
+    const old = new Promise<object>(resolve => { resolveOld = resolve; });
+    request.mockImplementation((method: string, path: string, body?: object) =>
+      method === 'GET' && path.endsWith('/expense-summary') ? old : previous(method, path, body));
+    vi.setSystemTime(new Date('2026-12-31T03:00:02Z'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    fixture.detectChanges();
+    expect(component.todayTotals()).toEqual([]);
+
+    request.mockImplementation((method: string, path: string, body?: object) =>
+      method === 'GET' && path.endsWith('/expense-summary')
+        ? Promise.resolve({ fecha: '2027-01-01', totales: [{ moneda: 'ARS', dia: '4.00' }] })
+        : previous(method, path, body));
+    vi.setSystemTime(new Date('2027-01-01T03:00:02Z'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(screen.textContent).toContain('Hoy llevás $ 4,00');
+    resolveOld({ fecha: '2026-12-31', totales: [{ moneda: 'ARS', dia: '1500.00' }] });
+    await refresh();
+    expect(screen.textContent).toContain('Hoy llevás $ 4,00');
+    expect(screen.textContent).not.toContain('Hoy llevás $ 1.500,00');
+
+    // Even the latest request must match the server's summary date.
+    vi.setSystemTime(new Date('2027-01-02T03:00:02Z'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await refresh();
+    expect(screen.textContent).not.toContain('Hoy llevás');
+    expect(component.todayTotals()).toEqual([]);
+  });
+
+  it('permite deshacer el último gasto tras cambiar de tipo sin guardar otro', async () => {
+    const { tap, button, posts, component, screen } = await setup();
+    await tap('9', 'Alimentos', 'Ingreso');
+    expect(screen.textContent).toContain('Guardado: Alimentos, $ 9,00');
+    expect(button('Deshacer')).toBeDefined();
+    expect(component.undo()?.id).toBe(posts()[0][2].id);
+    await tap('Deshacer');
+    expect(posts()[1][1]).toBe(`/api/spaces/space/accounts/cash/expenses/${posts()[0][2].id}/void`);
+  });
+
   it('no duplica un gasto ni un ingreso cuando se repite tras una falla', async () => {
     const { tap, posts, screen } = await setup();
     for (const [kind, tile] of [['Gasto', 'Alimentos'], ['Ingreso', 'Sueldo']]) {
@@ -89,6 +167,28 @@ describe('Carga en el celular', () => {
       await tap(tile);
       const [first, second] = posts().slice(before);
       expect(second[2]).toEqual(first[2]);
+    }
+  });
+
+  it('conserva fecha e id de un reintento ambiguo pasado el cambio de día', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-01-01T02:59:58Z'));
+    const { tap, posts } = await setup();
+    for (const [kind, tile, before, after, expected] of [
+      ['Gasto', 'Alimentos', '2027-01-01T02:59:58Z', '2027-01-01T03:00:02Z', '2026-12-31'],
+      ['Ingreso', 'Sueldo', '2027-01-02T02:59:58Z', '2027-01-02T03:00:02Z', '2027-01-01'],
+    ]) {
+      vi.setSystemTime(new Date(before));
+      document.dispatchEvent(new Event('visibilitychange'));
+      await tap(kind, '9');
+      request.mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }));
+      const index = posts().length;
+      await tap(tile);
+      vi.setSystemTime(new Date(after));
+      document.dispatchEvent(new Event('visibilitychange'));
+      await tap(tile);
+      expect(posts()[index][2].fecha).toBe(expected);
+      expect(posts()[index + 1][2]).toEqual(posts()[index][2]);
     }
   });
 
