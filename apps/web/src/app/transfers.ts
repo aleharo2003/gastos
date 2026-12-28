@@ -1,10 +1,10 @@
-import { Component, DestroyRef, EventEmitter, inject, Input, OnChanges, Output, signal, SimpleChanges } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, EventEmitter, inject, Input, OnChanges, Output, signal, SimpleChanges } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MoneyInput } from './money-input';
 import { HttpErrorResponse } from '@angular/common/http';
 import { accountCurrency, type AccountOption } from './account-currency';
 import { AuthSession } from './auth-session';
-import { normalizeAmount, showAmount } from './expenses';
+import { type ExpenseEntry, normalizeAmount, showAmount } from './expenses';
 
 type Payload={id:string;origen_id:string;destino_id:string;fecha:string;descripcion:string;moneda:string;importe:string};
 type Transfer=Payload & {espacio_id:string; origen_nombre?: string; destino_nombre?: string};
@@ -46,6 +46,22 @@ export class Transfers implements OnChanges {
       this.historyAccount='';this.appliedAccount='';this.savedDestination='';this.notice.set('');void this.load();
     }
   }
+  private readonly changes = inject(ChangeDetectorRef);
+  /** Receives what was typed in the mobile entry, unless there is already a draft. */
+  continueEntry(entry: Pick<ExpenseEntry, 'account' | 'currency' | 'amount' | 'date'>): void {
+    if (!this.saving() && !this.description && !this.amount) {
+      this.origin = entry.account;
+      this.destination = '';
+      this.currency = entry.currency;
+      this.amount = entry.amount;
+      if (entry.date) this.date = entry.date;
+      this.changes.markForCheck();
+    }
+    this.focusOrigin();
+  }
+  private focusOrigin(): void {
+    setTimeout(()=>{if(this.alive){document.getElementById('transfer-origin')?.scrollIntoView?.({block:'center'});document.getElementById('transfer-origin')?.focus();}});
+  }
   prepareGoal(goal:{cuenta_id:string;nombre:string;moneda:string;retirar:boolean}){
     if(this.saving()||this.description||this.amount){this.error.set('Terminá o limpiá la transferencia pendiente antes de preparar otra.');return;}
     const fixed = accountCurrency(this.accounts, goal.cuenta_id);
@@ -57,7 +73,7 @@ export class Transfers implements OnChanges {
     this.destination=goal.retirar?'':goal.cuenta_id;
     this.currency=goal.moneda;this.description=[...((goal.retirar?'Retiro: ':'Aporte: ')+goal.nombre)].slice(0,160).join('');
     this.pending=undefined;this.error.set('');this.notice.set('');
-    setTimeout(()=>{if(this.alive){document.getElementById('transfer-origin')?.scrollIntoView?.({block:'center'});document.getElementById('transfer-origin')?.focus();}});
+    this.focusOrigin();
   }
   accountName(id: string, historicalName?: string) {
     return this.accounts.find(row => row.id === id)?.nombre ?? historicalName ?? id;

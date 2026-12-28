@@ -253,14 +253,22 @@ describe('Navegación del espacio', () => {
     }
   });
 
-  it('abre el registro en pantallas chicas con el importe como primer campo', async () => {
+  it('abre la carga en pantallas chicas y al cerrarla deja a mano el acceso rápido', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 767px)' }));
     try {
       const { fixture, component } = await setup();
+      const screen: HTMLElement = fixture.nativeElement;
       expect(component.tab()).toBe('expenses');
-      const editor: HTMLDetailsElement = fixture.nativeElement.querySelector('.expense-editor');
-      expect(editor.open).toBe(true);
-      expect(editor.querySelector('input, select')?.id).toBe('expense-amount');
+      expect(screen.querySelector('app-quick-entry dialog')).not.toBeNull();
+      component.closeEntry();
+      fixture.detectChanges();
+      expect(screen.querySelector('app-quick-entry')).toBeNull();
+      expect(screen.querySelector<HTMLDetailsElement>('.expense-editor')!.open).toBe(false);
+      component.tab.set('accounts');
+      screen.querySelector<HTMLButtonElement>('.quick-expense-action')!.click();
+      fixture.detectChanges();
+      expect(screen.querySelector('app-quick-entry dialog')).not.toBeNull();
+      expect(component.tab()).toBe('accounts');
     } finally {
       vi.unstubAllGlobals();
     }

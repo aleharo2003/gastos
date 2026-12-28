@@ -1,0 +1,119 @@
+<dialog #dialog class="quick-entry" aria-labelledby="quick-entry-title" (cancel)="close($event)">
+  <h2 id="quick-entry-title" class="sr-only">Cargar un movimiento</h2>
+  <div class="hero">
+    <div class="top">
+      <button type="button" class="round" aria-label="Cerrar la carga" [disabled]="saving()" (click)="closed.emit()">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+      <div class="kinds" role="group" aria-label="Qué querés cargar">
+        @for (item of kinds; track item.id) {
+          <button type="button" [attr.aria-pressed]="kind() === item.id" [disabled]="saving()" (click)="selectKind(item.id)">{{ item.label }}</button>
+        }
+      </div>
+      @if (kind() === 'gasto' && voiceSupported) {
+        <button type="button" class="round" aria-label="Dictar gasto" [attr.aria-expanded]="panel() === 'voz'"
+          [disabled]="saving()" (click)="togglePanel('voz')">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+        </button>
+      } @else { <span class="round-space"></span> }
+    </div>
+    <div class="amount">
+      <button type="button" class="currency" [attr.aria-label]="currencyLabel()" [disabled]="saving()" (click)="changeCurrency()">
+        {{ symbol() }}
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 10l4-4 4 4M8 14l4 4 4-4" /></svg>
+      </button>
+      <output id="quick-entry-amount" tabindex="-1" autofocus aria-live="polite" aria-label="Importe" [class.is-long]="shownAmount().length > 9"
+        [class.is-longer]="shownAmount().length > 13">{{ shownAmount() }}</output>
+    </div>
+    <div class="status">
+      <span role="status">{{ saving() ? 'Guardando…' : status() }}</span>
+      @if (canUndo()) { <button type="button" class="undo" [disabled]="saving()" (click)="undoLast()">Deshacer</button> }
+    </div>
+  </div>
+
+  @if (error()) { <p class="problem" role="alert">{{ error() }}</p> }
+
+  <div class="chips">
+    <button type="button" class="chip" [attr.aria-expanded]="panel() === 'cuenta'" [disabled]="saving()" (click)="togglePanel('cuenta')">
+      <span>{{ kind() === 'transferencia' ? 'Desde' : 'Cuenta' }}</span><strong>{{ accountName() }}</strong>
+    </button>
+    @if (kind() === 'gasto') {
+      <button type="button" class="chip" [attr.aria-expanded]="panel() === 'personas'" [disabled]="saving()" (click)="togglePanel('personas')">
+        <span>Para</span><strong>{{ peopleNames() || 'General' }}</strong>
+      </button>
+    }
+    <button type="button" class="chip" [attr.aria-expanded]="panel() === 'fecha'" [disabled]="saving()" (click)="togglePanel('fecha')">
+      <span>Fecha</span><strong>{{ dateName() }}</strong>
+    </button>
+    <button type="button" class="chip more" aria-label="Más datos: abrir el formulario completo" [disabled]="saving()" (click)="openDetails()">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" /></svg>
+    </button>
+  </div>
+
+  @if (panel()) {
+    <section class="panel">
+      @switch (panel()) {
+        @case ('cuenta') {
+          <h3>{{ kind() === 'transferencia' ? '¿De qué cuenta sale?' : '¿Con qué cuenta?' }}</h3>
+          @for (row of accounts(); track row.id) {
+            <button type="button" class="option" [attr.aria-pressed]="row.id === account()" (click)="selectAccount(row)">
+              <span>{{ row.nombre }}</span>@if (row.moneda) { <small>{{ row.moneda }}</small> }
+            </button>
+          }
+        }
+        @case ('fecha') {
+          <h3>¿Qué día fue?</h3>
+          <button type="button" class="option" [attr.aria-pressed]="dateName() === 'Hoy'" (click)="date.set(''); panel.set(null)">Hoy</button>
+          <button type="button" class="option" [attr.aria-pressed]="dateName() === 'Ayer'" (click)="selectDate(yesterday())">Ayer</button>
+          <label for="quick-entry-date">Otro día</label>
+          <input id="quick-entry-date" name="quickEntryDate" type="date" [ngModel]="date()" (ngModelChange)="date.set($event ?? '')">
+          <button type="button" class="done" (click)="closePanel()">Listo</button>
+        }
+        @case ('personas') {
+          <app-expense-person-picker [space]="space()" [expanded]="true" [(selected)]="people" />
+          <button type="button" class="done" (click)="closePanel()">Listo</button>
+        }
+        @case ('voz') {
+          <h3>Dictar un gasto</h3>
+          <app-expense-voice-entry [accounts]="voiceAccounts()" [categories]="voiceCategories()" [saving]="saving()"
+            (submitted)="saveVoice($event)" />
+          <button type="button" class="plain" [disabled]="saving()" (click)="closePanel()">Volver a los números</button>
+        }
+      }
+    </section>
+  } @else {
+    <div class="board">
+      <p id="quick-entry-help">{{ help() }}</p>
+      <div class="tiles" role="group" aria-labelledby="quick-entry-help">
+        @for (tile of tiles(); track tile.id) {
+          <button type="button" class="tile" [disabled]="!account() || !amount() || saving()" (click)="choose(tile)">
+            <span class="badge" aria-hidden="true" [style.background]="tile.background" [style.color]="tile.ink">
+              @if (tile.icon) { <svg viewBox="0 0 24 24"><path [attr.d]="tile.icon" /></svg> } @else { {{ tile.label.charAt(0) }} }
+            </span>
+            <span class="name">{{ tile.label }}</span>
+          </button>
+        }
+        @if (allOptions().length > tiles().length) {
+          <button type="button" class="tile" aria-label="Ver todas las opciones" (click)="allTiles.set(true)">
+            <span class="badge neutral" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg></span>
+            <span class="name">Más</span>
+          </button>
+        }
+      </div>
+      @if (allTiles()) {
+        <button type="button" class="plain" (click)="allTiles.set(false)">Volver a los números</button>
+      } @else {
+        <div class="keys" role="group" aria-label="Importe">
+          @for (key of keys; track key) {
+            <button type="button" [attr.aria-label]="key === 'borrar' ? 'Borrar el último número' : key === ',' ? 'Coma' : key"
+              [disabled]="saving()" (click)="press(key)">
+              @if (key === 'borrar') {
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6h11v12H9l-5-6zM12 10l4 4M16 10l-4 4" /></svg>
+              } @else { {{ key }} }
+            </button>
+          }
+        </div>
+      }
+    </div>
+  }
+</dialog>
