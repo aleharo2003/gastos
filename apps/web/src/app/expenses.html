@@ -52,7 +52,7 @@
       <button type="button" class="secondary" [disabled]="saving()" (click)="closeQuickEntry()">Cerrar carga rápida</button>
     </section>
   }
-  <details class="expense-editor expense-disclosure" [hidden]="quickOpen()" [open]="editorOpen" (toggle)="editorOpen = editorPanel.open" #editorPanel>
+  <details class="expense-editor expense-disclosure" [hidden]="quickOpen()" [open]="editorOpen" (toggle)="toggleEntry(editorPanel.open)" #editorPanel>
     <summary id="expense-entry-title">
       @if (!editing) { <img class="piggo-mascot mascot-registration" src="brand/piggo/mascota-registro.png" alt="" width="160" height="120"> }
       <span class="expense-disclosure-title">{{ editing ? 'Editar gasto' : 'Registrar gasto' }}</span>

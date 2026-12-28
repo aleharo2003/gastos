@@ -161,6 +161,131 @@ describe('Gastos', () => {
     request.mockResolvedValue({...payload,espacio_id:'space',cuenta_id:'account'});await component.save();
     expect(request.mock.calls[2][2].id).toBe(payload.id);expect(component.items().length).toBe(1);
   });
+  it('actualiza la fecha automática visible al comenzar el año en Buenos Aires', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const visibility = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    try {
+      vi.setSystemTime(new Date('2027-01-01T02:59:59Z'));
+      const { fixture, request, component } = setup();
+      await fixture.whenStable();
+      const date = () => (fixture.nativeElement.querySelector('#expense-date') as HTMLInputElement).value;
+      expect(date()).toBe('2026-12-31');
+      vi.setSystemTime(new Date('2027-01-01T03:00:00Z'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      await fixture.whenStable();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(date()).toBe('2027-01-01');
+      component.description = 'Compra'; component.amount = '30';
+      request.mockImplementationOnce(async (_method, _path, payload) =>
+        ({ ...payload, espacio_id: 'space', cuenta_id: 'account' }));
+      await component.save();
+      expect(request.mock.calls.find(([method]) => method === 'POST')?.[2].fecha).toBe('2027-01-01');
+      fixture.destroy();
+    } finally {
+      visibility.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('abre el formulario con el día vigente aunque todavía no haya pasado el reloj', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2027-01-01T02:59:59Z'));
+      const { fixture, component } = setup();
+      await fixture.whenStable();
+      component.toggleEntry(false);
+      vi.setSystemTime(new Date('2027-01-01T03:00:00Z'));
+      component.openEntry();
+      expect(component.date).toBe('2027-01-01');
+      fixture.destroy();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('revisa el cambio de día antes de enviar si aún no se actualizó la fecha visible', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2027-01-01T02:59:59Z'));
+      const { fixture, request, component } = setup();
+      await fixture.whenStable();
+      component.description = 'Compra'; component.amount = '30';
+      vi.setSystemTime(new Date('2027-01-01T03:00:00Z'));
+      await component.save();
+      expect(request.mock.calls.some(([method]) => method === 'POST')).toBe(false);
+      expect(component.date).toBe('2027-01-01');
+      expect(component.notice()).toContain('Revisá');
+      request.mockImplementationOnce(async (_method, _path, payload) =>
+        ({ ...payload, espacio_id: 'space', cuenta_id: 'account' }));
+      await component.save();
+      expect(request.mock.calls.find(([method]) => method === 'POST')?.[2].fecha).toBe('2027-01-01');
+      fixture.destroy();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('conserva el día seleccionado y el de un gasto editado aunque coincidan con la fecha automática', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const visibility = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    try {
+      vi.setSystemTime(new Date('2027-01-01T02:59:59Z'));
+      const { fixture, request, component } = setup();
+      await fixture.whenStable();
+      const input: HTMLInputElement = fixture.nativeElement.querySelector('#expense-date');
+      input.value = '2026-12-30';
+      input.dispatchEvent(new Event('input'));
+      input.value = '2026-12-31';
+      input.dispatchEvent(new Event('input'));
+      vi.setSystemTime(new Date('2027-01-01T03:00:00Z'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(component.date).toBe('2026-12-31');
+      component.description = 'Compra'; component.amount = '30';
+      request.mockImplementationOnce(async (_method, _path, payload) =>
+        ({ ...payload, espacio_id: 'space', cuenta_id: 'account' }));
+      await component.save();
+      const saved = component.items()[0];
+      expect(saved.fecha).toBe('2026-12-31');
+      expect(component.date).toBe('2027-01-01');
+      component.edit(saved);
+      vi.setSystemTime(new Date('2027-01-02T03:00:00Z'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(component.date).toBe('2026-12-31');
+      request.mockResolvedValueOnce(saved);
+      await component.save();
+      expect(request.mock.calls.find(([method]) => method === 'PATCH')?.[2].nuevo.fecha).toBe('2026-12-31');
+      fixture.destroy();
+    } finally {
+      visibility.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('reintenta con la misma fecha e ID tras una respuesta ambigua al cambiar el día', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const visibility = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    try {
+      vi.setSystemTime(new Date('2027-01-01T02:59:59Z'));
+      const { fixture, request, component } = setup();
+      await fixture.whenStable();
+      component.description = 'Compra'; component.amount = '30';
+      request.mockRejectedValueOnce(new Error());
+      await component.save();
+      const posts = () => request.mock.calls.filter(([method]) => method === 'POST');
+      const first = posts()[0][2];
+      expect(first.fecha).toBe('2026-12-31');
+      vi.setSystemTime(new Date('2027-01-01T03:00:00Z'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(component.date).toBe('2026-12-31');
+      request.mockImplementationOnce(async (_method, _path, payload) =>
+        ({ ...payload, espacio_id: 'space', cuenta_id: 'account' }));
+      await component.save();
+      expect(posts()[1][2]).toEqual(first);
+      expect(component.date).toBe('2027-01-01');
+      fixture.destroy();
+    } finally {
+      visibility.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it('marca un importe de carga rápida inválido antes de elegir una categoría', async () => {
     const { fixture, component } = setup();
     await fixture.whenStable();
