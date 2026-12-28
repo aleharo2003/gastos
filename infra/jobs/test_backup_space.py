@@ -26,6 +26,36 @@ class BackupValidationTests(TestCase):
     def validate(self):
         return validate_archive(json.dumps(self.archive).encode('utf-8'))
 
+    def test_people_table_starts_in_revision_0066(self):
+        self.assertNotIn('personas_gastos', tables_for(['0065']))
+        tables = tables_for(['0066'])
+        self.assertIn('personas_gastos', tables)
+        self.assertLess(tables.index('personas_gastos'), tables.index('gastos'))
+
+    def test_check_does_not_export_or_encrypt(self):
+        key = Fernet.generate_key()
+        with TemporaryDirectory() as directory, redirect_stdout(StringIO()) as stdout:
+            ca = Path(directory, 'fixture-ca.pem')
+            ca.touch()
+            with patch.dict('os.environ', {
+                'PIGGO_BACKUP_KEY': key.decode('ascii'),
+                'PIGGO_BACKUP_SPACE_ID': self.space,
+                'PIGGO_BACKUP_DATABASE_URL': 'postgresql://fixture@127.0.0.1/fixture',
+                'PGSSLROOTCERT': str(ca),
+                'GITHUB_STEP_SUMMARY': '',
+            }), patch('backup_space.connect') as connect, \
+                    patch('backup_space.check_access', return_value=22) as check, \
+                    patch('backup_space.snapshot') as snapshot, \
+                    patch('backup_space.encrypt_archive') as encrypt:
+                main(['check'])
+            check.assert_called_once()
+            self.assertEqual(str(check.call_args.args[1]), self.space)
+            self.assertEqual(connect.call_args.kwargs['sslmode'], 'verify-full')
+            snapshot.assert_not_called()
+            encrypt.assert_not_called()
+            self.assertIn('No se generó ninguna copia', stdout.getvalue())
+            self.assertEqual(list(Path(directory).iterdir()), [ca])
+
     def test_accepts_a_valid_archive(self):
         self.assertEqual(self.validate()['space'], self.space)
 
