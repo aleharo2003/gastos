@@ -1,7 +1,7 @@
 import { Component, computed, DestroyRef, EventEmitter, Output, inject, Input, OnInit, signal, ViewChildren, QueryList } from '@angular/core';
 import { accountCurrency, type AccountOption } from './account-currency';
 import { CategoryCatalog } from './category-catalog';
-import { ExpenseTrend } from './expense-trend';
+import { ExpenseTrend, type ExpenseReport } from './expense-trend';
 import { FormsModule } from '@angular/forms';
 import { MoneyInput } from './money-input';
 import { ExpensePersonPicker } from './expense-people';
@@ -47,6 +47,7 @@ export class Expenses implements OnInit {
   @Input() accounts: AccountOption[] = [];
   @Input() active = true;
   @Output() summaryChanged=new EventEmitter<void>();
+  @Output() trendDetail = new EventEmitter<ExpenseReport>();
   @Output() quickSaved = new EventEmitter<void>();
   @Output() quickClosed = new EventEmitter<void>();
   readonly quickOpen = signal(false);

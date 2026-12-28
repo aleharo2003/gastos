@@ -3719,6 +3719,8 @@ export interface operations {
                 cuenta?: string | null;
                 categoria?: string | null;
                 solo_principal?: boolean;
+                informe_gastos?: boolean;
+                categorias_principales?: string[] | null;
                 categoria_ingreso?: string | null;
                 texto?: string;
                 anulados?: boolean;

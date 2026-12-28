@@ -643,7 +643,7 @@
   }
 @for (account of selected(); track account.id) {
   <app-expenses class="workspace-panel expenses-panel" [space]="space" [account]="account" [accounts]="items()"
-    [active]="tab() === 'expenses'" [hidden]="tab() !== 'expenses'" (quickSaved)="finishQuickExpense()" (quickClosed)="finishQuickExpense(false)" (summaryChanged)="planRevision.update(incrementPlan)" />
+    [active]="tab() === 'expenses'" [hidden]="tab() !== 'expenses'" (quickSaved)="finishQuickExpense()" (quickClosed)="finishQuickExpense(false)" (summaryChanged)="planRevision.update(incrementPlan)" (trendDetail)="openCategoryHistory($event, account)" />
   <app-incomes class="workspace-panel savings-panel" [space]="space" [account]="account" [accounts]="items()"
     [hidden]="tab() !== 'incomes'" [revision]="planRevision()" [referenceRate]="referenceRate()"
     [referenceDate]="referenceDate()" [accountBalances]="incomeAccountBalances()" (changed)="incomeSaved()" />
@@ -657,8 +657,10 @@
   (openCategory)="openCategoryHistory($event)" />
 
 @if (tab() === 'movements') {
-  <app-movements class="workspace-panel activity-panel" [space]="space" [accounts]="items()" [initialAccount]="movementAccount()" [initialReport]="movementReport()" [amountsHidden]="amountsHidden()"
-    [moreAccounts]="next() !== null" [accountsLoading]="loading()" (loadAccounts)="load(true)"
-    (changed)="exchangeHistoryChanged()" />
+  @for (context of [movementReport() ?? movementAccount()]; track context) {
+    <app-movements class="workspace-panel activity-panel" [space]="space" [accounts]="items()" [initialAccount]="movementAccount()" [initialReport]="movementReport()" [amountsHidden]="amountsHidden()"
+      [moreAccounts]="next() !== null" [accountsLoading]="loading()" (loadAccounts)="load(true)"
+      (changed)="exchangeHistoryChanged()" />
+  }
 }
 </div>

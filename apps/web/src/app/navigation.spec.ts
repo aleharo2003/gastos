@@ -3,6 +3,7 @@ import { By } from '@angular/platform-browser';
 import { Transfers } from './transfers';
 import { TestBed } from '@angular/core/testing';
 import { Accounts } from './accounts';
+import { Movements } from './movements';
 import { ExpenseTrend } from './expense-trend';
 import { AuthSession } from './auth-session';
 
@@ -96,9 +97,20 @@ describe('Navegación del espacio', () => {
     fixture.nativeElement.querySelector('.trend-chart button').click();
     expect(component.tab()).toBe('movements');
     expect(component.movementReport()).toEqual({
-      desde: '2026-11-01', hasta: '2026-11-30', categoria: 'ocio', moneda: 'USD',
+      desde: '2026-11-01', hasta: '2026-11-30', categoria: '', categorias: ['ocio', 'salud'], moneda: 'USD',
     });
     fixture.detectChanges();
+    await fixture.whenStable();
+    const reportMovements = fixture.debugElement.query(By.directive(Movements)).componentInstance as Movements;
+    expect(reportMovements.initialReport()?.categorias).toEqual(['ocio', 'salud']);
+    const movements = [...nav.querySelectorAll('button')].find(button => button.textContent === 'Movimientos')!;
+    movements.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const normalMovements = fixture.debugElement.query(By.directive(Movements)).componentInstance as Movements;
+    expect(normalMovements).not.toBe(reportMovements);
+    expect(normalMovements.initialReport()).toBeNull();
+    expect(normalMovements.filters.categoria).toBe('');
     statistics.click();
     fixture.detectChanges();
     await fixture.whenStable();
