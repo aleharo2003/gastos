@@ -10,7 +10,7 @@ import { categoryLook } from './category-look';
 import { ExpensePersonPicker } from './expense-people';
 import { ExpenseVoiceEntry, type VoiceExpense } from './expense-voice-entry';
 import { type Expenses, normalizeAmount, showAmount } from './expenses';
-import { installmentLocalDate as today } from './installment-date';
+import { installmentLocalDate as today, watchInstallmentDay } from './installment-date';
 import { cents, displayRateUnits, formatUsdRate, money } from './money-reference';
 
 export type EntryKind = 'gasto' | 'ingreso' | 'transferencia';
@@ -60,6 +60,7 @@ export class QuickEntry implements OnInit {
   readonly message = signal('');
   readonly posting = signal(false);
   readonly undo = signal<{ kind: EntryKind; id: string } | null>(null);
+  private readonly localDay = signal(today());
   readonly todayTotals = signal<readonly { moneda: string; dia: string }[]>([]);
   readonly voiceSupported = typeof window !== 'undefined' &&
     ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window);
@@ -95,8 +96,9 @@ export class QuickEntry implements OnInit {
     this.accounts().find(row => row.id === this.account())?.nombre ?? 'Elegí una');
   readonly dateName = computed(() => {
     const value = this.date();
-    if (!value || value === today()) return 'Hoy';
-    return value === this.yesterday() ? 'Ayer' : value.split('-').reverse().slice(0, 2).join('/');
+    const day = this.localDay();
+    if (!value || value === day) return 'Hoy';
+    return value === this.yesterday(day) ? 'Ayer' : value.split('-').reverse().slice(0, 2).join('/');
   });
   readonly allOptions = computed<Tile[]>(() => {
     const kind = this.kind();
@@ -159,7 +161,17 @@ export class QuickEntry implements OnInit {
       const current = untracked(this.recent);
       if (current.account !== account || (!current.ids.length && !untracked(this.digits))) this.recent.set({ account, ids });
     });
-    this.destroy.onDestroy(() => clearTimeout(this.undoExpiry));
+    const dayClock = watchInstallmentDay(day => {
+      this.localDay.set(day);
+      this.todayTotals.set([]);
+      void this.loadToday();
+      return true;
+    });
+    this.destroy.onDestroy(() => {
+      dayClock.stop();
+      clearTimeout(this.undoExpiry);
+      this.totalsRequest++;
+    });
   }
 
   ngOnInit(): void {
@@ -195,8 +207,8 @@ export class QuickEntry implements OnInit {
     return usable.length === 1 ? usable[0].id : '';
   }
 
-  yesterday(): string {
-    const date = new Date(today() + 'T12:00:00Z');
+  yesterday(day = today()): string {
+    const date = new Date(day + 'T12:00:00Z');
     date.setUTCDate(date.getUTCDate() - 1);
     return date.toISOString().slice(0, 10);
   }
@@ -207,8 +219,7 @@ export class QuickEntry implements OnInit {
     this.panel.set(null);
     this.allTiles.set(false);
     this.error.set('');
-    this.message.set('');
-    this.undo.set(null);
+    if (!this.undo()) this.message.set('');
     const current = this.accounts().find(row => row.id === this.account());
     if (current && !this.accepts(current, this.currency())) this.account.set(this.accountFor(this.currency()));
   }
@@ -407,11 +418,12 @@ export class QuickEntry implements OnInit {
   private async loadToday(): Promise<void> {
     const request = ++this.totalsRequest;
     try {
-      const summary = await this.auth.accountRequest<{ totales: { moneda: string; dia: string }[] }>('GET',
+      const summary = await this.auth.accountRequest<{ fecha: string; totales: { moneda: string; dia: string }[] }>('GET',
         `/api/spaces/${encodeURIComponent(this.space())}/expense-summary`);
-      if (!this.destroy.destroyed && request === this.totalsRequest && Array.isArray(summary?.totales)) {
-        this.todayTotals.set(summary.totales);
-      }
+      if (this.destroy.destroyed || request !== this.totalsRequest) return;
+      // Una respuesta iniciada ayer no puede rotularse como el total de hoy.
+      this.todayTotals.set(summary?.fecha === this.localDay() && summary.fecha === today() &&
+        Array.isArray(summary.totales) ? summary.totales : []);
     } catch { /* The total is only informative; the entry works without it. */ }
   }
 }
