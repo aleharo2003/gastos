@@ -16,6 +16,7 @@ import { SavingsSummary } from './savings-summary';
 import { ReminderPreferences } from './reminder-preferences';
 import { BudgetAlerts } from './budget-alerts';
 import { Planning } from './planning';
+import { QuickEntry, type EntryDraft, type EntryKind } from './quick-entry';
 import { Expenses, normalizeAmount, showAmount } from './expenses';
 import { formatUsdRate, money, rateUnits, reference } from './money-reference';
 import { ChangeDetectorRef, Component, computed, DestroyRef, effect, inject, Input, OnInit, signal, ViewChild } from '@angular/core';
@@ -47,7 +48,7 @@ type AccountBalance = { totales: BalanceAmount[] };
 type AccountBalances = AccountBalance & { saldos_por_cuenta: (BalanceAmount & { cuenta_id: string })[] };
 
 @Component({
-  selector: 'app-accounts', imports: [FormsModule, MoneyInput, AccountBalanceAdjustment, CategorySettings, SpaceExport, ExpenseImport, ExpensePeople, TodayCategoryReport, ExpenseTrend, Movements, Expenses, Planning, Incomes, Transfers, SavingsGoals, SavingsSummary, Commitments, DueOverview, ReminderPreferences, BudgetAlerts, UsdSales, UsdHolding, UsdReferenceEditor],
+  selector: 'app-accounts', imports: [FormsModule, MoneyInput, AccountBalanceAdjustment, CategorySettings, SpaceExport, ExpenseImport, ExpensePeople, TodayCategoryReport, ExpenseTrend, Movements, Expenses, QuickEntry, Planning, Incomes, Transfers, SavingsGoals, SavingsSummary, Commitments, DueOverview, ReminderPreferences, BudgetAlerts, UsdSales, UsdHolding, UsdReferenceEditor],
   providers: [UsdReference],
   templateUrl: './accounts.html', styleUrls: ['./accounts.css', './account-overview.css'],
 })
@@ -157,8 +158,48 @@ export class Accounts implements OnInit {
   readonly notice = signal('');
   readonly next = signal<number | null>(null);
   readonly tab = signal<'today' | 'expenses' | 'incomes' | 'movements' | 'accounts' | 'plan' | 'savings' | 'debts' | 'usd' | 'statistics' | 'settings'>(
-    inject(DOCUMENT).defaultView?.matchMedia?.('(max-width: 767px)').matches ? 'expenses' : 'today',
+    this.smallScreen() ? 'expenses' : 'today',
   );
+  readonly entryOpen = signal(false);
+
+  private smallScreen(): boolean {
+    return !!this.document.defaultView?.matchMedia?.('(max-width: 767px)').matches;
+  }
+
+  private openEntry(): void {
+    // The long form stays folded behind the new screen, so its shortcut remains in view after closing it.
+    this.expenses?.foldEntry();
+    this.quickNotice.set(false);
+    this.entryOpen.set(true);
+  }
+
+  closeEntry(): void {
+    this.entryOpen.set(false);
+    setTimeout(() => {
+      if (this.alive) this.document.getElementById('quick-expense-action')?.focus();
+    });
+  }
+
+  entryRecorded(kind: EntryKind): void {
+    if (kind !== 'gasto') this.planRevision.update(this.incrementPlan);
+    if (kind === 'ingreso') void this.incomes?.load();
+    if (kind === 'transferencia') void this.transfers?.load();
+    if (['accounts', 'today', 'incomes'].includes(this.tab())) void this.refreshDisplayedBalances();
+  }
+
+  continueInForm(draft: EntryDraft): void {
+    this.entryOpen.set(false);
+    if (draft.kind === 'gasto') {
+      this.tab.set('expenses');
+      this.expenses?.continueEntry(draft);
+    } else if (draft.kind === 'ingreso') {
+      this.incomes?.continueEntry(draft);
+      this.openIncome();
+    } else {
+      this.tab.set('savings');
+      this.transfers?.continueEntry(draft);
+    }
+  }
   readonly sectionMenuOpen = signal(false);
   readonly toggleMenu = (open: boolean) => !open;
 
@@ -242,11 +283,13 @@ export class Accounts implements OnInit {
 
   @ViewChild(Commitments) commitments?: Commitments;
   @ViewChild(Expenses) expenses?: Expenses;
+  private entryOffered = false;
   private quickReturnTab?: ReturnType<typeof this.tab>;
   readonly quickNotice = signal(false);
 
   openQuickExpense(): void {
     if (!this.expenses || this.expenses.editing || this.expenses.saving()) return;
+    if (this.smallScreen()) { this.openEntry(); return; }
     if (this.tab() !== 'expenses' || !this.expenses.quickOpen()) this.quickReturnTab = this.tab();
     this.quickNotice.set(false);
     this.tab.set('expenses');
@@ -514,6 +557,10 @@ export class Accounts implements OnInit {
       this.items.set([...new Map(rows.map(row => [row.id, row])).values()]);
       this.next.set(page.next_offset);
       const expanded = this.expandedBalance();
+      if (!more && !this.entryOffered) {
+        this.entryOffered = true;
+        if (rows.length && this.tab() === 'expenses' && this.smallScreen()) this.openEntry();
+      }
       if (!more && expanded) {
         if (rows.some(account => account.id === expanded)) void this.loadBalance(expanded);
         else this.closeBalance();

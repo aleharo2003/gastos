@@ -60,33 +60,35 @@ export async function checkQuickExpense(page, space, stage) {
   assert(await page.locator('.accounts-overview').evaluate(node => node.scrollWidth <= node.clientWidth));
   stage('CTAS-28: guardar y recuperar la preferencia');
   const quick = page.getByRole('button', { name: '+ Gasto rápido', exact: true });
-  const picker = page.getByLabel('Cuenta habitual');
+  const entry = page.getByRole('dialog', { name: 'Cargar un movimiento' });
+  const key = name => entry.getByRole('button', { name, exact: true });
+  const chosenAccount = entry.getByRole('button', { name: 'Cuenta ' + preferredName });
+  const closeEntry = key('Cerrar la carga');
   await quick.tap();
-  await quick.waitFor({ state: 'hidden' });
-  await picker.selectOption(preferred);
-  await page.getByRole('button', { name: 'Cerrar carga rápida' }).tap();
+  await entry.getByText('Elegí primero la cuenta.', { exact: true }).waitFor();
+  await entry.getByRole('button', { name: 'Cuenta Elegí una' }).tap();
+  await entry.getByRole('button', { name: preferredName }).tap();
+  await chosenAccount.waitFor();
+  await closeEntry.tap();
+  await entry.waitFor({ state: 'hidden' });
   await accountsActive.waitFor({ state: 'attached' });
 
   stage('CTAS-28: medir y guardar con cuenta habitual');
   const beforeDate = argentinaDate();
   const start = performance.now();
   await quick.tap();
-  const quickInput = page.locator('#quick-expense-amount');
-  assert.equal(await quickInput.getAttribute('inputmode'), 'decimal');
-  assert.equal(await quickInput.evaluate(node => node === document.activeElement), true);
-  assert.equal(await picker.inputValue(), preferred);
-  await quickInput.fill(amount.replace('.', ','));
+  await chosenAccount.waitFor();
+  const category = key('Alimentos');
+  assert(await category.isDisabled(), 'Se podía guardar sin importe');
+  for (const digit of amount) await key(digit === '.' ? 'Coma' : digit).tap();
   const path = '/api/spaces/' + space + '/accounts/' + preferred + '/expenses';
   const [created] = await Promise.all([
     page.waitForResponse(response => postTo(response, path)),
-    page.getByRole('group', { name: 'Elegí una categoría para guardar' })
-      .getByRole('button', { name: 'Alimentos', exact: true }).tap(),
+    category.tap(),
   ]);
   assert(created.ok(), 'El API no confirmó el guardado');
-  const notice = page.getByRole('status').filter({ hasText: 'Gasto guardado.' });
-  await notice.waitFor();
+  await entry.getByRole('status').filter({ hasText: 'Guardado: Alimentos, $ 125,50' }).waitFor();
   const elapsed = Math.round(performance.now() - start);
-  await accountsActive.waitFor({ state: 'attached' });
   const row = created.request().postDataJSON();
   assert.match(row.id, /^[a-f0-9-]{36}$/);
   assert.equal(row.moneda, 'ARS');
@@ -101,13 +103,23 @@ export async function checkQuickExpense(page, space, stage) {
   stage('CTAS-28: anular el movimiento guardado');
   const [undone] = await Promise.all([
     page.waitForResponse(response => postTo(response, path + '/' + row.id + '/void')),
-    notice.getByRole('button', { name: 'Deshacer registro', exact: true }).tap(),
+    key('Deshacer').tap(),
   ]);
   assert(undone.ok(), 'El API no confirmó la anulación');
-  await page.getByRole('status').filter({ hasText: 'Gasto anulado.' }).waitFor();
+  await entry.getByRole('status').filter({ hasText: 'no quedó guardado' }).waitFor();
   stage('CTAS-75: verificar que Deshacer restaure el saldo inicial');
   await opening.waitFor();
   console.log('OK CTAS-75: saldo visible en ARS, 1.000,00 → 874,50 → 1.000,00.');
+  stage('CTAS-28: comprobar que la carga entre completa en una pantalla baja');
+  const fullSize = page.viewportSize();
+  await page.setViewportSize({ width: 360, height: 640 });
+  assert(await entry.evaluate(node => node.scrollHeight <= node.clientHeight && node.scrollWidth <= node.clientWidth),
+    'La carga necesita desplazamiento en 360 × 640');
+  await page.setViewportSize(fullSize);
+  stage('CTAS-28: cerrar la carga sin cambiar de sección');
+  await closeEntry.tap();
+  await entry.waitFor({ state: 'hidden' });
+  await accountsActive.waitFor({ state: 'attached' });
   stage('CTAS-28: volver a Gastos desde el menú');
   await collapsedMenu.tap();
   await page.getByRole('button', { name: 'Gastos', exact: true }).tap();
@@ -144,11 +156,10 @@ export async function checkQuickExpense(page, space, stage) {
   // Los pasos anteriores comprueban los toques. Este recorrido conserva el foco por teclado.
   stage('CTAS-28: iniciar carga rápida con el teclado desde el editor colapsado');
   await quick.press('Enter');
-  await quickInput.waitFor();
-  await quick.waitFor({ state: 'hidden' });
+  await entry.waitFor();
   stage('CTAS-28: recuperar el acceso al cerrar la carga rápida');
-  await page.getByRole('button', { name: 'Cerrar carga rápida' }).press('Enter');
-  await quickInput.waitFor({ state: 'hidden' });
+  await closeEntry.press('Enter');
+  await entry.waitFor({ state: 'hidden' });
   await quick.waitFor();
   stage('CTAS-28: ocultar de nuevo el acceso al abrir el editor');
   await summary.press('Enter');

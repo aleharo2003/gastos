@@ -1,4 +1,4 @@
-import { Component, computed, DestroyRef, EventEmitter, Output, inject, Input, OnInit, signal, ViewChildren, QueryList } from '@angular/core';
+import { ChangeDetectorRef, Component, computed, DestroyRef, EventEmitter, Output, inject, Input, OnInit, signal, ViewChildren, QueryList } from '@angular/core';
 import { accountCurrency, type AccountOption } from './account-currency';
 import { CategoryCatalog } from './category-catalog';
 import { ExpenseTrend, type ExpenseReport } from './expense-trend';
@@ -28,6 +28,9 @@ type CategoryTotal = FilterTotal & { categoria: string | null };
 type CategoryReport = { desde: string; hasta: string; items: CategoryTotal[] };
 type CategorySuggestion = {categoria:string|null;coincidencias:number;total:number};
 type Payload = Pick<Expense, 'id' | 'fecha' | 'descripcion' | 'moneda' | 'importe' | 'categoria' | 'categorias_adicionales' | 'personas'> & ExpenseDetails;
+export type ExpenseEntry = {
+  account: string; category: string; description: string; currency: string; amount: string; people: string[]; date: string;
+};
 type PendingPayload = Omit<Payload, 'fecha'>;
 const expenseDetailFields = ['nota', 'fecha_devengamiento', 'fecha_vencimiento'] as const;
 export function normalizeAmount(value: string): string | null {
@@ -50,13 +53,14 @@ export class Expenses implements OnInit {
   @Output() trendDetail = new EventEmitter<ExpenseReport>();
   @Output() quickSaved = new EventEmitter<void>();
   @Output() quickClosed = new EventEmitter<void>();
+  private readonly changes = inject(ChangeDetectorRef);
   readonly quickOpen = signal(false);
   quickAmount = '';
   quickPeople: string[] = [];
   selectedPeople: string[] = [];
   private quickPreferredId = '';
   private quickRecentCategories: string[] = [];
-  private pendingQuick?: { path: string; body: Payload };
+  private pendingQuick?: { path: string; body: Payload; date: string };
   private historyVersion = 0;
 
   private get quickPreferenceKey(): string {
@@ -75,11 +79,14 @@ export class Expenses implements OnInit {
       (recent.get(left.id) ?? recent.size) - (recent.get(right.id) ?? recent.size));
   }
 
-  private updateQuickCategories(): void {
-    const account = this.quickAccountId;
+  recentCategories(account: string): string[] {
     const categories = this.recentPage()
       .flatMap(item => item.cuenta_id === account && item.categoria ? [item.categoria] : []);
-    this.quickRecentCategories = [...new Set(categories)].slice(0, 4);
+    return [...new Set(categories)].slice(0, 4);
+  }
+
+  private updateQuickCategories(): void {
+    this.quickRecentCategories = this.recentCategories(this.quickAccountId);
   }
 
   get quickCurrency(): string {
@@ -151,19 +158,46 @@ export class Expenses implements OnInit {
     await this.submitQuickExpense(draft.account, draft.category, description, draft.currency, amount, []);
   }
 
+  /** Saves from the mobile entry with the same retry protection and undo as the quick form. */
+  async saveEntry(entry: ExpenseEntry, saved: (id: string) => void): Promise<void> {
+    if (this.editing || this.saving()) return;
+    await this.submitQuickExpense(entry.account, entry.category, entry.description, entry.currency,
+      entry.amount, entry.people, entry.date, saved);
+  }
+
+  /** Folds the full form behind the mobile entry, unless it holds a draft. */
+  foldEntry(): void {
+    if (this.hasPendingWork()) return;
+    this.editorOpen = false;
+    this.changes.markForCheck();
+  }
+
+  /** Moves what was typed in the mobile entry to the full form, unless there is already a draft in it. */
+  continueEntry(entry: Pick<ExpenseEntry, 'account' | 'currency' | 'amount' | 'people' | 'date'>): void {
+    if (!this.hasPendingWork()) {
+      this.createAccount = entry.account;
+      this.currency = entry.currency;
+      this.amount = entry.amount;
+      this.selectedPeople = [...entry.people];
+      if (entry.date) this.date = entry.date;
+    }
+    this.openEntry();
+    this.changes.markForCheck();
+  }
+
   private async submitQuickExpense(account: string, category: string, description: string, currency: string,
-    amount: string, people: string[]): Promise<void> {
+    amount: string, people: string[], date = '', onSaved?: (id: string) => void): Promise<void> {
     this.error.set('');
     this.notice.set('');
     const path = this.accountPath(account);
     const previous = this.pendingQuick;
     if (previous?.path !== path || previous.body.importe !== amount || previous.body.categoria !== category ||
-        previous.body.moneda !== currency || previous.body.descripcion !== description ||
+        previous.body.moneda !== currency || previous.body.descripcion !== description || previous.date !== date ||
         (previous.body.personas ?? []).join(',') !== people.join(',')) {
-      this.pendingQuick = { path, body: { id: crypto.randomUUID(), fecha: today(), descripcion: description,
+      this.pendingQuick = { path, date, body: { id: crypto.randomUUID(), fecha: date || today(), descripcion: description,
         moneda: currency, importe: amount, categoria: category, ...(people.length ? { personas: people } : {}) } };
     }
-    await this.savePaid(path, this.pendingQuick!.body, null, true);
+    await this.savePaid(path, this.pendingQuick!.body, null, true, onSaved);
   }
   createAccount = '';
   editAccount = '';
@@ -696,7 +730,8 @@ export class Expenses implements OnInit {
     await this.savePaid(this.writePath, this.pending, original);
   }
 
-  private async savePaid(path: string, payload: Payload, original: Payload | null, quick = false): Promise<void> {
+  private async savePaid(path: string, payload: Payload, original: Payload | null, quick = false,
+    onSaved?: (id: string) => void): Promise<void> {
     this.clearSuggestion();
     this.saving.set(true);
     let saved = false;
@@ -748,7 +783,8 @@ export class Expenses implements OnInit {
       if (!editing) this.offerUndo(row);
       this.summaryRevision.update(n=>n+1); this.summaryChanged.emit();
       if(this.hasActiveFilters() || this.expenseKind() === 'deuda'){this.notice.set('Guardado. La lista respeta los filtros; el gasto puede quedar fuera de los resultados.');}
-      if (quick) this.quickSaved.emit();
+      if (onSaved) onSaved(row.id);
+      else if (quick) this.quickSaved.emit();
     } catch (error) {
       if (error instanceof AnomalyCancelled) return;
       if (this.alive) this.error.set(error instanceof HttpErrorResponse && error.status === 409 && this.editing

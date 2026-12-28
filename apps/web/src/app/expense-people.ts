@@ -12,7 +12,7 @@ type PeopleReport = { personas: Person[]; totales?: PersonTotal[] };
 @Component({
   selector: 'app-expense-person-picker',
   template: `
-    <details #picker (toggle)="picker.open && load()">
+    <details #picker [open]="expanded()" (toggle)="picker.open && load()">
       <summary>Personas · {{ selected().length ? selected().length + ' seleccionadas' : 'General' }}</summary>
       <fieldset [disabled]="disabled()">
         <legend>¿Para quién fue el gasto?</legend>
@@ -40,6 +40,7 @@ type PeopleReport = { personas: Person[]; totales?: PersonTotal[] };
 export class ExpensePersonPicker {
   readonly space = input.required<string>();
   readonly disabled = input(false);
+  readonly expanded = input(false);
   readonly selected = model<string[]>([]);
   readonly people = signal<Person[]>([]);
   readonly loading = signal(false);

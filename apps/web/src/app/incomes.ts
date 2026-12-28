@@ -1,11 +1,11 @@
-import { Component, DestroyRef, EventEmitter, inject, Input, OnChanges, Output, signal, SimpleChanges } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, EventEmitter, inject, Input, OnChanges, Output, signal, SimpleChanges } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MoneyInput } from './money-input';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AuthSession } from './auth-session';
 import { accountCurrency, type AccountOption } from './account-currency';
 import { CategoryCatalog } from './category-catalog';
-import { normalizeAmount, showAmount } from './expenses';
+import { type ExpenseEntry, normalizeAmount, showAmount } from './expenses';
 import { money, rateUnits, reference } from './money-reference';
 
 type Payload={id:string;fecha:string;descripcion:string;moneda:string;importe:string;categoria?:string|null};
@@ -57,6 +57,16 @@ export class Incomes implements OnChanges {
     if(changes['space']||changes['account']||changes['revision'])void this.loadBalance();
   }
   hasPendingWork(){return this.saving() || !!(this.description || this.amount || this.category);}
+  private readonly changes = inject(ChangeDetectorRef);
+  /** Receives what was typed in the mobile entry, unless there is already a draft. */
+  continueEntry(entry: Pick<ExpenseEntry, 'account' | 'currency' | 'amount' | 'date'>): void {
+    if (this.hasPendingWork()) return;
+    this.createAccount = entry.account;
+    this.currency = entry.currency;
+    this.amount = entry.amount;
+    if (entry.date) this.date = entry.date;
+    this.changes.markForCheck();
+  }
   openEntry(): void {
     setTimeout(() => {
       if (this.alive) document.getElementById('income-title')?.focus();
