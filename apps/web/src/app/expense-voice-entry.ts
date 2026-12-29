@@ -135,8 +135,15 @@ export class ExpenseVoiceEntry {
   start(): void {
     if (!this.recognitionType || this.active || this.saving() || !this.activeView()) return;
     this.opened.set(true);
+    // Un nuevo dictado reemplaza el borrador anterior, incluso si no se reconoce voz.
+    this.draft.set(null);
     this.message.set('');
-    const recognition = new this.recognitionType();
+    let recognition: Recognition;
+    try { recognition = new this.recognitionType(); }
+    catch {
+      this.message.set('No se pudo abrir el micrófono. Podés cargar el gasto a mano.');
+      return;
+    }
     this.active = recognition;
     recognition.lang = 'es-AR';
     recognition.onresult = event => {
@@ -153,12 +160,12 @@ export class ExpenseVoiceEntry {
         amount: decoded.amount, account: account?.id ?? '', category: category?.id ?? '',
         description: decoded.description, currency: decoded.currency || account?.moneda || 'ARS',
       });
-      if (!decoded.amount || !account || !category || !decoded.description) {
-        this.message.set('Completá los campos que quedaron vacíos y revisá el importe.');
-      }
+      this.message.set(!decoded.amount || !account || !category || !decoded.description
+        ? 'Completá los campos que quedaron vacíos y revisá el importe.' : '');
     };
     recognition.onerror = event => {
       if (this.active !== recognition) return;
+      this.stop();
       this.message.set(['not-allowed', 'service-not-allowed'].includes(event.error)
         ? 'No se habilitó el micrófono. Podés revisar el permiso del navegador o cargar a mano.'
         : 'No pudimos reconocer el audio. Podés volver a dictar o cargar a mano.');
@@ -173,6 +180,7 @@ export class ExpenseVoiceEntry {
     try { recognition.start(); }
     catch {
       this.stop();
+      this.draft.set(null);
       this.message.set('No se pudo abrir el micrófono. Podés cargar el gasto a mano.');
     }
   }
@@ -182,6 +190,8 @@ export class ExpenseVoiceEntry {
     this.active = undefined;
     this.listening.set(false);
     if (recognition) {
+      // Cancelar sólo descarta una sesión en curso; una captura finalizada sigue editable.
+      this.draft.set(null);
       recognition.onresult = recognition.onerror = recognition.onend = null;
       try { recognition.abort(); } catch { /* The browser may have already stopped. */ }
     }
